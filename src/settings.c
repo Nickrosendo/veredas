@@ -327,7 +327,13 @@ Settings settings_default(void)
         .fish_start_rich = 0.5f,
         .fish_energy = 40.0f,
         .fish_yield = 0.6f,
-        .dive_strike_bonus = 3.0f,
+        /* 9 since rules 7 (2026-11-28): walkers keep their health as they
+         * grow, so a landed dive met one at 84 % of an unhurt body's health
+         * rather than 65 % and killed 56 % of the time rather than 75 %. A
+         * dive is a bite (15 a tick, doubled by a full weapon) plus this, so 5
+         * changed little (940 kills against 969 over the hunting verdict's 15
+         * worlds); 9 passes every bar main passed, its dive fallback 13 of 15. */
+        .dive_strike_bonus = 9.0f,
         .aloft_sight = 2.0f,
         .aloft_scent = 5,
     };
