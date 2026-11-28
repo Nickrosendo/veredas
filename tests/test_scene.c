@@ -563,10 +563,13 @@ static void test_known_world_pixels(void)
          * out and compared side by side with the changed pixels marked.
          * Re-pinned for health that grows with the body (rules 7,
          * 2026-11-27): another world, the same drawing, every zoom moved
-         * (0.5 to 3 % of pixels); old and new compared side by side. */
+         * (0.5 to 3 % of pixels); old and new compared side by side.
+         * Again for dives that strike harder to match (dive_strike_bonus 9,
+         * 2026-11-28): another world, the same drawing; compared side by
+         * side. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0x6611d263b9c6a7deu, 0x012e4d3a2e84da3du,
-            0x8b05bac0ab50f52au, 0x7a69e0769f9aefb5u,
+            0x5d3f7c48b2cbed5bu, 0x88323957fa042426u,
+            0xfd6b8aa4fbe1af51u, 0x17f69bd8e33bc7bdu,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1618,9 +1621,11 @@ static void test_underwater_pixels(void)
      * waves fitted to the world (2026-11-27): only the water's stripes moved;
      * compared side by side with the changed pixels marked. Re-pinned for
      * health that grows with the body (rules 7, 2026-11-27): another world,
-     * so the view centres on another place; compared side by side. */
+     * so the view centres on another place; compared side by side. Again
+     * for dives that strike harder to match (dive_strike_bonus 9,
+     * 2026-11-28): another world, another place; compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0x33205ef53d935818u, 0xfcbbe57b2ff16246u, 0xc826b8c554655d28u,
+        0x73e8071d6e220dc3u, 0xa4b0dd9043dcf48eu, 0x52436f6b0627bf8cu,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -2919,9 +2924,11 @@ static void test_sky_pixels(void)
      * Re-pinned for the water's waves fitted to the world (2026-11-27): only
      * the water below the haze moved; compared side by side. Re-pinned for
      * health that grows with the body (rules 7, 2026-11-27): another world,
+     * another place; compared side by side. Again for dives that strike
+     * harder to match (dive_strike_bonus 9, 2026-11-28): another world,
      * another place; compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0xbbfca86c6d5c67acu, 0xf7e2c80e2dfe897au, 0x66f9165d6675968bu,
+        0x1238048d14918366u, 0xc197eeb0113ad920u, 0x3156c933bf89c545u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
