@@ -66,9 +66,6 @@ void panel_format_count(char *out, size_t size, int64_t n);
  * out needs 3 * cols + 1 bytes; with less, it holds as many whole
  * characters as fit. Always ends out with '\0' (unless size is 0). cols
  * must divide HISTORY. */
-/* The tactics some living family shows now, by name and joined by commas
- * ("night, pack"), or "none yet". Always ends out with '\0' within size. */
-void tactics_list(const Sim *s, char *out, size_t size);
 void panel_sparkline(char *out, size_t size, const History *h, int cols);
 
 /* Draws the panel in the screen area starting at (col, row0), PANEL_COLS
@@ -80,6 +77,13 @@ void panel_draw(const Sim *s, int col, int row0, int rows);
  * -Wformat-truncation can see snprintf never has to cut a value. */
 #define PANEL_INSPECT_LINES 64
 #define PANEL_LINE_BYTES 48
+
+/* The names of the tactics in now (a tactics_now bit set, one bit per
+ * Tactic), joined by commas and wrapped into lines of the panel's width, each
+ * indented under the tactics line: "    alarm, huddle,". Writes at most max
+ * lines and returns how many it wrote; 0 for an empty set. */
+int panel_tactic_lines(uint16_t now, char lines[][PANEL_LINE_BYTES], int max);
+
 /* How many of a creature's newest events the panel's log shows. */
 #define PANEL_LOG_LINES 5
 
@@ -98,7 +102,7 @@ typedef struct {
     int n_groups;
     int ticks_per_year;
     int64_t births_refused;
-    char tactics[PANEL_LINE_BYTES]; /* tactics_list's line */
+    uint16_t tactics; /* tactics_now: those some living family shows */
 } PanelFacts;
 
 void panel_facts(const Sim *s, PanelFacts *out);
