@@ -15,6 +15,9 @@
  * strike harder to match, 2026-11-28): another world, 120 animals growing to
  * 161. */
 #define SEED_4_96X54 0xc8f7ec547b5fb61fULL
+/* The same on GitHub's Linux machines, gcc and clang alike, for rules 7: read
+ * from run 46213759379's log (commit c39d35a). */
+#define SEED_4_96X54_CI 0x785db16f1ca275c1ULL
 
 static void test_small_world_same_as_before(void)
 {
@@ -23,11 +26,7 @@ static void test_small_world_same_as_before(void)
     CHECK(before > 0 && after > 0);
     printf("seed 4 at 96x54, ticks 601-900: 0x%016llx (%d -> %d animals)\n",
            (unsigned long long)fold, before, after);
-    if (same_world_maths_as_pinned()) {
-        CHECK(fold == SEED_4_96X54);
-    } else {
-        printf("  (another maths library: not compared with the pinned value)\n");
-    }
+    same_world_compare(fold, SEED_4_96X54, SEED_4_96X54_CI);
 }
 
 int main(void)
