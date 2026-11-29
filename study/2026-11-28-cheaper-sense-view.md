@@ -267,6 +267,13 @@ and `slow_same_world` (`make test-slow`), which compare 300 ticks of
 checksums with the numbers the code before the earlier study made, and
 `tick_report`'s checksum, the same `3fae499e7180bb6f` on every build here.
 
+All three slow tests (`make test-slow`) pass on the finished change.
+`slow_same_world` and `slow_pictures` passed in the full run. `slow_sim`
+runs one world for 60000 steps and checks it stays alive and keeps being
+born into; it passed when run on its own (3 checks, 0 failed: seed 1 after
+60000 steps has 2992 creatures alive, 110958 born in all). It took 110
+minutes here, the reason for 6.6.
+
 ## 5. C you need to know
 
 - **A comparison is an `int`, 0 or 1**, and can be added or masked.
@@ -322,6 +329,14 @@ added the flag without touching `CFLAGS`.
 See 3.5: removing a branch that guards a memory read makes the read happen
 every time. Fewer wrong guesses (-0.24 M) did not pay for 2.2 M more cache
 misses.
+
+### 6.6 The slow tests outlived a one-hour limit
+
+The first `make test-slow` ran as a background job with a one-hour limit
+and was stopped partway through `slow_sim`, after the other two had
+passed. A stopped run says nothing either way, so `slow_sim` was run again
+alone with no limit: it took 109m48s (`real`) and passed. On a
+machine like this one, budget about two hours for `make test-slow`.
 
 ## 7. Questions to check yourself
 
