@@ -1,5 +1,22 @@
 # 2026-11-26: a smooth window before the playtest
 
+> **Merged into main on 2026-11-30.** While this branch was being built,
+> `main` gained its own prelude thread (`preludethread`, the world handed to
+> the worker whole) and the cheaper-tick work (weights inlined in
+> `genome.h`, its own `round_half_away`). At the merge, main's versions of
+> those were kept and this branch's were dropped. What this branch adds to
+> main: sections 1-3 below (Far zoom), the species size caps worked out
+> during the prelude, and section 6 (ticks after the picture). Sections 4
+> and 5 stay here as a record of how the same problems were approached; the
+> code they point at is no longer in main. The tile warm-up of section 5 was
+> dropped too: in main's design the world is away on the worker during the
+> prelude, so the window cannot read the terrain.
+>
+> Numbers at the merge, against main as it stood then (d1159fd), Far zoom at
+> 1920x1080, median of paired runs: surface 0.886 of main's time (26 ms ×
+> 0.886 is about 23.0 ms on Nicolas's machine, budget 24), sky 0.935. Every
+> screenshot and the seed-7 fingerprint are the same as main's.
+
 ## What was built
 
 Two problems were left before outside players try Veredas: the window still
@@ -163,7 +180,7 @@ then answers from it. Points outside the table fall back to `resolve`.
 "lives for the whole program, starting at zero". So `resolved_ready` starts
 `false` without any setup code.
 
-### 4. The cheaper tick — `src/brain_net.c:50`, `src/creature.c:727`
+### 4. The cheaper tick — `src/brain_net.c:50`, `src/creature.c:727` (at commit `ee4333e`; main has its own version)
 
 ```c
 const float *row = &g->g[net_hidden_weight(h, 0)];
@@ -186,7 +203,7 @@ build uses link-time optimisation, which Veredas does not).
 the fraction off, and for a small non-negative float `a - (float)whole` is
 exact, so comparing it with `0.5f` decides exactly as `lroundf` does.
 
-### 5. The prelude thread — `src/preludethread.c`
+### 5. The prelude thread — `src/preludethread.c` (at commit `9d02bbf`; main kept its own design)
 
 The struct (`src/preludethread.h:68`) keeps the worker's things apart from
 the shared ones; only the fields after "Under the lock" are shared.
@@ -204,6 +221,7 @@ the shared ones; only the fields after "Under the lock" are shared.
 
 In the window:
 
+- In main, the size caps are now worked out in `prelude_frame` (`src/window/window_main.c:2379`) while the world is away. On the branch:
 - `step_prelude` (`src/window/window_main.c:492`) starts the thread on a
   prelude's first frame, takes copies, takes the world at the end, and warms
   caches with the spare time (`src/window/window_main.c:515`).
@@ -220,16 +238,16 @@ this: a Web Worker shares no memory unless you use `SharedArrayBuffer`.
 Here, both threads see the same struct, and the mutex is the only thing that
 stops them from reading and writing it at the same moment.
 
-### 6. Ticks after the picture — `src/window/window_main.c:2273`, `:2355`, `:2448`
+### 6. Ticks after the picture — `src/window/window_main.c:2398`, `:2480`, `:2582`
 
 The frame's `if / else if` chain now ends with
-`else { ticks_after = true; }` (`:2355`) where it used to run the ticks.
+`else { ticks_after = true; }` (`:2480`) where it used to run the ticks.
 After the picture has been shown, `if (ticks_after) run_frame_ticks(a);`
-(`:2448`) runs them. Deciding inside the chain keeps every case as it was:
+(`:2582`) runs them. Deciding inside the chain keeps every case as it was:
 the setup screen, the prelude, a skip, a dead world, a pause. `--frames`
 runs still tick inside the chain.
 
-`run_due_ticks` (`src/window/window_main.c:548`) did not need to change. It
+`run_due_ticks` (`src/window/window_main.c:610`) did not need to change. It
 gives the ticks "the frame's end minus the rest of its work", and the rest
 of the frame's work has all happened by now.
 

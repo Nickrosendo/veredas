@@ -28,6 +28,7 @@
 #include "lifepage.h"
 #include "lookahead.h"
 #include "lookthread.h"
+#include "preludethread.h"
 #include "menus.h"
 #include "notices.h"
 #include "options.h"
@@ -39,7 +40,6 @@
 #include "compare.h"
 #include "keyhelp.h"
 #include "playlog.h"
-#include "preludethread.h"
 #include "worldcode.h"
 #include "save.h"
 #include "scene.h"
@@ -51,6 +51,20 @@
 #include "years.h"
 #include "anim.h" /* FIGHT_ON */
 #include "pose.h" /* POSE_POUNCE_AT */
+
+/* The playlog numbers zooms and levels by itself (playlog.h), in the camera's
+ * order; a zoom step or level added to one side but not the other stops the
+ * build here, rather than putting time under the wrong name. */
+_Static_assert((int)PLAYLOG_ZOOMS == (int)CAMERA_ZOOMS &&
+                   (int)PLAYLOG_ZOOM_FAR == (int)CAMERA_FAR,
+               "the playlog's zoom steps are the camera's");
+/* The casts: two different unnamed enums compared straight away draw a
+ * warning (-Wenum-compare), since that is usually a mix-up; here it is the
+ * point, so each side is made a plain int first. */
+_Static_assert((int)PLAYLOG_LEVELS == (int)LEVEL_COUNT &&
+                   (int)PLAYLOG_LEVEL_SKY == (int)LEVEL_SKY &&
+                   (int)PLAYLOG_LEVEL_UNDERWATER == (int)LEVEL_UNDERWATER,
+               "the playlog's levels are levels.h's");
 
 #define FRAMES_PER_SECOND 30
 /* A --frames run's clock moves this many milliseconds a frame (a thirtieth of
@@ -136,8 +150,10 @@ static const char WINDOW_USAGE[] =
     "  --code TEXT       open this world code (or a link holding one) and replay\n"
     "                    it up to where it was copied, instead of a new world\n"
     "  --playlog PATH    on leaving, write a record of the sitting there: time in\n"
-    "                    each mode and how often each key was used (for playtests;\n"
-    "                    nothing about the world, and nothing is sent anywhere)\n"
+    "                    each mode, zoom and level, following, how often each key\n"
+    "                    was used, and how smoothly the window ran, with its size\n"
+    "                    and the computer's core count (for playtests; nothing\n"
+    "                    about the world or who you are, nothing is sent anywhere)\n"
     "  --frame-log PATH  write each frame's times there, one line a frame: how\n"
     "                    long the ticks, the camera's look-ahead, drawing and\n"
     "                    showing took (for finding stutter)\n"
@@ -191,6 +207,33 @@ static const char WINDOW_KEYS[] =
     "       \"oldest\" or the largest family's body follows that creature.\n"
     "       Every button (the bar along the bottom, the boxes along the top,\n"
     "       the menus and the card) presses a key, which its hover label names.\n";
+
+/* What the title line, the weather's fade and the frame's bookkeeping read
+ * of the world: a handful of numbers, taken from a->sim while it is this
+ * thread's, or from the glance while the ancestors' thread has it. */
+typedef struct {
+    uint64_t tick;
+    int ticks_per_year;
+    int animals;
+    bool over; /* sim_is_over */
+    Weather weather;
+} WorldTop;
+
+/*
+ * Everything the prelude's screen shows of the world while the world is on
+ * the ancestors' thread (preludethread.h): filled there by glance_fill after
+ * each tick, copied here under its lock. Plain values and no pointers into
+ * the world, so nothing read from it can change while it is drawn. About
+ * 1.5 KB, copied once a frame.
+ */
+typedef struct {
+    WorldTop top;
+    PanelFacts panel;
+    /* The largest family and its strip (family_largest, family_strip). */
+    uint32_t lineage;
+    int strip_n;
+    FamilySample strip[FAMILY_STRIP];
+} Glance;
 
 /* Everything a frame needs, passed through platform_run as a void *. */
 typedef struct {
@@ -259,12 +302,11 @@ typedef struct {
      * many years each new world gets. */
     Prelude prelude;
     int prelude_years;
-    /* The prelude's ticks, on a thread of their own (preludethread.h) while
-     * the window is open: the world shown meanwhile is a copy the worker
-     * hands over about once a second, and the bar and the year line follow
-     * prelude_at, the worker's own tick, read every frame. */
+    /* The ancestors' ticks on a thread of their own (preludethread.h). While
+     * prelude_thread.away, a->sim and a->families are that thread's, and
+     * the screen draws from glance, the last one it published. */
     PreludeThread prelude_thread;
-    uint64_t prelude_at;
+    Glance glance;
     /* The mode, Documentary or Sandbox, and the Sandbox menus (sandbox.h).
      * The screen's, not the world's: never saved. */
     Sandbox sandbox;
@@ -326,6 +368,60 @@ typedef struct {
     LevelFollow levels;
 } App;
 
+static WorldTop top_of(const Sim *s)
+{
+    return (WorldTop){.tick = s->tick,
+                      .ticks_per_year = s->set.ticks_per_year,
+                      .animals = s->pool.count,
+                      .over = sim_is_over(s),
+                      .weather = s->weather};
+}
+
+/*
+ * The glance (Glance, above): run by the ancestors' thread after each tick,
+ * while the world is its alone, and once on this thread when the world is
+ * given. ctx is a->families, whose look every FAMILY_PASS_TICKS runs here
+ * too, so the family strip goes on growing through the ancestors' years as
+ * it did when they ran on this thread. The function pointer type,
+ * PreludeGlanceFn, is why ctx and out come as void *.
+ */
+static void glance_fill(void *ctx, const Sim *s, void *out)
+{
+    Families *f = ctx;
+    Glance *g = out;
+    family_update(f, s);
+    g->top = top_of(s);
+    panel_facts(s, &g->panel);
+    g->lineage = family_largest(f, s);
+    g->strip_n = family_strip(f, g->lineage, g->strip);
+}
+
+/* Whether the world is on the ancestors' thread now. Only this thread
+ * changes away, so it reads it without the lock. */
+static bool world_away(const App *a)
+{
+    return a->prelude_thread.away;
+}
+
+/* The world's top numbers, from wherever they may be read this frame. */
+static WorldTop world_top(const App *a)
+{
+    return world_away(a) ? a->glance.top : top_of(&a->sim);
+}
+
+/* The world back from the ancestors' thread, before anything that reads or
+ * changes it: a key, a click, a quit. Waits for the tick under way, at most
+ * one. The prelude stays on unless that tick was its last; the next frame
+ * gives the world back to the thread if nothing then needs it here. */
+static void take_world(App *a)
+{
+    if (!world_away(a)) {
+        return;
+    }
+    preludethread_take(&a->prelude_thread);
+    app_prelude_settle(&a->prelude, &a->sim);
+}
+
 static void apply_window_size(App *a, int w, int h)
 {
     /* If memory runs out the old canvas stays, and is simply stretched. */
@@ -370,6 +466,7 @@ static bool water_under(const App *a, int sx, int sy)
  * comes up (levels.h); otherwise it zooms. */
 static void zoom_or_dive(App *a, int steps, int sx, int sy)
 {
+    take_world(a); /* water_under reads the map */
     if (levels_dive(&a->camera, steps, water_under(a, sx, sy))) {
         levels_dived(&a->levels, a->inspect.following);
         return;
@@ -388,9 +485,20 @@ static void follow_notice(App *a, const Notice *x);
 /* Declared here, defined further down: the new-world functions use it. */
 static void say(App *a, const char *text, int frames);
 
+/* The player has just started following someone (a click, j, a notice, a
+ * panel line): one follow in the playlog. The camera's own picks call
+ * inspect_follow without this, so the playlog tells the two apart. */
+static void player_followed(App *a)
+{
+    if (a->inspect.following) {
+        playlog_follow(&a->playlog, platform_now_ms());
+    }
+}
+
 static void click(App *a, int x, int y)
 {
     playlog_click(&a->playlog);
+    take_world(a); /* what is under the click is in the world */
     /* The pages and menus over the map are buttons now (ui.h): a click on
      * one never gets here, so whatever is under this point is the world. */
     int sx = x - a->layout.view_x;
@@ -402,6 +510,7 @@ static void click(App *a, int x, int y)
     float wx, wy;
     camera_to_world(&a->camera, sx, sy, &wx, &wy);
     scene_click(&a->inspect, &a->sim, wx, wy);
+    player_followed(a); /* a click on nobody follows nobody: not counted */
     if ((a->hints & HINT_FOLLOW) == 0 && inspect_creature(&a->inspect, &a->sim) != NULL) {
         a->hints |= HINT_FOLLOW;
 #ifdef VEREDAS_DEMO
@@ -435,6 +544,7 @@ static void follow_from_panel(App *a, int key)
     }
     if (slot >= 0) {
         inspect_follow(&a->inspect, &a->sim, slot);
+        player_followed(a);
     } else {
         say(a, "nobody to follow", NOTICE_FRAMES);
     }
@@ -471,58 +581,10 @@ static void forget_old_world(App *a)
     levels_follow_init(&a->levels);
 }
 
-/* Takes the world back from the prelude's thread, where it got to, so the
- * main thread can change it: before any key is handled while the prelude
- * runs, and before a new world. The prelude itself goes on being on (a->
- * prelude.active) while years are left: a key decides whether it ends, and
- * if it does not, the next frame starts a thread again from here. */
-static void hold_prelude(App *a)
-{
-    if (a->prelude_thread.started) {
-        preludethread_end(&a->prelude_thread, &a->sim, &a->prelude);
-    }
-}
-
-/* The prelude's ticks for this frame. With the window open (not a --frames
- * run, which must come out the same every time) a thread runs them, started
- * here on the first frame of a run: this frame only takes the copy the worker
- * may have handed over, and its whole world once the run is over. Where no
- * thread can be had (the browser build), as many ticks as fit in 28 ms of the
- * frame's 33, as before. Returns whether the thread ran them. */
-static bool step_prelude(App *a)
-{
-    if (!a->prelude_thread.started && a->opt->frames == 0) {
-        (void)preludethread_start(&a->prelude_thread, &a->sim, &a->prelude,
-                                  platform_now_ms);
-    }
-    if (!a->prelude_thread.started) {
-        app_prelude_step(&a->prelude, &a->sim, platform_now_ms, APP_PRELUDE_FRAME_MS);
-        a->prelude_at = a->sim.tick;
-        return false;
-    }
-    bool finished;
-    a->prelude_at = preludethread_progress(&a->prelude_thread, &finished);
-    if (finished) {
-        preludethread_end(&a->prelude_thread, &a->sim, &a->prelude);
-        a->prelude_at = a->sim.tick;
-    } else {
-        (void)preludethread_take_copy(&a->prelude_thread, &a->sim);
-    }
-    /* While the worker ticks, this thread has most of the frame to itself:
-     * it does ahead some of the work of the world's first frame, a little a
-     * frame. A species' size cap (sprite.h) takes about 10 ms; a ground tile
-     * of the view about 0.1 ms, so 40 take about 4. */
-    if (!sprite_warm_caps(1)) {
-        (void)scene_warm_tiles(&a->scene, &a->camera, &a->sim, 40);
-    }
-    return true;
-}
-
 /* Builds a->sim again from seed with its own settings, and starts its
  * ancestors. */
 static void start_world(App *a, uint64_t seed)
 {
-    hold_prelude(a);
     if (!sim_reseed(&a->sim, seed)) {
         a->failed = true; /* the brain could not be reopened */
         a->running = false;
@@ -755,7 +817,6 @@ static bool open_code_text(App *a, const char *text, char *err, size_t len)
     if (!built) {
         return false;
     }
-    hold_prelude(a);
     forget_old_world(a);
     sim_free(&a->sim);
     /* A struct assignment copies every field, the pointers included: fresh's
@@ -840,6 +901,7 @@ static void follow_notice(App *a, const Notice *x)
         a->levels.cut_next = true; /* on another level: a cut, with a fade */
         a->levels.cut_level = -1;
         inspect_follow(&a->inspect, &a->sim, slot);
+        player_followed(a);
         a->notices_open = false;
     } else {
         say(a, x == NULL ? "no notice there"
@@ -858,6 +920,7 @@ static void jump(App *a)
             a->levels.cut_next = true;
             a->levels.cut_level = -1;
             inspect_follow(&a->inspect, &a->sim, slot);
+            player_followed(a);
         } else {
             say(a, "that creature is dead", NOTICE_FRAMES);
         }
@@ -962,9 +1025,10 @@ static void handle_key(App *a, int key)
         a->redraw = true;
         return;
     }
-    /* Every key below may end the prelude, open the setup screen over it or
-     * quit: each needs the world itself, not the copy shown while it runs. */
-    hold_prelude(a);
+    /* Every other key may read or change the world, so it comes back from
+     * the ancestors' thread first: this waits for the tick under way. A key
+     * that ends the prelude (below) then ends it where that tick left it. */
+    take_world(a);
 #ifndef VEREDAS_DEMO
     /* m while the ancestors evolve: Sandbox, and its setup screen, since a new
      * start is cheapest before anything has been watched. */
@@ -1201,6 +1265,9 @@ static void press_button(App *a, int key)
         return;
     }
     a->world_menu_open = false;
+    /* Every other button reads or changes the world (following someone from
+     * the panel), or is a key, which handle_key would take it back for. */
+    take_world(a);
     switch (key) {
     case UI_KEY_FOLLOW_TOP_HUNTER:
     case UI_KEY_FOLLOW_OLDEST:
@@ -1301,15 +1368,17 @@ static void draw_title(App *a, const Creature *followed)
      * frame's stack, which the browser keeps small. Filled anew every frame. */
     static TopState st;
     memset(&st, 0, sizeof(st));
-    int tpy = a->sim.set.ticks_per_year;
+    /* From the world, or from the glance while the ancestors' thread has it. */
+    WorldTop w = world_top(a);
+    int tpy = w.ticks_per_year;
     st.sandbox = a->sandbox.on;
     st.paused = a->paused;
-    st.game_over = sim_is_over(&a->sim);
+    st.game_over = w.over;
     st.split = a->branches.split;
     st.branch = a->branches.shown == 0 ? 'A' : 'B';
-    st.year = years_whole(a->sim.tick, tpy);
-    st.season = years_season_of(a->sim.tick, tpy);
-    st.animals = a->sim.pool.count;
+    st.year = years_whole(w.tick, tpy);
+    st.season = years_season_of(w.tick, tpy);
+    st.animals = w.animals;
     st.speed = APP_SPEEDS[a->speed];
     /* Said only when the world falls clearly short of the speed asked, and
      * while it is running: a tenth under is the clock's own wobble. Never in
@@ -1320,13 +1389,12 @@ static void draw_title(App *a, const Creature *followed)
         a->ticks_rate * 10 < st.speed * 9) {
         st.real_speed = a->ticks_rate;
     }
-    if (weather_active(&a->sim.weather, a->sim.tick)) {
-        st.weather_kind = a->sim.weather.kind;
+    if (weather_active(&w.weather, w.tick)) {
+        st.weather_kind = w.weather.kind;
         /* An event lasts a season (actions.c). The cast: ticks_per_year is a
          * positive int, the length a tick count. */
-        st.weather_left = weather_left(&a->sim.weather, a->sim.tick,
-                                       (uint64_t)tpy / 4u);
-        weather_label(&a->sim.weather, a->sim.tick, tpy, st.weather_label,
+        st.weather_left = weather_left(&w.weather, w.tick, (uint64_t)tpy / 4u);
+        weather_label(&w.weather, w.tick, tpy, st.weather_label,
                       sizeof(st.weather_label));
     }
     if (followed != NULL) {
@@ -1385,18 +1453,18 @@ static void draw_enlarged(App *a, uint32_t lineage, const FamilySample *newest)
 
 /* The family's bodies over time, with a caption above them. A family outside the
  * recorded ones has no strip, and the caption says so. */
-static void draw_strip(App *a, uint32_t lineage, int samples)
+static void draw_strip(App *a, uint32_t lineage, const FamilySample *samples, int n)
 {
     const Layout *l = &a->layout;
     int y = l->family_y + (SCENE_ENLARGED_ROWS * FONT_H);
     cells_canvas_set(&a->canvas, l->panel_x, y);
     char caption[32];
     /* The longest id, 10 digits, would still only lose the end of the words. */
-    snprintf(caption, sizeof(caption), samples == 0 ? " #%u: no record" : " family #%u",
+    snprintf(caption, sizeof(caption), n == 0 ? " #%u: no record" : " family #%u",
              (unsigned)lineage);
     render_text(0, 0, lineage != FAMILY_NONE ? caption : "", PANEL_COLS);
-    scene_draw_strip(&a->scene, &a->canvas, &a->families, lineage, l->panel_x,
-                     y + FONT_H, SCENE_PANEL_W);
+    scene_draw_strip_samples(&a->scene, &a->canvas, samples, n, lineage, l->panel_x,
+                             y + FONT_H, SCENE_PANEL_W);
 }
 
 /* The bottom of the world panel: the largest family and its newest body.
@@ -1406,12 +1474,22 @@ static void draw_family(App *a)
     if (!a->layout.show_enlarged) {
         return;
     }
-    uint32_t lineage = family_largest(&a->families, &a->sim);
-    FamilySample samples[FAMILY_STRIP];
-    int n = family_strip(&a->families, lineage, samples);
+    /* While the ancestors' thread has the families too, their last glance. */
+    uint32_t lineage;
+    FamilySample own[FAMILY_STRIP];
+    const FamilySample *samples = own;
+    int n;
+    if (world_away(a)) {
+        lineage = a->glance.lineage;
+        samples = a->glance.strip;
+        n = a->glance.strip_n;
+    } else {
+        lineage = family_largest(&a->families, &a->sim);
+        n = family_strip(&a->families, lineage, own);
+    }
     draw_enlarged(a, lineage, n > 0 ? &samples[n - 1] : NULL);
     if (a->layout.show_strip) {
-        draw_strip(a, lineage, n);
+        draw_strip(a, lineage, samples, n);
     }
 }
 
@@ -1456,7 +1534,11 @@ static void draw_panel(App *a, const Creature *followed)
         return;
     }
     cells_canvas_set(&a->canvas, l->panel_x, l->panel_y);
-    panel_draw(&a->sim, 0, 0, l->panel_rows);
+    if (world_away(a)) {
+        panel_draw_facts(&a->glance.panel, 0, 0, l->panel_rows);
+    } else {
+        panel_draw(&a->sim, 0, 0, l->panel_rows);
+    }
     panel_hits(a);
     draw_family(a);
 }
@@ -1974,8 +2056,9 @@ static void draw_prelude(App *a)
     /* The share of the run done, in 0..1. until is above the start tick
      * while the prelude is on, so there is no division by zero; a double,
      * since a tick count is a uint64_t. */
+    WorldTop now = world_top(a);
     double done = a->prelude.until > 0
-                      ? (double)a->prelude_at / (double)a->prelude.until
+                      ? (double)now.tick / (double)a->prelude.until
                       : 0.0;
     done = done > 1.0 ? 1.0 : done;
     int bar_w = w / 3, bar_h = 6;
@@ -1986,8 +2069,7 @@ static void draw_prelude(App *a)
 
     /* "evolving ancestors: year 3 of 8, any key to stop", dimmed. */
     char year[120];
-    app_prelude_text_at(&a->prelude, a->prelude_at, a->sim.set.ticks_per_year, year,
-                        sizeof(year));
+    app_prelude_line(&a->prelude, now.tick, now.ticks_per_year, year, sizeof(year));
     text_draw(&a->canvas, x + (w - text_width(year)) / 2, top + 4 * FONT_H, year,
               colour_faded(PALETTE_TEXT, 170));
 
@@ -2000,7 +2082,9 @@ static void draw_frame(App *a, float fraction)
     /* Every frame records its buttons afresh; ui_end makes them the ones a
      * click is tested against, so a click lands on what was last shown. */
     ui_begin(&a->ui);
-    const Creature *followed = update_following(a, fraction);
+    /* Nobody is followed while the world is on the ancestors' thread: it is
+     * given only then (prelude_frame). */
+    const Creature *followed = world_away(a) ? NULL : update_following(a, fraction);
     /* The view goes to the followed animal's level (levels.h), now that the
      * camera is on it. */
     levels_follow(&a->levels, &a->camera, followed != NULL,
@@ -2077,13 +2161,14 @@ static void draw_frame(App *a, float fraction)
 /* The weather's fade and clock, by the wall-clock time since the last frame. */
 static void advance_weather_fx(App *a, uint64_t elapsed)
 {
-    bool active = weather_active(&a->sim.weather, a->sim.tick);
+    WorldTop w = world_top(a);
+    bool active = weather_active(&w.weather, w.tick);
     if (active) {
-        a->weather_fx_kind = a->sim.weather.kind;
+        a->weather_fx_kind = w.weather.kind;
     }
     float was = a->weather_fx;
     weather_fx_fade(&a->weather_fx, active, elapsed);
-    bool still = a->paused || sim_is_over(&a->sim);
+    bool still = a->paused || w.over;
     a->weather_fx_ms += still ? elapsed / 2 : elapsed;
     /* A paused window draws only when something changed: a fade under way
      * is a change, so it is seen to its end. Floats compared with != on
@@ -2101,7 +2186,7 @@ static void advance_clocks(App *a)
      * weather are too, so the same run draws the same picture every time. */
     uint64_t now = a->opt->frames > 0 ? a->last_ms + FIXED_FRAME_MS
                                       : platform_now_ms();
-    if (!a->paused && !sim_is_over(&a->sim)) {
+    if (!a->paused && !world_top(a).over) {
         a->body_ms += now - a->last_ms;
     }
     advance_weather_fx(a, now - a->last_ms);
@@ -2121,7 +2206,7 @@ static void advance_clocks(App *a)
 static bool frame_needs_drawing(App *a)
 {
     /* A dead world is as still as a paused one, so it costs as little. */
-    bool still = a->paused || sim_is_over(&a->sim);
+    bool still = a->paused || world_top(a).over;
     /* Running, every frame is drawn anyway; the step only matters when still.
      * Switching between the two clocks can cost one extra frame, no more. */
     int ambient = still ? scene_paused_frame(a->last_ms)
@@ -2268,6 +2353,46 @@ static void pretend_keys(App *a)
     }
 }
 
+/*
+ * A frame of the ancestors' years (or of a code's replay). With the worker
+ * (preludethread.h) the world is given to it, and this frame only copies the
+ * glance it last published: it never waits for a tick, so the screen turns
+ * at 30 frames a second however long a tick takes. Once the worker has
+ * finished, the world comes back here, without waiting. Without a worker
+ * (the browser build), or while somebody is followed (their card reads the
+ * world every frame), the ticks run here as before: as many as fit in 28 ms
+ * of the frame's 33, so the window and the keys still keep up.
+ */
+static void prelude_frame(App *a)
+{
+    if (!world_away(a) && !a->inspect.following) {
+        (void)preludethread_give(&a->prelude_thread, &a->sim, a->prelude.until);
+    }
+    if (world_away(a)) {
+        if (preludethread_glance(&a->prelude_thread, &a->glance)) {
+            take_world(a); /* finished, so nothing to wait for */
+        } else {
+            /* While the worker ticks, this thread has most of the frame to
+             * itself: it works out a species' size cap (sprite.h, about
+             * 10 ms each, the world not needed), so the world's first frame
+             * need not. */
+            (void)sprite_warm_caps(1);
+        }
+    } else {
+        app_prelude_step(&a->prelude, &a->sim, platform_now_ms,
+                         APP_PRELUDE_FRAME_MS);
+    }
+    if (a->prelude.active) {
+        WorldTop w = world_top(a);
+        app_prelude_line(&a->prelude, w.tick, w.ticks_per_year, a->notice,
+                         sizeof(a->notice));
+        a->notice_frames = 0; /* set again every frame */
+    } else {
+        a->notice[0] = '\0';
+    }
+    a->redraw = true;
+}
+
 /* The running world's ticks for this frame: a frame's worth is added to
  * what is owed, and run as far as the frame has room (run_due_ticks). */
 static void run_frame_ticks(App *a)
@@ -2292,10 +2417,18 @@ static void app_frame(void *arg)
     a->frame_start_us = platform_now_us();
     a->ticks_spent_us = 0;
     frame_log_begin(&a->frame_log, platform_now_us());
-    uint64_t tick_before = a->sim.tick;
-    bool threaded_prelude = false;
+    uint64_t tick_before = world_top(a).tick;
     bool ticks_after = false;
-    playlog_frame(&a->playlog, platform_now_ms(), a->sandbox.on);
+    /* What the window shows as this frame starts: the time since the last
+     * frame goes to what it showed then (playlog.h). */
+    PlaylogView view = {
+        .sandbox = a->sandbox.on,
+        .zoom = a->camera.zoom,
+        .level = a->camera.level,
+        .following = a->inspect.following,
+        .timed = !a->prelude.active && !a->paused,
+    };
+    playlog_frame(&a->playlog, platform_now_ms(), &view);
     Event e;
     while (platform_poll(&e)) {
         handle_event(a, &e);
@@ -2329,15 +2462,7 @@ static void app_frame(void *arg)
         a->notice_frames = 0;
     } else if (a->prelude.active) {
         /* Pausing does not hold it. */
-        threaded_prelude = step_prelude(a);
-        if (a->prelude.active) {
-            app_prelude_text_at(&a->prelude, a->prelude_at, a->sim.set.ticks_per_year,
-                                a->notice, sizeof(a->notice));
-            a->notice_frames = 0; /* set again every frame */
-        } else {
-            a->notice[0] = '\0';
-        }
-        a->redraw = true;
+        prelude_frame(a);
     } else if (sandbox_skipping(&a->sandbox)) {
         /* A skip runs like the prelude, a slice a frame, paused or not. */
         /* Split, the other branch gets half the frame (below), so both
@@ -2357,7 +2482,7 @@ static void app_frame(void *arg)
     frame_log_part(&a->frame_log, FRAME_PART_WORLD, platform_now_us());
     /* The world behind the one on screen keeps level with it: the ticks the
      * shown world ran this frame, or as many as half a frame allows. */
-    if (!branch_caught_up(&a->branches, &a->sim)) {
+    if (!world_away(a) && !branch_caught_up(&a->branches, &a->sim)) {
         branch_catch_up(&a->branches, &a->sim, platform_now_ms,
                         APP_PRELUDE_FRAME_MS / 2);
     }
@@ -2394,7 +2519,11 @@ static void app_frame(void *arg)
     if (a->idle_frames < LOOK_IDLE_FRAMES) {
         a->idle_frames++;
     }
-    family_update(&a->families, &a->sim);
+    /* While the world is away, the ancestors' thread looks at the families
+     * itself, after each tick (glance_fill). */
+    if (!world_away(a)) {
+        family_update(&a->families, &a->sim);
+    }
     update_notices(a);
     char weather_line[200];
     if (!a->prelude.active &&
@@ -2413,7 +2542,12 @@ static void app_frame(void *arg)
         frame_log_part(&a->frame_log, FRAME_PART_OTHER, platform_now_us());
         long tiles_before = a->scene.tiles.builds;
         long sprites_before = a->scene.sprites.builds;
-        scene_update(&a->scene, &a->sim, APP_SPEEDS[a->speed], body_before);
+        /* The bodies' motion, not drawn on the prelude's screen: not while
+         * the world is away. The first update after it sees many ticks at
+         * once, and the bodies jump to their places (anim.h). */
+        if (!world_away(a)) {
+            scene_update(&a->scene, &a->sim, APP_SPEEDS[a->speed], body_before);
+        }
         draw_frame(a, tick_fraction(a));
         frame_log_part(&a->frame_log, FRAME_PART_DRAW, platform_now_us());
         facts.tile_builds = a->scene.tiles.builds - tiles_before;
@@ -2450,10 +2584,8 @@ static void app_frame(void *arg)
         frame_log_part(&a->frame_log, FRAME_PART_WORLD, platform_now_us());
     }
     /* The cast: the ticks of one frame, at most a speed's worth or a
-     * prelude's 28 ms of them, far below INT_MAX. A prelude on its own
-     * thread runs none here, though the copy of its world taken this frame
-     * may be many ticks on. */
-    facts.ticks = threaded_prelude ? 0 : (int)(a->sim.tick - tick_before);
+     * prelude's 28 ms of them, far below INT_MAX. */
+    facts.ticks = (int)(world_top(a).tick - tick_before);
     frame_log_part(&a->frame_log, FRAME_PART_OTHER, platform_now_us());
     frame_log_end(&a->frame_log, platform_now_us(), &facts);
 
@@ -2548,6 +2680,9 @@ static int app_leave(App *a)
         platform_error(err);
         result = EXIT_FAILED;
     }
+    /* The window's size as it ends: the canvas is the drawable area, pixel for
+     * pixel (the window is not opened for high-density screens). */
+    playlog_machine(&a->playlog, a->canvas.w, a->canvas.h, platform_cpu_cores());
     if (a->opt->playlog_path != NULL &&
         !playlog_write(&a->playlog, a->opt->playlog_path, VEREDAS_VERSION, err,
                        sizeof(err))) {
@@ -2671,6 +2806,14 @@ int main(int argc, char **argv)
     if (opt.frames == 0) {
         (void)lookthread_start(&app.look);
     }
+    /* The ancestors' ticks on a thread of their own too, and for the same
+     * runs: --frames runs the prelude whole before the first frame (below),
+     * and the browser build has no threads, so give always says no there. */
+    preludethread_init(&app.prelude_thread, glance_fill, &app.families,
+                       sizeof(Glance));
+    if (opt.frames == 0) {
+        (void)preludethread_start(&app.prelude_thread);
+    }
     /* With --frames (tests and screenshots) the prelude runs whole before the
      * first frame, and only when --ancestors asks for it: a picture must come
      * out the same every time, which a prelude cut by a clock would not. */
@@ -2755,9 +2898,9 @@ int main(int argc, char **argv)
 
     platform_run(app_frame, &app, opt.frames > 0 ? 0 : FRAMES_PER_SECOND);
 
-    /* A window closed while the prelude runs: the world where it got to is
-     * the one saved on leaving. */
-    hold_prelude(&app);
+    /* A quit during the ancestors' years: the world comes back before it is
+     * saved or fingerprinted, where the worker's last tick left it. */
+    take_world(&app);
     int result = app_leave(&app);
     frame_log_close(&app.frame_log);
     platform_close();
@@ -2767,6 +2910,7 @@ int main(int argc, char **argv)
     sandbox_free(&app.sandbox);
     branch_free(&app.branches);
     lookthread_stop(&app.look);
+    preludethread_stop(&app.prelude_thread);
     sim_free(&app.sim);
     return result;
 }

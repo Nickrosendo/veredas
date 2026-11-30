@@ -246,12 +246,6 @@ bool scene_init(Scene *sc, const Sim *s);
 void scene_free(Scene *sc);
 /* After r: ids start again, so everything remembered is wrong. */
 void scene_reset(Scene *sc);
-/* Builds up to `most` of the ground tiles the camera's view needs and the
- * cache does not hold yet, so the frame that first shows it builds fewer: the
- * window calls it while a prelude runs on its own thread (a tile depends on
- * the terrain alone, which the prelude does not change). Returns whether any
- * may still be missing. */
-bool scene_warm_tiles(Scene *sc, const Camera *cam, const Sim *s, int most);
 /* Which step of the overlays' clock this time is in. While paused the water,
  * the grass and the trees are all that moves, and only once a step, so a frame
  * where this has not changed need not be drawn. */
@@ -289,6 +283,11 @@ void scene_draw_sample(Scene *sc, Canvas *c, const FamilySample *sample,
  * at most SCENE_STRIP_LINES lines. Nothing when the family has no record. */
 void scene_draw_strip(Scene *sc, Canvas *c, const Families *f, uint32_t lineage,
                       int x, int y, int w);
+/* The same strip from samples already taken out of the records
+ * (family_strip's n samples), for a screen that may not read the records
+ * while another thread updates them (the window during the ancestors' years). */
+void scene_draw_strip_samples(Scene *sc, Canvas *c, const FamilySample *samples,
+                              int n, uint32_t lineage, int x, int y, int w);
 /* A click at world point (wx, wy): follows the nearest creature within two
  * cells, going round the world's edges, or lets go when there is none. */
 void scene_click(Inspect *in, const Sim *s, float wx, float wy);
@@ -306,9 +305,12 @@ void scene_draw_cursor(Scene *sc, Canvas *c, const Camera *cam,
 /*
  * Names beside notable creatures: every living giant (one that has reached
  * giant_size, as its life story records) and the followed creature, under its
- * body, at the two closest zooms only, where a name fits beside a body. A name
- * that would reach past the view is left out rather than cut. followed may be
- * NULL.
+ * body, at the two closest zooms only, where a name fits beside a body. Names
+ * never overlap: one that would meet a name already placed goes above its
+ * body, or a row lower, and is left out if neither is free; the followed
+ * creature's is placed first, so it always has its place under the body. A
+ * name that would reach past the view is left out rather than cut. followed
+ * may be NULL.
  */
 void scene_draw_names(Scene *sc, Canvas *c, const Camera *cam,
                       const Sim *s, const Creature *followed,

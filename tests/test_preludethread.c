@@ -1,187 +1,198 @@
 /*
- * The prelude on its own thread (preludethread.h) must grow the same world as
- * the prelude run on the main thread: the same fingerprint and the same life
- * stories at the end, whether it runs to its end or is stopped part way and
- * then finished. The main thread keeps reading its own world meanwhile, as
- * the window does, so the memory checkers (and the thread checker, make
- * test-threads) see the two threads really running at once.
+ * The ancestors' years on their own thread (preludethread.h) must make
+ * exactly the world the main thread's prelude makes: the same number of
+ * ticks and the same fingerprint (sim_checksum), whether the worker runs to
+ * the end or is stopped part way by a key. The main thread reads the
+ * published glance while the worker steps, as the window does, so the
+ * memory checkers and the thread checker (make test-threads) see the two
+ * threads really running at once.
  */
 #include "test.h"
 
 #include <time.h> /* nanosleep */
 
 #include "app.h"
+#include "panel.h"
 #include "preludethread.h"
 #include "settings.h"
 #include "sim.h"
 
-/* Short, as in the other threaded tests: the checkers are slow. */
-#define PRELUDE_TICKS 40
+/* Short years, as in other tests: the checkers are slow. */
+#define TICKS_PER_YEAR 40
+#define YEARS 3
 
-/* A clock that never moves: the worker never hands over a copy. */
-static uint64_t still_clock(void)
+/* What this test's screen would show: the tick, and the panel's facts, as
+ * the window gathers them, so the stats scratch buffer is written between
+ * ticks just as there. */
+typedef struct {
+    uint64_t tick;
+    int animals;
+    PanelFacts panel;
+    int glances; /* how many times the worker filled one */
+} Glance;
+
+/* A millisecond between looks, as a frame would wait: the checkers are slow,
+ * and a loop that never waits would only fight the worker for the lock. */
+static void pause_a_moment(void)
 {
-    return 0;
+    struct timespec ms = {.tv_sec = 0, .tv_nsec = 1000000};
+    nanosleep(&ms, NULL);
 }
 
-/* A clock a second on at every look: the worker hands over a copy after
- * every tick. Read only by the worker thread, so the counter needs no lock. */
-static uint64_t fast_clock(void)
+/* ctx counts the calls: memory the worker writes while the world is away,
+ * read by the main thread only after taking it back. */
+static void fill(void *ctx, const Sim *s, void *out)
 {
-    static uint64_t now = 0;
-    now += PRELUDETHREAD_COPY_MS;
-    return now;
+    int *calls = ctx;
+    (*calls)++;
+    Glance *g = out;
+    g->tick = s->tick;
+    g->animals = s->pool.count;
+    panel_facts(s, &g->panel);
+    g->glances = *calls;
 }
 
-/* A thousandth of a second's sleep, so a wait loop does not spin. */
-static void nap(void)
+static void open_world(Sim *s, uint64_t seed)
 {
-    struct timespec t = {0, 1000000L};
-    nanosleep(&t, NULL);
+    Settings set = settings_default();
+    set.ticks_per_year = TICKS_PER_YEAR;
+    CHECK(sim_init(s, &set, seed, 64, 32));
 }
 
-/* A prelude of PRELUDE_TICKS ticks for a world at tick 0. */
-static Prelude prelude_for(const Sim *s)
+/* The main thread's prelude, whole: the reference. */
+static void plain_prelude(Sim *s, uint64_t seed)
 {
+    open_world(s, seed);
     Prelude p;
-    app_prelude_start(&p, s, 1);
-    p.until = PRELUDE_TICKS; /* shorter than a year */
-    return p;
-}
-
-/* The world a prelude grows on the main thread, from the same seed. */
-static void grown_plain(Sim *out, uint64_t seed)
-{
-    Settings set = settings_default();
-    CHECK(sim_init(out, &set, seed, 64, 32));
-    Prelude p = prelude_for(out);
-    app_prelude_finish(&p, out);
-}
-
-/* Run to the end on the thread: the same world as on the main thread. */
-static void test_same_world_as_plain(void)
-{
-    Settings set = settings_default();
-    Sim plain, shown;
-    grown_plain(&plain, 4);
-    CHECK(sim_init(&shown, &set, 4, 64, 32));
-    Prelude p = prelude_for(&shown);
-    PreludeThread t;
-    preludethread_init(&t);
-    CHECK(preludethread_start(&t, &shown, &p, still_clock));
-    CHECK(t.started);
-    bool finished = false;
-    while (!finished) {
-        /* The main thread reads its own world while the worker ticks. */
-        CHECK(shown.tick == 0);
-        CHECK(sim_checksum(&shown) != 0);
-        CHECK(preludethread_progress(&t, &finished) <= PRELUDE_TICKS);
-        nap();
-    }
-    preludethread_end(&t, &shown, &p);
-    CHECK(!t.started);
-    CHECK(!p.active);
-    CHECK(shown.tick == PRELUDE_TICKS);
-    CHECK(sim_checksum(&shown) == sim_checksum(&plain));
-    CHECK(sim_story_checksum(&shown) == sim_story_checksum(&plain));
-    sim_free(&shown);
-    sim_free(&plain);
-}
-
-/* Stopped part way, as a key does, and then finished, as the setup screen's
- * Esc lets it go on: still the same world in the end. */
-static void test_stopped_then_finished(void)
-{
-    Settings set = settings_default();
-    Sim plain, shown;
-    grown_plain(&plain, 6);
-    CHECK(sim_init(&shown, &set, 6, 64, 32));
-    Prelude p = prelude_for(&shown);
-    PreludeThread t;
-    preludethread_init(&t);
-    CHECK(preludethread_start(&t, &shown, &p, still_clock));
-    bool finished = false;
-    while (preludethread_progress(&t, &finished) < PRELUDE_TICKS / 4 && !finished) {
-        nap();
-    }
-    preludethread_end(&t, &shown, &p);
-    CHECK(shown.tick >= PRELUDE_TICKS / 4);
-    CHECK(shown.tick <= PRELUDE_TICKS);
-    /* Years to go: still on, for the caller to end or go on with. */
-    CHECK(p.active == (shown.tick < PRELUDE_TICKS));
-    /* Going on, on a thread again, from where it stopped. */
-    if (p.active) {
-        CHECK(preludethread_start(&t, &shown, &p, still_clock));
-        do {
-            nap();
-            (void)preludethread_progress(&t, &finished);
-        } while (!finished);
-        preludethread_end(&t, &shown, &p);
-    }
-    CHECK(!p.active);
-    CHECK(sim_checksum(&shown) == sim_checksum(&plain));
-    sim_free(&shown);
-    sim_free(&plain);
-}
-
-/* With a clock that says a second has passed after every tick, the worker
- * hands over copies; each one taken is the world at some tick of the run, and
- * the end is still the plain world. */
-static void test_copies_handed_over(void)
-{
-    Settings set = settings_default();
-    Sim plain, shown;
-    grown_plain(&plain, 9);
-    CHECK(sim_init(&shown, &set, 9, 64, 32));
-    Prelude p = prelude_for(&shown);
-    PreludeThread t;
-    preludethread_init(&t);
-    CHECK(preludethread_start(&t, &shown, &p, fast_clock));
-    int taken = 0;
-    bool finished = false;
-    while (!finished) {
-        (void)preludethread_progress(&t, &finished);
-        if (preludethread_take_copy(&t, &shown)) {
-            taken++;
-            /* A world of the run, after a tick of it: past the start and
-             * not past the end. */
-            CHECK(shown.tick > 0);
-            CHECK(shown.tick <= PRELUDE_TICKS);
-        }
-        nap();
-    }
-    preludethread_end(&t, &shown, &p);
-    CHECK(taken > 0);
-    CHECK(sim_checksum(&shown) == sim_checksum(&plain));
-    sim_free(&shown);
-    sim_free(&plain);
-}
-
-/* Nothing started: the calls change nothing. */
-static void test_unstarted(void)
-{
-    Settings set = settings_default();
-    Sim s;
-    CHECK(sim_init(&s, &set, 2, 64, 32));
-    uint64_t before = sim_checksum(&s);
-    Prelude p = prelude_for(&s);
-    PreludeThread t;
-    preludethread_init(&t);
-    bool finished = false;
-    CHECK(preludethread_progress(&t, &finished) == 0);
-    CHECK(finished);
-    CHECK(!preludethread_take_copy(&t, &s));
-    preludethread_end(&t, &s, &p);
+    app_prelude_start(&p, s, YEARS);
     CHECK(p.active);
-    CHECK(sim_checksum(&s) == before);
+    app_prelude_finish(&p, s);
+    CHECK(!p.active);
+}
+
+/* To the end on the thread, the main thread looking at the glance meanwhile:
+ * the same world, tick for tick. */
+static void test_same_world_as_finish(void)
+{
+    Sim plain;
+    plain_prelude(&plain, 11);
+
+    Sim s;
+    open_world(&s, 11);
+    Prelude p;
+    app_prelude_start(&p, &s, YEARS);
+    int calls = 0;
+    PreludeThread t;
+    preludethread_init(&t, fill, &calls, sizeof(Glance));
+    CHECK(preludethread_start(&t));
+    CHECK(preludethread_give(&t, &s, p.until));
+    CHECK(t.away);
+    /* Read while the worker steps: the ticks seen only go up, and never past
+     * the end. */
+    Glance g;
+    uint64_t last = 0;
+    bool finished = false, in_order = true;
+    while (!finished) {
+        finished = preludethread_glance(&t, &g);
+        in_order = in_order && g.tick >= last && g.tick <= p.until;
+        last = g.tick;
+        pause_a_moment();
+    }
+    CHECK(in_order);
+    preludethread_take(&t);
+    CHECK(!t.away);
+    app_prelude_settle(&p, &s);
+    CHECK(!p.active);
+    CHECK(s.tick == plain.tick);
+    CHECK(s.tick == p.until);
+    CHECK(sim_checksum(&s) == sim_checksum(&plain));
+    /* The last glance is the world as it ended, filled once on give and
+     * once after each tick. */
+    CHECK(g.tick == s.tick);
+    CHECK(g.animals == s.pool.count);
+    CHECK(calls == (int)p.until + 1);
+    CHECK(g.glances == calls);
+    preludethread_stop(&t);
+    sim_free(&s);
+    sim_free(&plain);
+}
+
+/* A key part way: the world comes back where it got to, and is the world the
+ * main thread makes in as many ticks. Then given again, to its end, as after
+ * the setup screen's Esc: still the same world as one run straight through. */
+static void test_taken_back_part_way(void)
+{
+    Sim s;
+    open_world(&s, 12);
+    Prelude p;
+    app_prelude_start(&p, &s, YEARS);
+    PreludeThread t;
+    int calls = 0;
+    preludethread_init(&t, fill, &calls, sizeof(Glance));
+    CHECK(preludethread_start(&t));
+    CHECK(preludethread_give(&t, &s, p.until));
+    Glance g;
+    do {
+        pause_a_moment();
+        (void)preludethread_glance(&t, &g);
+    } while (g.tick < 5);
+    preludethread_take(&t); /* waits for the step under way, no more */
+    uint64_t stopped_at = s.tick;
+    CHECK(stopped_at >= 5 && stopped_at <= p.until);
+    /* The world is this thread's: it stands still now. */
+    CHECK(s.tick == stopped_at);
+
+    Sim same;
+    open_world(&same, 12);
+    while (same.tick < stopped_at) {
+        sim_step(&same);
+    }
+    CHECK(sim_checksum(&s) == sim_checksum(&same));
+
+    app_prelude_settle(&p, &s);
+    if (p.active) {
+        CHECK(preludethread_give(&t, &s, p.until));
+        preludethread_wait(&t);
+        preludethread_take(&t);
+        app_prelude_settle(&p, &s);
+    }
+    CHECK(!p.active);
+    Sim plain;
+    plain_prelude(&plain, 12);
+    CHECK(s.tick == plain.tick);
+    CHECK(sim_checksum(&s) == sim_checksum(&plain));
+    preludethread_stop(&t);
+    preludethread_stop(&t); /* twice is fine */
+    sim_free(&s);
+    sim_free(&same);
+    sim_free(&plain);
+}
+
+/* Nothing to give: without a worker, or with a world already at its end,
+ * give says no and the world stays the caller's. */
+static void test_give_says_no(void)
+{
+    Sim s;
+    open_world(&s, 13);
+    PreludeThread t;
+    preludethread_init(&t, NULL, NULL, 0);
+    CHECK(!preludethread_give(&t, &s, 10)); /* not started */
+    CHECK(!t.away);
+    CHECK(preludethread_start(&t));
+    CHECK(!preludethread_give(&t, &s, 0)); /* already at the end */
+    CHECK(!t.away);
+    CHECK(preludethread_give(&t, &s, 3)); /* no glance function: fine */
+    preludethread_wait(&t);
+    preludethread_take(&t);
+    CHECK(s.tick == 3);
+    preludethread_stop(&t); /* ends the worker; the world was taken back */
     sim_free(&s);
 }
 
 int main(void)
 {
-    test_same_world_as_plain();
-    test_stopped_then_finished();
-    test_copies_handed_over();
-    test_unstarted();
+    test_same_world_as_finish();
+    test_taken_back_part_way();
+    test_give_says_no();
     TEST_SUMMARY();
 }

@@ -1,190 +1,216 @@
 #include "preludethread.h"
 
-#include "save.h" /* sim_copy */
+#include <stdlib.h> /* malloc, free */
+#include <string.h> /* memcpy */
 
-void preludethread_init(PreludeThread *t)
+void preludethread_init(PreludeThread *t, PreludeGlanceFn fn, void *ctx,
+                        size_t glance_size)
 {
     *t = (PreludeThread){0};
+    t->glance_fn = fn;
+    t->glance_ctx = ctx;
+    t->glance_size = glance_size;
 }
 
 #if PRELUDETHREAD_THREADS
 
-/* Hands the main thread a copy of the worker's world, replacing a copy it
- * has not taken yet. The copy is made without the lock (it takes about
- * 30 ms, and the main thread asks for the lock every frame); only the hand
- * over is under it. A copy that cannot be made (memory ran out) is skipped:
- * the main thread goes on showing the one it has. */
-static void hand_over_copy(PreludeThread *t)
+/* Whether the world is at the prelude's end: the rule app_prelude_settle
+ * keeps on the main thread. Only on the thread that owns sim. */
+static bool at_end(const PreludeThread *t)
 {
-    char err[160];
-    Sim fresh;
-    if (!sim_copy(&fresh, &t->world, err, sizeof(err))) {
-        return;
-    }
-    /* A struct is copied whole by =, its pointers included: the memory
-     * fresh points to now belongs to t->copy. */
-    pthread_mutex_lock(&t->lock);
-    Sim old = t->copy;
-    bool had = t->has_copy;
-    t->copy = fresh;
-    t->has_copy = true;
-    pthread_mutex_unlock(&t->lock);
-    if (had) {
-        sim_free(&old); /* never taken: nobody else points at it */
+    return t->sim->tick >= t->until || sim_is_over(t->sim);
+}
+
+static void fill_glance(PreludeThread *t, unsigned char *out)
+{
+    if (t->glance_fn != NULL) {
+        t->glance_fn(t->glance_ctx, t->sim, out);
     }
 }
 
+
 /*
- * The worker thread's whole life: tick after tick until the run is over or
- * the main thread asks it to stop, publishing how far it has got after each.
- * The lock is held only to read stop and publish the tick, never during a
- * tick, so the main thread never waits for one just to look.
+ * The worker thread's whole life, as in lookthread.c: it holds the lock
+ * except while it steps and while it sleeps (pthread_cond_wait lets go of the
+ * lock while asleep and takes it back before returning).
+ *
+ * A step is one tick and one glance, both without the lock: the world is the
+ * worker's alone while away, so nothing else may read it, and nothing else
+ * reads glance_next. Only the copy into glance, which the main thread reads,
+ * needs the lock, and it takes microseconds.
  */
 static void *worker(void *arg)
 {
     PreludeThread *t = arg;
-    uint64_t last_copy = t->now_ms();
-    for (;;) {
-        pthread_mutex_lock(&t->lock);
-        bool stop = t->stop;
-        pthread_mutex_unlock(&t->lock);
-        if (stop || !t->prelude.active) {
-            break;
-        }
-        app_prelude_tick(&t->prelude, &t->world);
-        pthread_mutex_lock(&t->lock);
-        t->tick = t->world.tick;
-        pthread_mutex_unlock(&t->lock);
-        /* Unsigned subtraction: right even if the clock wrapped round. No
-         * copy once the run is over: the whole world is about to be handed
-         * over anyway. */
-        uint64_t now = t->now_ms();
-        if (t->prelude.active && now - last_copy >= PRELUDETHREAD_COPY_MS) {
-            hand_over_copy(t);
-            last_copy = t->now_ms();
-        }
-    }
-    /* From here on the worker does not touch world again: setting finished
-     * under the lock hands it to the main thread. */
     pthread_mutex_lock(&t->lock);
-    t->finished = true;
+    while (!t->quit) {
+        if (!t->away || t->finished) {
+            /* In a loop: a wait may end with nobody having signalled. */
+            pthread_cond_wait(&t->wake, &t->lock);
+            continue;
+        }
+        t->busy = true;
+        pthread_mutex_unlock(&t->lock);
+        sim_step(t->sim);
+        bool end = at_end(t);
+        fill_glance(t, t->glance_next);
+        pthread_mutex_lock(&t->lock);
+        t->busy = false;
+        t->finished = end;
+        memcpy(t->glance, t->glance_next, t->glance_size);
+        /* Wakes preludethread_take or _wait, if one is waiting. */
+        pthread_cond_broadcast(&t->idle);
+    }
     pthread_mutex_unlock(&t->lock);
     return NULL;
 }
 
-bool preludethread_start(PreludeThread *t, const Sim *shown, const Prelude *p,
-                         uint64_t (*now_ms)(void))
+static void free_glances(PreludeThread *t)
 {
-    char err[160];
-    preludethread_init(t);
-    /* sim_copy fills t->world only on success: on failure there is nothing
-     * to free. */
-    if (!sim_copy(&t->world, shown, err, sizeof(err))) {
+    free(t->glance);
+    free(t->glance_next);
+    t->glance = t->glance_next = NULL;
+}
+
+bool preludethread_start(PreludeThread *t)
+{
+    if (t->started) {
+        return true;
+    }
+    /* At least one byte each, so a caller with no glance still gets memory
+     * (malloc(0) may give NULL, which would read as running out). */
+    size_t size = t->glance_size > 0 ? t->glance_size : 1;
+    t->glance = malloc(size);
+    t->glance_next = malloc(size);
+    if (t->glance == NULL || t->glance_next == NULL) {
+        free_glances(t);
         return false;
     }
-    t->prelude = *p;
-    t->now_ms = now_ms;
-    t->tick = t->world.tick;
     pthread_mutex_init(&t->lock, NULL);
-    /* pthread_create returns 0 on success and an error number otherwise. The
-     * worker may start before pthread_create returns: everything it reads
-     * was set above. */
+    pthread_cond_init(&t->wake, NULL);
+    pthread_cond_init(&t->idle, NULL);
+    t->quit = t->busy = t->away = t->finished = false;
     if (pthread_create(&t->thread, NULL, worker, t) != 0) {
+        pthread_cond_destroy(&t->idle);
+        pthread_cond_destroy(&t->wake);
         pthread_mutex_destroy(&t->lock);
-        sim_free(&t->world);
-        preludethread_init(t);
+        free_glances(t);
         return false;
     }
     t->started = true;
     return true;
 }
 
-uint64_t preludethread_progress(PreludeThread *t, bool *finished)
+bool preludethread_give(PreludeThread *t, Sim *sim, uint64_t until)
 {
-    if (!t->started) {
-        *finished = true;
-        return 0;
-    }
-    pthread_mutex_lock(&t->lock);
-    uint64_t tick = t->tick;
-    *finished = t->finished;
-    pthread_mutex_unlock(&t->lock);
-    return tick;
-}
-
-bool preludethread_take_copy(PreludeThread *t, Sim *shown)
-{
-    if (!t->started) {
+    if (!t->started || t->away) {
         return false;
     }
-    pthread_mutex_lock(&t->lock);
-    bool had = t->has_copy;
-    Sim fresh = t->copy;
-    t->has_copy = false;
-    t->copy = (Sim){0};
-    pthread_mutex_unlock(&t->lock);
-    if (!had) {
-        return false;
+    /* The worker is asleep (not away), so these plain writes race with
+     * nothing; the lock below publishes them to it. */
+    t->sim = sim;
+    t->until = until;
+    if (at_end(t)) {
+        return false; /* nothing to run: the caller ends its prelude */
     }
-    /* The old world is freed outside the lock: only this thread knows it. */
-    sim_free(shown);
-    *shown = fresh;
+    /* The first glance, here, while the world is still this thread's: the
+     * screen has something to draw before the first tick ends. */
+    fill_glance(t, t->glance_next);
+    pthread_mutex_lock(&t->lock);
+    memcpy(t->glance, t->glance_next, t->glance_size);
+    t->finished = false;
+    t->away = true;
+    /* Under the lock, so the worker cannot be between looking at away and
+     * going to sleep: the signal cannot be lost. */
+    pthread_cond_signal(&t->wake);
+    pthread_mutex_unlock(&t->lock);
     return true;
 }
 
-void preludethread_end(PreludeThread *t, Sim *shown, Prelude *p)
+bool preludethread_glance(PreludeThread *t, void *out)
+{
+    if (!t->away) {
+        return false;
+    }
+    pthread_mutex_lock(&t->lock);
+    memcpy(out, t->glance, t->glance_size);
+    bool finished = t->finished;
+    pthread_mutex_unlock(&t->lock);
+    return finished;
+}
+
+void preludethread_take(PreludeThread *t)
+{
+    if (!t->away) {
+        return;
+    }
+    pthread_mutex_lock(&t->lock);
+    t->away = false; /* the worker runs no further step after this one */
+    while (t->busy) {
+        pthread_cond_wait(&t->idle, &t->lock);
+    }
+    pthread_mutex_unlock(&t->lock);
+    /* Not busy and not away: the world is this thread's again. The unlock
+     * after the worker's last step and the lock here order every write of
+     * that step before every read that follows. */
+}
+
+void preludethread_wait(PreludeThread *t)
+{
+    if (!t->away) {
+        return;
+    }
+    pthread_mutex_lock(&t->lock);
+    while (!t->finished) {
+        pthread_cond_wait(&t->idle, &t->lock);
+    }
+    pthread_mutex_unlock(&t->lock);
+}
+
+void preludethread_stop(PreludeThread *t)
 {
     if (!t->started) {
         return;
     }
+    preludethread_take(t);
     pthread_mutex_lock(&t->lock);
-    t->stop = true;
+    t->quit = true;
+    pthread_cond_signal(&t->wake);
     pthread_mutex_unlock(&t->lock);
-    /* Waits for worker to return, at most one tick: after this nothing else
-     * touches t, so no lock is needed below. */
+    /* Waits for worker to return: after this nothing else touches t. */
     pthread_join(t->thread, NULL);
+    pthread_cond_destroy(&t->idle);
+    pthread_cond_destroy(&t->wake);
     pthread_mutex_destroy(&t->lock);
-    if (t->has_copy) {
-        sim_free(&t->copy);
-    }
-    sim_free(shown);
-    *shown = t->world;
-    *p = t->prelude;
-    preludethread_init(t);
+    free_glances(t);
+    t->started = false;
 }
 
 #else /* no threads: the browser build */
 
-bool preludethread_start(PreludeThread *t, const Sim *shown, const Prelude *p,
-                         uint64_t (*now_ms)(void))
+bool preludethread_start(PreludeThread *t)
 {
-    /* Casts to void say "unused on purpose", which keeps the compiler quiet. */
-    (void)shown;
-    (void)p;
-    (void)now_ms;
-    preludethread_init(t);
+    (void)t; /* there is nothing to start */
     return false;
 }
 
-uint64_t preludethread_progress(PreludeThread *t, bool *finished)
+bool preludethread_give(PreludeThread *t, Sim *sim, uint64_t until)
 {
     (void)t;
-    *finished = true;
-    return 0;
+    (void)sim;
+    (void)until;
+    return false; /* the caller runs the prelude itself */
 }
 
-bool preludethread_take_copy(PreludeThread *t, Sim *shown)
+bool preludethread_glance(PreludeThread *t, void *out)
 {
     (void)t;
-    (void)shown;
+    (void)out;
     return false;
 }
 
-void preludethread_end(PreludeThread *t, Sim *shown, Prelude *p)
-{
-    (void)t;
-    (void)shown;
-    (void)p;
-}
+void preludethread_take(PreludeThread *t) { (void)t; }
+void preludethread_wait(PreludeThread *t) { (void)t; }
+void preludethread_stop(PreludeThread *t) { (void)t; }
 
 #endif

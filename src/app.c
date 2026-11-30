@@ -71,13 +71,18 @@ void app_prelude_replay(Prelude *p, const Sim *sim, uint64_t until)
     p->replay = true;
 }
 
-bool app_prelude_tick(Prelude *p, Sim *sim)
+void app_prelude_settle(Prelude *p, const Sim *sim)
 {
-    sim_step(sim);
     if (sim->tick >= p->until || sim_is_over(sim)) {
         p->active = false;
     }
-    return p->active;
+}
+
+/* One tick of the prelude, ending it when it is over. */
+static void prelude_tick(Prelude *p, Sim *sim)
+{
+    sim_step(sim);
+    app_prelude_settle(p, sim);
 }
 
 bool app_prelude_step(Prelude *p, Sim *sim, uint64_t (*now_ms)(void),
@@ -85,7 +90,7 @@ bool app_prelude_step(Prelude *p, Sim *sim, uint64_t (*now_ms)(void),
 {
     uint64_t start = now_ms();
     while (p->active) {
-        app_prelude_tick(p, sim);
+        prelude_tick(p, sim);
         /* Unsigned subtraction: right even if the clock wrapped. */
         if (now_ms() - start >= budget_ms) {
             break;
@@ -97,7 +102,7 @@ bool app_prelude_step(Prelude *p, Sim *sim, uint64_t (*now_ms)(void),
 void app_prelude_finish(Prelude *p, Sim *sim)
 {
     while (p->active) {
-        app_prelude_tick(p, sim);
+        prelude_tick(p, sim);
     }
 }
 
@@ -108,11 +113,11 @@ void app_prelude_stop(Prelude *p)
 
 void app_prelude_text(const Prelude *p, const Sim *sim, char *out, size_t size)
 {
-    app_prelude_text_at(p, sim->tick, sim->set.ticks_per_year, out, size);
+    app_prelude_line(p, sim->tick, sim->set.ticks_per_year, out, size);
 }
 
-void app_prelude_text_at(const Prelude *p, uint64_t tick, int ticks_per_year, char *out,
-                         size_t size)
+void app_prelude_line(const Prelude *p, uint64_t tick, int ticks_per_year,
+                      char *out, size_t size)
 {
     int year = years_whole(tick, ticks_per_year) + 1;
     snprintf(out, size, p->replay ? "replaying the world code: year %d of %d, "

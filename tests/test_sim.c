@@ -90,9 +90,11 @@
  * layer, fish bitten as meat, a dive's strike bonus and a flyer's farther
  * sight and smell up in the air; then a strike from the air that reaches the
  * cell ahead when nobody is right below (rules 5); then a flyer up whose view
- * ahead also sees the creature right below it (rules 6).
+ * ahead also sees the creature right below it (rules 6); then health that
+ * grows with the body, keeping its share as a creature grows, and a dive
+ * that strikes harder (dive_strike_bonus 9) to match (rules 7).
  */
-#define SEED_7_AFTER_500 0x8898b6ba0272fbb8ULL
+#define SEED_7_AFTER_500 0x5a3eaa9bc1b8366cULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
  * (found 2026-11-19: the runner image changed, and the old code's pin failed
@@ -103,8 +105,11 @@
  * the runner's, so it cannot stand in. For rules 5 (2026-11-23) read from
  * GitHub run 45168088536's log, gcc and clang alike (rules 4's was never
  * read: it was replaced before a run gave it). For rules 6 (2026-11-23) read
- * from GitHub run 45260227360's log, gcc and clang alike. */
-#define SEED_7_AFTER_500_CI 0x40f36572f36ef983ULL
+ * from GitHub run 45260227360's log, gcc and clang alike. For rules 7
+ * (2026-11-27) read from GitHub run 46059327916's log, gcc and clang alike,
+ * and with its harder dive (2026-11-28) from run 46189425601's, gcc and
+ * clang alike. */
+#define SEED_7_AFTER_500_CI 0xca87da38b5b4ace3ULL
 
 /* One creature in a bare 16x16 world with the scripted brain, resting for a
  * tick, calling or not. Returns the energy it has left. */
@@ -176,7 +181,7 @@ static void test_same_seed_same_checksum(void)
      * value above changes how worlds unfold, so old world codes would replay
      * wrong: raise VEREDAS_RULES (sim.h) in the same commit, and this number with
      * it. Checked on every platform, since it is the rule, not the maths. */
-    CHECK(VEREDAS_RULES == 6);
+    CHECK(VEREDAS_RULES == 7);
     sim_free(&a);
     sim_free(&b);
 }

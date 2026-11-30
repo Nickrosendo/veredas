@@ -1,9 +1,10 @@
 #include "creature.h"
 
-#include <math.h>   /* powf, floorf, ceilf, sqrtf */
+#include <math.h>   /* powf, floorf, ceilf, lroundf, sqrtf */
 #include <stdlib.h> /* malloc, free */
 #include <string.h> /* memset */
 
+#include "bigmem.h" /* bigmem_alloc */
 #include "chronicle.h" /* chronicle_note, LIFE_ kinds */
 #include "climate.h" /* climate_region, climate_region_hue */
 #include "flora.h"
@@ -28,8 +29,8 @@ bool pool_init(Pool *p, int capacity)
     }
     /* sizeof(*p->items) is the size of one Creature, worked out by the
      * compiler from the pointer's type; it stays right if the type of
-     * items ever changes. */
-    p->items = malloc((size_t)capacity * sizeof(*p->items));
+     * items ever changes. bigmem_alloc is malloc in large pages (bigmem.h). */
+    p->items = bigmem_alloc((size_t)capacity * sizeof(*p->items));
     if (p->items == NULL) {
         return false;
     }
@@ -92,6 +93,7 @@ void pool_free(Pool *p)
 {
     free(p->items);
     free(p->kin_cache); /* free(NULL) does nothing */
+    free(p->fan_cache);
     *p = (Pool){0};
 }
 
@@ -617,8 +619,8 @@ static bool kin_hit_near(const World *w, const Pool *p, const Creature *c,
     enum { SIDE = 2 * KIN_NEAR + 1 };
     int cols[SIDE], rows[SIDE];
     for (int k = 0; k < SIDE; k++) {
-        cols[k] = ((c->x + k - KIN_NEAR) % w->w + w->w) % w->w;
-        rows[k] = ((c->y + k - KIN_NEAR) % w->h + w->h) % w->h;
+        cols[k] = world_wrap(c->x + k - KIN_NEAR, w->w);
+        rows[k] = world_wrap(c->y + k - KIN_NEAR, w->h);
     }
     for (int i = 0; i < SIDE; i++) {
         for (int j = 0; j < SIDE; j++) {
@@ -673,6 +675,162 @@ static int wrap_near(int v, int n)
     return v >= n ? v - n : v;
 }
 
+/* The fan of fine lines a creature's views are walked along: each line's
+ * slope, and each line's sideways offset at each step, worked out once for
+ * all three views of one creature. The offsets are the same in every view
+ * (only the heading differs), and rounding one is a call into the maths
+ * library, which also makes the compiler save and restore every float it
+ * holds around the call: in the walk itself that was paid at every step of
+ * every line (the cheaper tick study, 2026-11-25). A row is filled the first
+ * time a view reaches that step; steps past FAN_STEPS, only for a very long
+ * sight, are rounded as they come. */
+#define FAN_STEPS 48
+/*
+ * One step of the fan, as the cells it reaches: lines whose offsets are the
+ * same at this step reach the same cell, and since the offsets never fall as
+ * j rises, those lines are neighbours. So a step is a few runs: each run's
+ * offset, and which lines it holds, one bit per line (bit j for line j; at most
+ * VIEW_LINES_MAX = 15 lines, so 16 bits are enough). Near the looker the 7
+ * lines make 1 to 3 runs; far out, one run per line.
+ */
+typedef struct {
+    int runs;
+    int16_t offset[VIEW_LINES_MAX];
+    uint16_t lines[VIEW_LINES_MAX];
+    uint8_t run_of[VIEW_LINES_MAX]; /* the run line j is in */
+} FanStep;
+
+typedef struct {
+    int lines;
+    float slope[VIEW_LINES_MAX];
+    int filled; /* steps 1 .. filled of step are worked out */
+    FanStep step[FAN_STEPS + 1];
+    FanStep far; /* a step past FAN_STEPS, worked out each time it is asked for */
+} Fan;
+
+static void fan_start(Fan *f, int lines)
+{
+    f->lines = lines;
+    for (int j = 0; j < lines; j++) {
+        f->slope[j] = lines == 1 ? 0.0f : -0.75f + 1.5f * (float)j / (float)(lines - 1);
+    }
+    f->filled = 0;
+}
+
+/* v rounded to the nearest whole number, halves away from zero, for |v| below
+ * a million: the same int as lroundf, checked for every one of the 2.46
+ * billion floats in that range (the cheaper tick study, 2026-11-25), without
+ * the call. (int)v cuts the fraction off, towards zero; v - (float)t is then
+ * exactly the fraction, since taking a float's whole part off only clears
+ * bits; a comparison is an int, 1 or 0, so the last line adds or takes one
+ * without a branch. */
+static int round_half_away(float v)
+{
+    int t = (int)v;
+    float rest = v - (float)t;
+    return t + (rest >= 0.5f) - (rest <= -0.5f);
+}
+
+/* Fills out with step d's runs: line j's offset is round(slope_j * d), halves
+ * away from zero (lroundf past FAN_STEPS, where nothing has checked
+ * round_half_away; at most 0.75 * FAN_STEPS cells within it, an int16_t, and
+ * well inside round_half_away's million). Rounding half away from zero is the
+ * same on both sides, so the fan is symmetric. */
+static void fan_fill(const Fan *f, int d, FanStep *out)
+{
+    /* Without an if for "same cell as the line before?": which way it goes
+     * changes from step to step and creature to creature, so the processor
+     * would guess it wrong often (the cheaper sense_view study, 2026-11-28).
+     * A new run is counted by adding a comparison, 1 or 0, and the line's
+     * bit goes into whichever run is the last one now. */
+    for (int j = 0; j < f->lines; j++) {
+        out->lines[j] = 0; /* so a run's first line starts from nothing */
+    }
+    int runs = 0;
+    int last = 0;
+    for (int j = 0; j < f->lines; j++) {
+        float v = f->slope[j] * (float)d;
+        int offset = d > FAN_STEPS ? (int)lroundf(v) : round_half_away(v);
+        int fresh = j == 0 || offset != last; /* 1: a new run starts here */
+        runs += fresh;
+        int r = runs - 1;
+        out->lines[r] = (uint16_t)(out->lines[r] | (1u << j));
+        out->offset[r] = (int16_t)offset;
+        out->run_of[j] = (uint8_t)r;
+        last = offset;
+    }
+    out->runs = runs;
+}
+
+/* Step d of the fan, worked out the first time a view reaches it. */
+static const FanStep *fan_step(Fan *f, int d)
+{
+    if (d > FAN_STEPS) {
+        fan_fill(f, d, &f->far);
+        return &f->far;
+    }
+    while (f->filled < d) {
+        f->filled++;
+        fan_fill(f, f->filled, &f->step[f->filled]);
+    }
+    return &f->step[d];
+}
+
+/* The pool's fan (Pool.fan_cache): one Fan, every step to FAN_STEPS worked
+ * out, for the number of lines it was made for. */
+struct FanCache {
+    Fan fan;
+};
+
+bool pool_cache_views(Pool *p)
+{
+    if (p->fan_cache == NULL) {
+        /* calloc: fan.lines 0, which no setting allows, so the first look
+         * makes it (the_fan). */
+        p->fan_cache = calloc(1, sizeof(*p->fan_cache));
+    }
+    return p->fan_cache != NULL;
+}
+
+/*
+ * The fan for a creature's three views. With the pool's cache, that one,
+ * made again only when view_lines differs from what it was made for (every
+ * step at once, so later looks only read it; a step past FAN_STEPS is still
+ * worked out each time, in its own slot). p is const, but the cache behind
+ * the pointer is not, like the kinship cache: it never changes an answer.
+ * Without one, own, filled as the views reach each step.
+ */
+static Fan *the_fan(const Pool *p, int lines, Fan *own)
+{
+    struct FanCache *cache = p->fan_cache;
+    if (cache == NULL) {
+        fan_start(own, lines);
+        return own;
+    }
+    if (cache->fan.lines != lines) {
+        fan_start(&cache->fan, lines);
+        (void)fan_step(&cache->fan, FAN_STEPS);
+    }
+    return &cache->fan;
+}
+
+/* The number of the lowest bit set in v, which must not be 0: line j for the
+ * lowest open line. gcc and clang have it as one instruction; elsewhere, a
+ * loop. */
+static int lowest_bit(unsigned v)
+{
+#if defined(__GNUC__)
+    return __builtin_ctz(v);
+#else
+    int n = 0;
+    while ((v & 1u) == 0) {
+        v >>= 1;
+        n++;
+    }
+    return n;
+#endif
+}
+
 /* The creature a view sees most clearly, while the view is walked. */
 typedef struct {
     float clarity; /* 0 while none is seen */
@@ -710,31 +868,16 @@ static void describe_seen(const World *w, const Pool *p, const Creature *c,
  * nothing) and at a creature, which it sees. On a small map a line can come
  * round the wrap to the looker's own cell: the looker is not seen there and
  * hides nothing. Near the looker several lines
- * pass through the same cell; a cell is counted once, for the first line still
- * open that reaches it at that step. The lines are walked in order of slope, so
- * their sideways offsets never fall as j rises, and a repeat can only be the
- * same offset as the line before. With looks_down, a flyer up also sees the
- * creature on the ground of its own cell, at step 0.
+ * pass through the same cell; a cell is counted once, if any line still open
+ * reaches it at that step. The lines' sideways offsets never fall as j rises,
+ * so the lines through one cell are neighbours, a run (FanStep), and each step
+ * is walked run by run in order of offset, which is the order of the lines.
+ * With looks_down, a flyer up also sees the creature on the ground of its own
+ * cell, at step 0.
  */
-/*
- * v rounded to the nearest whole number, halves away from zero: what lroundf
- * gives, for the few cells a line of sight leans by. lroundf is a call into
- * the maths library, made for every cell of every line each tick (about 4% of
- * a tick); this is a few instructions. For a number this small, (int) cuts
- * the fraction off exactly, and a - whole is exact too (it needs fewer bits
- * than a has), so the comparison with 0.5 decides exactly as lroundf does.
- */
-static int round_half_away(float v)
-{
-    float a = v < 0.0f ? -v : v;
-    int whole = (int)a;
-    int r = whole + (a - (float)whole >= 0.5f ? 1 : 0);
-    return v < 0.0f ? -r : r;
-}
-
 static void sense_view(const World *w, const Pool *p, const Creature *c,
                        uint8_t heading, bool looks_down, const Settings *s,
-                       float *out)
+                       Fan *fan, float *out)
 {
     int first = cell_towards(w, c->x, c->y, heading);
     /* The scent on that first cell, squashed into 0..1: half at one bite's
@@ -754,16 +897,9 @@ static void sense_view(const World *w, const Pool *p, const Creature *c,
     /* ceilf rounds up: the last step at which clarity can still be above 0. */
     int reach = (int)ceilf(VIEW_REACH * sight);
     uint8_t side = turned(heading, 1); /* the step to its right */
-    int lines = s->view_lines;
-    /* A variable-length array would work here too, but its size would be set
-     * only when the program runs, and nothing would stop a huge one from
-     * overflowing the stack: a fixed top is safer. */
-    bool open[VIEW_LINES_MAX];
-    float slope[VIEW_LINES_MAX];
-    for (int j = 0; j < lines; j++) {
-        open[j] = true;
-        slope[j] = lines == 1 ? 0.0f : -0.75f + 1.5f * (float)j / (float)(lines - 1);
-    }
+    /* The lines still open, one bit each (FanStep). 1u << lines - 1 sets the
+     * lowest lines bits: 7 lines, 0x7F. */
+    unsigned open = (1u << fan->lines) - 1u;
     /* The farthest a line goes from the looker along either axis is reach
      * cells (ahead) or 0.75 reach rounded (to the side). On a map at least that
      * wide either way, wrap_near is enough; on a smaller one world_idx does it. */
@@ -794,25 +930,23 @@ static void sense_view(const World *w, const Pool *p, const Creature *c,
         }
     }
     for (int d = 1; d <= reach; d++) {
-        bool any_open = false;
-        int last_offset = 0;
-        bool last_valid = false; /* whether last_offset is a line's, this step */
-        for (int j = 0; j < lines; j++) {
-            if (!open[j]) {
-                continue;
-            }
-            /* Rounded half away from zero, the same on both sides, so the
-             * fan is symmetric. */
-            int offset = round_half_away(slope[j] * (float)d);
-            bool repeat = last_valid && offset == last_offset;
-            last_offset = offset;
-            last_valid = true;
+        const FanStep *step = fan_step(fan, d);
+        /* Run by run: each cell once, for all the open lines that reach it,
+         * in order of offset, as the lines are in order of slope. Only the
+         * runs with a line still open: the lowest open line not yet looked
+         * at names its run, and the whole run is then crossed off. */
+        unsigned left = open;
+        while (left != 0) {
+            int r = step->run_of[lowest_bit(left)];
+            unsigned here = open & step->lines[r];
+            left &= ~(unsigned)step->lines[r]; /* the uint16_t widened first */
+            int offset = step->offset[r];
             int x = c->x + d * STEP_X[heading] + offset * STEP_X[side];
             int y = c->y + d * STEP_Y[heading] + offset * STEP_Y[side];
             int cell = small_map ? world_idx(w, x, y)
                                  : wrap_near(y, w->h) * w->w + wrap_near(x, w->w);
             if (w->terrain[cell] == TERRAIN_ROCK && !above) {
-                open[j] = false;
+                open &= ~here; /* rock stops every line through it */
                 continue;
             }
             int other = w->occupant[cell];
@@ -824,12 +958,7 @@ static void sense_view(const World *w, const Pool *p, const Creature *c,
                 bird = -1;
             }
             if (other >= 0 && !above) {
-                open[j] = false; /* the creature blocks what is behind it */
-            } else {
-                any_open = true;
-            }
-            if (repeat) {
-                continue; /* counted already, by the line before */
+                open &= ~here; /* the creature blocks what is behind it */
             }
             /* A sea body sees plankton as the leaf food it is to it: at least
              * one bite step of it on a deep cell. */
@@ -860,7 +989,7 @@ static void sense_view(const World *w, const Pool *p, const Creature *c,
                 }
             }
         }
-        if (!any_open) {
+        if (open == 0) {
             break; /* every line has stopped */
         }
     }
@@ -973,9 +1102,7 @@ static int squares_in_reach(int v, int reach, int n, int count, int *out)
 {
     int found = 0;
     for (int d = -reach; d <= reach; d++) {
-        /* ((v + d) % n + n) % n: C's % keeps the sign of the left side, so -1 % n
-         * is -1, and adding n once puts it back on the map. */
-        int cell = ((v + d) % n + n) % n;
+        int cell = world_wrap(v + d, n);
         int square = cell / CALL_BLOCK;
         bool seen = false;
         for (int k = 0; k < found; k++) {
@@ -1158,12 +1285,16 @@ static void sense_all(const World *w, const Pool *p, int idx,
     /* The directions of the three views, in VIEW_ order. */
     const uint8_t view_heading[VIEW_COUNT] = {
         c->heading, turned(c->heading, 3), turned(c->heading, 1)};
+    /* One fan for the three views (Fan, above): the pool's, or own. */
+    Fan own;
+    Fan *fan = the_fan(p, s->view_lines, &own);
     for (int view = 0; view < VIEW_COUNT; view++) {
         /* A pointer into the middle of the array: the view's first slot.
          * sense_view writes out[0] .. out[VIEW_VALUES - 1] from there. */
         float *slots = &out->v[SENSE_VIEWS + view * VIEW_VALUES];
         /* Only the view ahead, the way a strike goes, looks down as well. */
-        sense_view(w, p, c, view_heading[view], view == VIEW_AHEAD, s, slots);
+        sense_view(w, p, c, view_heading[view], view == VIEW_AHEAD, s, fan,
+                   slots);
     }
 }
 
@@ -1384,16 +1515,23 @@ static int act_attack(const World *w, Pool *p, int idx, const Settings *s,
     Creature *c = &p->items[idx];
     c->energy -= s->attack_cost;
     int slot = creature_attack_target(w, p, idx, s);
+    p->dive_swings += c->up > 0; /* measures for the hunting verdict, read by no rule */
     if (slot < 0) {
         return -1;
     }
     Creature *target = &p->items[slot];
+    bool dive_at_walker = c->up > 0 && creature_habitat(target) == HABITAT_LAND;
+    p->dive_aimed_land += dive_at_walker;
     float a = creature_size(c, s);
     int others = creature_others_recently(target, c->id, p->now, s->gang_window);
     float chance = attack_odds(a, creature_size(target, s), s->attack_steepness,
                                others, s->gang_bonus);
     if (rng_unit(r) < chance && !dodged(target, s, r)) {
         float before = target->health;
+        if (dive_at_walker) {
+            p->dive_hits_land++;
+            p->dive_hit_share_sum += before / creature_max_health(target, s);
+        }
         target->health -= hit_damage(c, target, a, s);
         target->hurt_tick += before - target->health;
         record_hit(p, c, target, before, s); /* reads the ring before the hit */
@@ -2361,7 +2499,14 @@ static void heal(Creature *c, const Settings *s)
 
 /* Turns the growth gene's share of any surplus energy into body. Surplus is
  * energy above growth_surplus * what mating needs, so a creature always keeps
- * enough to mate. growth_cost is at least a small number, by the table's check. */
+ * enough to mate. growth_cost is at least a small number, by the table's check.
+ * Its health grows with its body, keeping the same share of an unhurt body's
+ * (creature_max_health, which rises with size): new body is as sound as the
+ * rest. Before rules 7 health stayed put while the body grew, and healing
+ * (heal_rate a tick) could not keep up, so a grown animal untouched by any
+ * wound read as badly hurt to its own pain sense, to those who saw it, and on
+ * the card: giants held 31 % of their health on average, none above 95 %
+ * (seed 4, year 3, 2026-11-27). */
 static void grow(Creature *c, const Settings *s)
 {
     float surplus = c->energy - s->growth_surplus * creature_mate_needs(c, s);
@@ -2369,8 +2514,12 @@ static void grow(Creature *c, const Settings *s)
         return;
     }
     float spent = surplus * c->genome.g[GENE_GROWTH];
+    float max_before = creature_max_health(c, s);
     c->energy -= spent;
     c->grown += spent / s->growth_cost;
+    /* health_per_size is above 0 by the table's check and size_min too, so
+     * max_before is never 0. */
+    c->health *= creature_max_health(c, s) / max_before;
 }
 
 /* The share of its upkeep a creature pays this tick, by what it is doing. The

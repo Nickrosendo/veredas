@@ -555,10 +555,21 @@ static void test_known_world_pixels(void)
          * moved, old and new compared side by side. Re-pinned for a flyer
          * that sees the cell below it (rules 6, 2026-11-23): another world,
          * the same drawing; 4 to 9 % of pixels moved, old and new compared
-         * side by side. */
+         * side by side. Re-pinned for the water's waves fitted to the world
+         * (2026-11-27): a whole number of them across its width and height,
+         * so the stripes meet where the world wraps; on this 64-cell world
+         * 0.07 becomes 0.0675 a pixel. Only water moved, its stripes' edges
+         * by a pixel or two (the World zoom not at all); old and new written
+         * out and compared side by side with the changed pixels marked.
+         * Re-pinned for health that grows with the body (rules 7,
+         * 2026-11-27): another world, the same drawing, every zoom moved
+         * (0.5 to 3 % of pixels); old and new compared side by side.
+         * Again for dives that strike harder to match (dive_strike_bonus 9,
+         * 2026-11-28): another world, the same drawing; compared side by
+         * side. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0x9196f37e20ee3a79u, 0x7f9be097bbdd9f3fu,
-            0x9ab083a6eed62b37u, 0x0caceb27c07d23b5u,
+            0x5d3f7c48b2cbed5bu, 0x88323957fa042426u,
+            0xfd6b8aa4fbe1af51u, 0x17f69bd8e33bc7bdu,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1606,9 +1617,15 @@ static void test_underwater_pixels(void)
      * air that reaches ahead (rules 5, 2026-11-23): another world, so the
      * view centres on another place; compared side by side. Re-pinned for a
      * flyer that sees the cell below it (rules 6, 2026-11-23): another world
-     * and place again; compared side by side. */
+     * and place again; compared side by side. Re-pinned for the water's
+     * waves fitted to the world (2026-11-27): only the water's stripes moved;
+     * compared side by side with the changed pixels marked. Re-pinned for
+     * health that grows with the body (rules 7, 2026-11-27): another world,
+     * so the view centres on another place; compared side by side. Again
+     * for dives that strike harder to match (dive_strike_bonus 9,
+     * 2026-11-28): another world, another place; compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0xfe95c1507cf52725u, 0x4f94a984db7fe701u, 0x797468a071313f90u,
+        0x73e8071d6e220dc3u, 0xa4b0dd9043dcf48eu, 0x52436f6b0627bf8cu,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -1805,6 +1822,130 @@ static void test_names_beside_giants(void)
     cam.level = LEVEL_SURFACE;
     s.pool.items[slot].tally.flags = 0;
     CHECK(name_pixels(&s, &cam, &s.pool.items[slot]) > 0);
+    sim_free(&s);
+}
+
+/* The names drawn on a magenta canvas, into c (made here, freed by the
+ * caller), and how many pixels they changed. */
+static int names_on(Sim *s, Camera *cam, const Creature *followed, Canvas *c)
+{
+    Scene sc;
+    CHECK(scene_init(&sc, s));
+    scene_update(&sc, s, 10, 0);
+    CHECK(canvas_init(c, cam->view_w, cam->view_h));
+    uint32_t magenta = canvas_rgb(255, 0, 255);
+    canvas_fill(c, magenta);
+    scene_draw_names(&sc, c, cam, s, followed, 0.0f, 0, 0);
+    int changed = 0;
+    for (int i = 0; i < c->w * c->h; i++) {
+        changed += c->px[i] != magenta;
+    }
+    scene_free(&sc);
+    return changed;
+}
+
+/* Two giants side by side, whose names under them would run into each
+ * other: both names show and none covers the other (each name is a solid box,
+ * so the two together change exactly as many pixels as each alone), and the
+ * followed one keeps its place under its body, as when it is alone. */
+static void test_names_never_overlap(void)
+{
+    Sim s;
+    make_empty_sim(&s, 64, 64);
+    int a = place_body(&s, 32, 32, 6.0f);
+    int b = place_body(&s, 33, 32, 6.0f);
+    Camera cam;
+    camera_init(&cam, 64, 64, VIEW_W, VIEW_H);
+    camera_centre_on(&cam, 32.5f, 32.5f);
+    Canvas both, alone_a, alone_b;
+    s.pool.items[a].tally.flags |= TALLY_GIANT;
+    int count_a = names_on(&s, &cam, NULL, &alone_a);
+    s.pool.items[a].tally.flags = 0;
+    s.pool.items[b].tally.flags |= TALLY_GIANT;
+    int count_b = names_on(&s, &cam, NULL, &alone_b);
+    s.pool.items[a].tally.flags |= TALLY_GIANT;
+    int count_both = names_on(&s, &cam, NULL, &both);
+    CHECK(count_a > 0 && count_b > 0);
+    CHECK(count_both == count_a + count_b);
+    canvas_free(&both);
+    /* Followed, b's name is where it is alone, whoever stands beside it. */
+    count_both = names_on(&s, &cam, &s.pool.items[b], &both);
+    CHECK(count_both == count_a + count_b);
+    uint32_t magenta = canvas_rgb(255, 0, 255);
+    int moved = 0;
+    for (int i = 0; i < both.w * both.h; i++) {
+        moved += alone_b.px[i] != magenta && both.px[i] != alone_b.px[i];
+    }
+    CHECK(moved == 0);
+    canvas_free(&both);
+    canvas_free(&alone_a);
+    canvas_free(&alone_b);
+    sim_free(&s);
+}
+
+/* How much the picture changes from pixel column x to x + 1, summed over the
+ * colour channels and the rows from y0 to y1. */
+static long column_step(const Canvas *c, int x, int y0, int y1)
+{
+    long sum = 0;
+    for (int y = y0; y < y1; y++) {
+        uint32_t a = c->px[y * c->w + x], b = c->px[y * c->w + x + 1];
+        for (int shift = 0; shift < 24; shift += 8) {
+            int d = (int)((a >> shift) & 0xFF) - (int)((b >> shift) & 0xFF);
+            sum += d < 0 ? -d : d;
+        }
+    }
+    return sum;
+}
+
+/* Open water seen across the world's wrap, on every level: the water's
+ * stripes meet there (their waves fit the world a whole number of times), so
+ * the step from the world's last column to its first is like the step at any
+ * other cell's edge in the view. Before, the stripes jumped
+ * there: a line down the water (seen underwater and from the sky). */
+static void test_water_meets_across_the_wrap(void)
+{
+    Sim s;
+    make_empty_sim(&s, 64, 32);
+    for (int i = 0; i < 64 * 32; i++) {
+        s.world.terrain[i] = TERRAIN_WATER;
+    }
+    const int levels[3] = {LEVEL_SURFACE, LEVEL_UNDERWATER, LEVEL_SKY};
+    for (int k = 0; k < 3; k++) {
+        Scene sc;
+        CHECK(scene_init(&sc, &s));
+        scene_update(&sc, &s, 10, 0);
+        Camera cam;
+        camera_init(&cam, 64, 32, VIEW_W, VIEW_H);
+        cam.level = levels[k];
+        camera_centre_on(&cam, 0.0f, 16.0f);
+        Canvas c;
+        CHECK(canvas_init(&c, VIEW_W, VIEW_H));
+        scene_draw_world(&sc, &c, &cam, &s, 0.5f, 1000, 1000, 0, 0);
+        int wrap_x, wrap_y;
+        camera_to_screen(&cam, 0.0f, 16.0f, &wrap_x, &wrap_y);
+        int ppc = camera_ppc(&cam);
+        long at_wrap = column_step(&c, wrap_x - 1, 0, VIEW_H);
+        long most_elsewhere = 0;
+        for (int x = wrap_x - 1 - ppc; x > 0; x -= ppc) {
+            long step = column_step(&c, x, 0, VIEW_H);
+            most_elsewhere = step > most_elsewhere ? step : most_elsewhere;
+        }
+        for (int x = wrap_x - 1 + ppc; x + 1 < VIEW_W; x += ppc) {
+            long step = column_step(&c, x, 0, VIEW_H);
+            most_elsewhere = step > most_elsewhere ? step : most_elsewhere;
+        }
+        CHECK(most_elsewhere > 0);
+        /* Up to half as much again: an ordinary edge varies (on the surface
+         * the glints add their own), and a seam was 2.5 to 8 times the
+         * largest ordinary step (measured 2026-11-27: 14609 against 5095 on
+         * the surface, 10600 against 4189 underwater, 5386 against 645 from
+         * the sky; fitted, 5289 against 5175, 1052 against 4446, 324 against
+         * 793). */
+        CHECK(at_wrap * 2 <= most_elsewhere * 3);
+        canvas_free(&c);
+        scene_free(&sc);
+    }
     sim_free(&s);
 }
 
@@ -2779,9 +2920,15 @@ static void test_sky_pixels(void)
      * for the strike from the air that reaches ahead (rules 5, 2026-11-23):
      * another world, another place; old and new compared side by side.
      * Re-pinned for a flyer that sees the cell below it (rules 6,
-     * 2026-11-23): another world, another place; compared side by side. */
+     * 2026-11-23): another world, another place; compared side by side.
+     * Re-pinned for the water's waves fitted to the world (2026-11-27): only
+     * the water below the haze moved; compared side by side. Re-pinned for
+     * health that grows with the body (rules 7, 2026-11-27): another world,
+     * another place; compared side by side. Again for dives that strike
+     * harder to match (dive_strike_bonus 9, 2026-11-28): another world,
+     * another place; compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0x9cec1af308a01228u, 0x5bf1525559954769u, 0xf3f4828e535d7e49u,
+        0x1238048d14918366u, 0xc197eeb0113ad920u, 0x3156c933bf89c545u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -2888,6 +3035,8 @@ int main(void)
     test_scars_follow_recent_hits();
     test_drawing_large_leaves_fingerprint_equal();
     test_names_beside_giants();
+    test_names_never_overlap();
+    test_water_meets_across_the_wrap();
     test_bare_in_autumn();
     test_withering_tree_turns_straw();
     test_trees_sort_with_bodies();

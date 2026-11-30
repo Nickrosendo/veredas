@@ -606,7 +606,7 @@ fish_energy = 40
 fish_yield = 0.6
 
 # damage a hit from the air adds per unit of the attacker's size (0 to 1e+06)
-dive_strike_bonus = 3
+dive_strike_bonus = 9
 
 # a flyer's sight while up, times its sight on the ground (1 to 100)
 aloft_sight = 2
