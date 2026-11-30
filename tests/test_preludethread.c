@@ -231,7 +231,7 @@ static void test_window_prelude_same_as_none(void)
     printf("seed 4 at 96x54, a year on the thread, ticks 601-900: 0x%016llx\n",
            (unsigned long long)fold);
     if (same_world_maths_as_pinned()) {
-        CHECK(fold == 0x6c3bbd514c97dc51ULL); /* test_same_world's SEED_4_96X54 */
+        CHECK(fold == SEED_4_96X54); /* same_world.h, test_same_world's too */
     }
     preludethread_stop(&t);
     sim_free(&s);
