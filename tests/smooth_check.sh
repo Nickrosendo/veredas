@@ -6,8 +6,10 @@
 #
 #   1. the same world: make test, make test-slow and make test-threads green
 #      (test_same_world, the seed-7 fingerprint and the scene pins are in
-#      them), and tick_report's checksums the same as 93db157's on the grown
-#      seed-4 world, tick for tick. make test-slow runs only with --slow: its
+#      them), and tick_report's checksums the same as those of main before
+#      Far's change ($SAME_AS below) on the grown seed-4 world, tick for tick
+#      (93db157 runs older rules, so its ticks differ; it is bar 2's speed
+#      reference only). make test-slow runs only with --slow: its
 #      slow_sim steps a full-size world 60,000 ticks under the memory checkers,
 #      about two hours on a cloud machine; without it bar 1 says INCOMPLETE;
 #   2. a cheaper tick: tick_report on that world, 300 ticks, median, at least
@@ -49,13 +51,17 @@ done
 
 cd "$(dirname "$0")/.." || exit 2
 CONTENT=${CONTENT:-../veredas-content}
-BEFORE=93db157 # main before the cheaper tick (the design, bar 2)
+BEFORE=93db157 # main before the cheaper tick (the design, bar 2): speed only
+# Main just before the smooth window's Far change, on rules 7 (bar 1, Nicolas,
+# 2026-11-30): drawing is all this branch changes, so every tick must match.
+SAME_AS=d1159fd
 TMP=$(mktemp -d)
 WINDOW=build/release/veredas-window
 PAID_WINDOW=build/release-content/veredas-window
 SAVE=$TMP/world.save
 cleanup() {
     git worktree remove --force "$TMP/before" >/dev/null 2>&1
+    git worktree remove --force "$TMP/same" >/dev/null 2>&1
     rm -rf "$TMP"
 }
 trap cleanup EXIT
@@ -124,7 +130,7 @@ if git worktree add --detach "$TMP/before" "$BEFORE" >/dev/null 2>&1; then
         OLD_TICKS=$TMP/before/build/release/tick_report
     fi
 fi
-OLD_MS=() NEW_MS=() OLD_SUM="" NEW_SUM=""
+OLD_MS=() NEW_MS=() NEW_SUM=""
 if [ -n "$OLD_TICKS" ]; then
     for round in 1 2 3; do
         old=$("$OLD_TICKS" "$SAVE" 300)
@@ -133,11 +139,26 @@ if [ -n "$OLD_TICKS" ]; then
         echo "  this    $new"
         OLD_MS+=("$(echo "$old" | sed 's/.*median \([0-9.]*\) ms.*/\1/')")
         NEW_MS+=("$(echo "$new" | sed 's/.*median \([0-9.]*\) ms.*/\1/')")
-        OLD_SUM=$(echo "$old" | sed 's/.*checksums //')
         NEW_SUM=$(echo "$new" | sed 's/.*checksums //')
     done
 else
     echo "  could not build $BEFORE's tick_report (is this a git clone with its history?)"
+fi
+
+# Bar 1's ticks: main before Far's change has tick_report of its own.
+say "the same world: $SAME_AS's ticks against this build's"
+SAME_SUM=""
+if git worktree add --detach "$TMP/same" "$SAME_AS" >/dev/null 2>&1 &&
+    (cd "$TMP/same" && make -s MODE=release CONTENT= build/release/tick_report >/dev/null 2>&1); then
+    same=$("$TMP/same/build/release/tick_report" "$SAVE" 300)
+    echo "  $SAME_AS  $same"
+    SAME_SUM=$(echo "$same" | sed 's/.*checksums //')
+    if [ -z "$NEW_SUM" ]; then
+        NEW_SUM=$(build/release/tick_report "$SAVE" 300 | sed 's/.*checksums //')
+    fi
+    echo "  this     checksums $NEW_SUM"
+else
+    echo "  could not build $SAME_AS's tick_report (is this a git clone with its history?)"
 fi
 
 # ---------------------------------------------------------------------------
@@ -247,18 +268,20 @@ if [ $SKIP_TESTS -eq 1 ]; then
     B1=0; B1_TEXT="tests skipped (--skip-tests)"
 else
     B1=$([ $T_TEST = green ] && [ $T_SLOW = green ] && [ $T_THREADS = green ] &&
-        [ -n "$OLD_SUM" ] && [ "$OLD_SUM" = "$NEW_SUM" ] && echo 1 || echo 0)
+        [ -n "$SAME_SUM" ] && [ "$SAME_SUM" = "$NEW_SUM" ] && echo 1 || echo 0)
     B1_TEXT="test $T_TEST, slow $T_SLOW, threads $T_THREADS"
     if [ $T_TEST = green ] && [ $T_THREADS = green ] && [ $SLOW -eq 0 ]; then
         B1=incomplete
     fi
 fi
-if [ -n "$OLD_SUM" ]; then
-    if [ "$OLD_SUM" = "$NEW_SUM" ]; then
-        B1_TEXT="$B1_TEXT; ticks same as $BEFORE"
+if [ -n "$SAME_SUM" ]; then
+    if [ "$SAME_SUM" = "$NEW_SUM" ]; then
+        B1_TEXT="$B1_TEXT; ticks same as $SAME_AS"
     else
-        B1=0; B1_TEXT="$B1_TEXT; ticks DIFFER from $BEFORE"
+        B1=0; B1_TEXT="$B1_TEXT; ticks DIFFER from $SAME_AS"
     fi
+elif [ $SKIP_TESTS -eq 0 ]; then
+    B1=0; B1_TEXT="$B1_TEXT; ticks not compared ($SAME_AS not built)"
 fi
 
 # Bar 2
