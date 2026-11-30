@@ -1502,16 +1502,23 @@ static int act_attack(const World *w, Pool *p, int idx, const Settings *s,
     Creature *c = &p->items[idx];
     c->energy -= s->attack_cost;
     int slot = creature_attack_target(w, p, idx, s);
+    p->dive_swings += c->up > 0; /* measures for the hunting verdict, read by no rule */
     if (slot < 0) {
         return -1;
     }
     Creature *target = &p->items[slot];
+    bool dive_at_walker = c->up > 0 && creature_habitat(target) == HABITAT_LAND;
+    p->dive_aimed_land += dive_at_walker;
     float a = creature_size(c, s);
     int others = creature_others_recently(target, c->id, p->now, s->gang_window);
     float chance = attack_odds(a, creature_size(target, s), s->attack_steepness,
                                others, s->gang_bonus);
     if (rng_unit(r) < chance && !dodged(target, s, r)) {
         float before = target->health;
+        if (dive_at_walker) {
+            p->dive_hits_land++;
+            p->dive_hit_share_sum += before / creature_max_health(target, s);
+        }
         target->health -= hit_damage(c, target, a, s);
         target->hurt_tick += before - target->health;
         record_hit(p, c, target, before, s); /* reads the ring before the hit */
@@ -2479,7 +2486,14 @@ static void heal(Creature *c, const Settings *s)
 
 /* Turns the growth gene's share of any surplus energy into body. Surplus is
  * energy above growth_surplus * what mating needs, so a creature always keeps
- * enough to mate. growth_cost is at least a small number, by the table's check. */
+ * enough to mate. growth_cost is at least a small number, by the table's check.
+ * Its health grows with its body, keeping the same share of an unhurt body's
+ * (creature_max_health, which rises with size): new body is as sound as the
+ * rest. Before rules 7 health stayed put while the body grew, and healing
+ * (heal_rate a tick) could not keep up, so a grown animal untouched by any
+ * wound read as badly hurt to its own pain sense, to those who saw it, and on
+ * the card: giants held 31 % of their health on average, none above 95 %
+ * (seed 4, year 3, 2026-11-27). */
 static void grow(Creature *c, const Settings *s)
 {
     float surplus = c->energy - s->growth_surplus * creature_mate_needs(c, s);
@@ -2487,8 +2501,12 @@ static void grow(Creature *c, const Settings *s)
         return;
     }
     float spent = surplus * c->genome.g[GENE_GROWTH];
+    float max_before = creature_max_health(c, s);
     c->energy -= spent;
     c->grown += spent / s->growth_cost;
+    /* health_per_size is above 0 by the table's check and size_min too, so
+     * max_before is never 0. */
+    c->health *= creature_max_health(c, s) / max_before;
 }
 
 /* The share of its upkeep a creature pays this tick, by what it is doing. The

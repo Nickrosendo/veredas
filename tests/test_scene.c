@@ -561,13 +561,15 @@ static void test_known_world_pixels(void)
          * 0.07 becomes 0.0675 a pixel. Only water moved, its stripes' edges
          * by a pixel or two (the World zoom not at all); old and new written
          * out and compared side by side with the changed pixels marked.
-         * Re-pinned for every third pose at Far (the smooth window,
-         * 2026-11-27): Far only, 84 of 57,600 pixels, a fin or an outline of
-         * a few skeleton-drawn bodies a pose earlier; old and new written out
-         * and compared side by side with the changed pixels marked. */
+         * Re-pinned for health that grows with the body (rules 7,
+         * 2026-11-27): another world, the same drawing, every zoom moved
+         * (0.5 to 3 % of pixels); old and new compared side by side.
+         * Again for dives that strike harder to match (dive_strike_bonus 9,
+         * 2026-11-28): another world, the same drawing; compared side by
+         * side. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0xb265b91ad675775du, 0x320b0e382c920ca5u,
-            0xa293665b4911355eu, 0x0caceb27c07d23b5u,
+            0x5d3f7c48b2cbed5bu, 0x88323957fa042426u,
+            0xfd6b8aa4fbe1af51u, 0x17f69bd8e33bc7bdu,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1618,11 +1620,12 @@ static void test_underwater_pixels(void)
      * and place again; compared side by side. Re-pinned for the water's
      * waves fitted to the world (2026-11-27): only the water's stripes moved;
      * compared side by side with the changed pixels marked. Re-pinned for
-     * every third pose at Far (the smooth window, 2026-11-27): Far only, 81
-     * of 57,600 pixels, sea animals' fins and outlines a pose earlier;
-     * compared side by side with the changed pixels marked. */
+     * health that grows with the body (rules 7, 2026-11-27): another world,
+     * so the view centres on another place; compared side by side. Again
+     * for dives that strike harder to match (dive_strike_bonus 9,
+     * 2026-11-28): another world, another place; compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0x12834e887ed4a424u, 0xbab376182a166a0eu, 0xb9d768d6cfb4022au,
+        0x73e8071d6e220dc3u, 0xa4b0dd9043dcf48eu, 0x52436f6b0627bf8cu,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -2920,11 +2923,12 @@ static void test_sky_pixels(void)
      * 2026-11-23): another world, another place; compared side by side.
      * Re-pinned for the water's waves fitted to the world (2026-11-27): only
      * the water below the haze moved; compared side by side. Re-pinned for
-     * every third pose at Far (the smooth window, 2026-11-27): Far only, 18
-     * of 57,600 pixels, one bird's wing a pose earlier; compared side by
-     * side with the changed pixels marked. */
+     * health that grows with the body (rules 7, 2026-11-27): another world,
+     * another place; compared side by side. Again for dives that strike
+     * harder to match (dive_strike_bonus 9, 2026-11-28): another world,
+     * another place; compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0xddb76c7e69ea0310u, 0x9e5187005cb47920u, 0x92d9d79e6212c720u,
+        0x1238048d14918366u, 0xc197eeb0113ad920u, 0x3156c933bf89c545u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
