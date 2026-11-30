@@ -278,6 +278,30 @@ static void test_clickable_rows_hold_their_words(void)
     sim_free(&s);
 }
 
+/* One tactic stands beside its label; two or more are counted there and
+ * named on the rows below, indented, rather than cut at the panel's edge. */
+static void test_tactics_named_below_their_count(void)
+{
+    Sim s;
+    Settings set = settings_default();
+    CHECK(sim_init(&s, &set, 1, 16, 8));
+    PanelFacts f;
+    panel_facts(&s, &f);
+    Canvas c;
+    CHECK(canvas_init(&c, PANEL_COLS * FONT_W, 40 * FONT_H));
+    cells_canvas_set(&c, 0, 0);
+    int row = PANEL_ROW_OLDEST + 1; /* no refused births in a new world */
+    f.tactics = (uint16_t)(1u << TACTIC_ALARM);
+    panel_draw_facts(&f, 0, 0, 40);
+    CHECK(panel_row_says(&c, row, "tactics    alarm"));
+    f.tactics |= (uint16_t)(1u << TACTIC_FEED_TOGETHER);
+    panel_draw_facts(&f, 0, 0, 40);
+    CHECK(panel_row_says(&c, row, "tactics        2"));
+    CHECK(panel_row_says(&c, row + 1, "alarm, together"));
+    canvas_free(&c);
+    sim_free(&s);
+}
+
 int main(void)
 {
     test_text_cut_and_padded();
@@ -288,5 +312,6 @@ int main(void)
     test_off_the_canvas_is_clipped();
     test_panel_and_family_on_dead_world();
     test_clickable_rows_hold_their_words();
+    test_tactics_named_below_their_count();
     TEST_SUMMARY();
 }

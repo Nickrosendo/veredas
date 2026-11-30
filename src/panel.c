@@ -330,8 +330,9 @@ static PanelLine group_line(const ColourGroup *g)
 }
 
 /* Room for every line panel_draw can make: 18 fixed lines, 2 more before
- * the groups, the refused births and one per group. */
-#define PANEL_MAX_LINES (21 + PANEL_GROUP_LINES)
+ * the groups, the refused births, one per group and the tactics' names (one
+ * line each at most). */
+#define PANEL_MAX_LINES (21 + PANEL_GROUP_LINES + TACTIC_COUNT)
 
 /* Appends line to lines, which holds *n lines so far, and counts it. A
  * line that does not fit is dropped: C would let lines[*n] be written
@@ -344,22 +345,38 @@ static void add_line(PanelLine *lines, int *n, PanelLine line)
     }
 }
 
-void tactics_list(const Sim *s, char *out, size_t size)
+/* How far the tactics' names are indented under the tactics line. */
+#define TACTIC_INDENT 4
+
+int panel_tactic_lines(uint16_t now, char lines[][PANEL_LINE_BYTES], int max)
 {
-    uint16_t now = tactics_now(&s->tactics);
-    size_t used = 0;
-    out[0] = '\0';
-    for (int k = 0; k < TACTIC_COUNT && used < size; k++) {
-        if (now & (1u << k)) {
-            /* snprintf returns how much it wrote (or would have); the int is
-             * never negative here, so the conversion to size_t is safe. */
-            used += (size_t)snprintf(out + used, size - used, "%s%s",
-                                     used > 0 ? ", " : "", tactics_name(k));
+    int n = 0;
+    size_t used = 0; /* bytes in lines[n - 1] */
+    for (int k = 0; k < TACTIC_COUNT; k++) {
+        if (!(now & (1u << k))) {
+            continue;
         }
+        const char *name = tactics_name(k);
+        /* ", " before a name on the same line, "," left at a line's end:
+         * a name joins the line only with a column to spare for that comma. */
+        if (n > 0 && used + 2 + strlen(name) < PANEL_COLS) {
+            used += (size_t)snprintf(lines[n - 1] + used,
+                                     PANEL_LINE_BYTES - used, ", %s", name);
+            continue;
+        }
+        if (n == max) {
+            break;
+        }
+        if (n > 0) {
+            snprintf(lines[n - 1] + used, PANEL_LINE_BYTES - used, ",");
+        }
+        /* snprintf returns how much it wrote; never negative here, and every
+         * name fits a line, so the conversion to size_t is safe. */
+        used = (size_t)snprintf(lines[n], PANEL_LINE_BYTES, "%*s%s",
+                                TACTIC_INDENT, "", name);
+        n++;
     }
-    if (now == 0) {
-        snprintf(out, size, "none yet");
-    }
+    return n;
 }
 
 void panel_facts(const Sim *s, PanelFacts *out)
@@ -371,7 +388,7 @@ void panel_facts(const Sim *s, PanelFacts *out)
     out->n_groups = panel_colour_groups(s, out->groups, PANEL_GROUP_LINES);
     out->ticks_per_year = s->set.ticks_per_year;
     out->births_refused = s->pool.births_refused;
-    tactics_list(s, out->tactics, sizeof(out->tactics));
+    out->tactics = tactics_now(&s->tactics);
 }
 
 void panel_draw(const Sim *s, int col, int row0, int rows)
@@ -432,11 +449,33 @@ void panel_draw_facts(const PanelFacts *f, int col, int row0, int rows)
     if (f->births_refused > 0) {
         add_line(lines, &n, count_line("refused", f->births_refused));
     }
-    /* The tactics some living family shows now, by name, or none. After the
-     * rows that can be clicked (panel.h), so they stay where they are. */
-    PanelLine tactics_line = count_line("tactics", 0);
-    tactics_line.value = f->tactics;
+    /* The tactics some living family shows now, or none. One fits beside its
+     * label (no name is longer than 8 columns); two or more are counted
+     * there and named on the lines below, so none is cut at the panel's
+     * edge. After the rows that can be clicked (panel.h), so they stay
+     * where they are. */
+    char tactic_names[TACTIC_COUNT][PANEL_LINE_BYTES];
+    int shown = 0;
+    for (int k = 0; k < TACTIC_COUNT; k++) {
+        shown += (f->tactics & (1u << k)) != 0;
+    }
+    PanelLine tactics_line = count_line("tactics", shown);
+    if (shown == 0) {
+        tactics_line.value = "none yet";
+    } else if (shown == 1) {
+        for (int k = 0; k < TACTIC_COUNT; k++) {
+            if (f->tactics & (1u << k)) {
+                tactics_line.value = tactics_name(k);
+            }
+        }
+    }
     add_line(lines, &n, tactics_line);
+    if (shown > 1) {
+        int named = panel_tactic_lines(f->tactics, tactic_names, TACTIC_COUNT);
+        for (int i = 0; i < named; i++) {
+            add_line(lines, &n, heading(tactic_names[i]));
+        }
+    }
     add_line(lines, &n, heading(""));
     add_line(lines, &n, heading(" map"));
     add_line(lines, &n,

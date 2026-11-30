@@ -401,6 +401,33 @@ static void test_l_page_most_notable(void)
     sim_free(&sim);
 }
 
+/* The tactics' names wrap at the panel's width, indented under their line,
+ * every name whole and none left out. */
+static void test_tactic_lines_wrap_whole_names(void)
+{
+    char lines[TACTIC_COUNT][PANEL_LINE_BYTES];
+    CHECK(panel_tactic_lines(0, lines, TACTIC_COUNT) == 0);
+
+    uint16_t two = (uint16_t)((1u << TACTIC_ALARM) | (1u << TACTIC_FEED_TOGETHER));
+    CHECK(panel_tactic_lines(two, lines, TACTIC_COUNT) == 1);
+    CHECK(strcmp(lines[0], "    alarm, together") == 0);
+
+    uint16_t all = (uint16_t)((1u << TACTIC_COUNT) - 1u);
+    int n = panel_tactic_lines(all, lines, TACTIC_COUNT);
+    CHECK(n > 1 && n <= TACTIC_COUNT);
+    for (int i = 0; i < n; i++) {
+        CHECK(strlen(lines[i]) <= PANEL_COLS);
+        CHECK(strncmp(lines[i], "    ", 4) == 0 && lines[i][4] != ' ');
+        /* A line ends on a comma, except the last. */
+        CHECK((lines[i][strlen(lines[i]) - 1] == ',') == (i < n - 1));
+    }
+    for (int k = 0; k < TACTIC_COUNT; k++) {
+        CHECK(lines_have(lines, n, tactics_name(k)));
+    }
+    /* Fewer lines than it needs: the first ones, nothing past max. */
+    CHECK(panel_tactic_lines(all, lines, 1) == 1);
+}
+
 int main(void)
 {
     CHECK(brain_register(&BRAIN_SCRIPT));
@@ -419,5 +446,6 @@ int main(void)
     test_l_page_lists_a_whole_life();
     test_l_page_when_followed_creature_dies();
     test_l_page_most_notable();
+    test_tactic_lines_wrap_whole_names();
     TEST_SUMMARY();
 }
