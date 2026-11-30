@@ -8,7 +8,8 @@
 
 #include "same_world.h"
 
-/* SEED_4_96X54 is in same_world.h, shared with test_preludethread.c. */
+/* SEED_4_96X54 and its GitHub numbers are in same_world.h, shared with
+ * test_preludethread.c. */
 
 static void test_small_world_same_as_before(void)
 {
@@ -17,11 +18,8 @@ static void test_small_world_same_as_before(void)
     CHECK(before > 0 && after > 0);
     printf("seed 4 at 96x54, ticks 601-900: 0x%016llx (%d -> %d animals)\n",
            (unsigned long long)fold, before, after);
-    if (same_world_maths_as_pinned()) {
-        CHECK(fold == SEED_4_96X54);
-    } else {
-        printf("  (another maths library: not compared with the pinned value)\n");
-    }
+    same_world_compare(fold, SEED_4_96X54, SEED_4_96X54_CI,
+                       SEED_4_96X54_WINDOWS);
 }
 
 int main(void)

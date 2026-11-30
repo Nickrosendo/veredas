@@ -230,9 +230,8 @@ static void test_window_prelude_same_as_none(void)
     CHECK(fold == none);
     printf("seed 4 at 96x54, a year on the thread, ticks 601-900: 0x%016llx\n",
            (unsigned long long)fold);
-    if (same_world_maths_as_pinned()) {
-        CHECK(fold == SEED_4_96X54); /* same_world.h, test_same_world's too */
-    }
+    /* same_world.h's numbers, test_same_world's too. */
+    same_world_compare(fold, SEED_4_96X54, SEED_4_96X54_CI, SEED_4_96X54_WINDOWS);
     preludethread_stop(&t);
     sim_free(&s);
 }
