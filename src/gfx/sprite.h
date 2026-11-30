@@ -52,6 +52,14 @@ bool sprite_body_equal(const SpriteBody *a, const SpriteBody *b);
 /* How many frames each action's cycle is cut into, in ACTION_ order. */
 extern const int SPRITE_FRAMES[ACTION_COUNT];  /* 24, 24, 16, 30, 39, 54, 6 */
 
+/* At Far, a skeleton-drawn cycle of at least SPRITE_FAR_MIN_FRAMES poses shows
+ * every SPRITE_FAR_POSE_STEP-th of them, each held for that many frames, so
+ * the cache holds what a long watch asks for (sprite.c, far_pose). */
+#ifndef SPRITE_FAR_POSE_STEP
+#define SPRITE_FAR_POSE_STEP 3
+#endif
+#define SPRITE_FAR_MIN_FRAMES 12
+
 /* One picture, facing right, as the cache keeps it. Grid pixel (x, y) is
  * ink[y * w + x]; (ox, oy) is the ground point under the body, the pixel drawn
  * at the creature's foot. Only x0..x1 - 1 by y0..y1 - 1 holds ink. The cache
@@ -78,13 +86,16 @@ void sprite_palette_flash(SpritePalette *out, const SpritePalette *in, float fla
 /* Small-grid pictures kept. Each is cut to its inked box first, which is 296
  * bytes on average on a crowded world (2026-11-07) against 3,584 for the whole
  * grid: SPRITE_ENTRIES of them go in slots of SPRITE_TRIMMED_BYTES, and the few
- * bigger ones in SPRITE_ENTRIES / 6 whole-grid slots. 27.2 MB at most, taken
+ * bigger ones in SPRITE_ENTRIES / 6 whole-grid slots. 54.5 MB at most, taken
  * only as pictures fill it. Doubled from 12,288 on 2026-11-21: the air half's
  * busier world (birds drawn from the skeleton, 24 poses each) asked for more
  * pictures than that held, so pictures were thrown out and drawn again soon
  * after; doubled, Far zoom at 1080p took about 6% less time a frame, for 7 MB
- * more at the peak of a 600-frame run (95 to 102 MB). */
-#define SPRITE_ENTRIES 24576
+ * more at the peak of a 600-frame run (95 to 102 MB). Doubled again on
+ * 2026-11-26, to 49,152: the livelier world (fish, about 13% more animals)
+ * outgrew it the same way; about 4% less time a frame at Far, 1080p, for
+ * 12 MB more at the peak of the same run (105 to 117 MB). */
+#define SPRITE_ENTRIES 49152
 #define SPRITE_TRIMMED_BYTES 512
 #define SPRITE_DETAIL_ENTRIES 512  /* large-grid pictures */
 
@@ -112,10 +123,27 @@ typedef struct {
     int capacity, buckets, used, slot_bytes;
 } SpriteStore;
 
+/* What a body with drawn frames (art.h) takes from its skeleton standing:
+ * the grid, the ground point, the standing body's inked box and its shadow.
+ * The skeleton under the art is always posed standing, so these are the same
+ * for every action and pose of the body, and are kept apart from its
+ * pictures: each new picture of it then draws only its art frame. key is
+ * the body's (any action and pose: the same), UINT64_MAX while empty. */
+typedef struct {
+    uint64_t key;
+    int w, h, ox, oy, x0, y0, x1, y1;
+    float shadow_rx, shadow_ry;
+} SpriteStanding;
+
+/* How many bodies' standing measures are kept: a power of two, each body in
+ * the one place its key picks, a newer body taking an older one's place. */
+#define SPRITE_STANDING_ENTRIES 4096
+
 typedef struct {
     /* trimmed: small-grid pictures of up to SPRITE_TRIMMED_BYTES once cut;
      * small: the bigger ones; large: the detailed grid's (the panel, the lab). */
     SpriteStore trimmed, small, large;
+    SpriteStanding *standing;  /* SPRITE_STANDING_ENTRIES of them */
     SkeletonRaster *raster;  /* the scratch every picture is drawn in: 22 KB */
     long builds;  /* pictures drawn so far: the tests and slow_pictures read it */
     bool art;     /* true: species with drawn frames (art.h) use them; on from init */
@@ -136,6 +164,10 @@ void sprite_cache_set_art(SpriteCache *c, bool on);
  * call, which may reuse its entry. action is an ACTION_ value; frame is cut to
  * the action's cycle; pose_at (pose.h) gives its pose. */
 SpritePicture sprite_picture(SpriteCache *c, const SpriteBody *b, int action, int frame);
+/* Works out up to count species' size caps (sprite_k needs them; about 10 ms
+ * each) not known yet, so a later frame need not. Returns whether any are
+ * still unknown. Like the caps themselves, for one thread only: the window's. */
+bool sprite_warm_caps(int count);
 /* Where up to count (at most 3) scars fall on the picture's body, as shares of
  * its extent: grid pixels written to out, how many returned (at most max). */
 int sprite_scar_pixels(const SpritePicture *p, int count, int16_t out[][2], int max);

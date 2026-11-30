@@ -36,6 +36,18 @@
 #define SAME_WORLD_MATHS_CI 0xca87da38b5b4ace3ULL
 #define SAME_WORLD_MATHS_WINDOWS 0x8cd5a5d88d1dd8e4ULL
 
+/* Seed 4 at 96 by 54, grown 600 ticks, then 300 ticks compared: rules 7's
+ * world, 120 animals growing to 161. The number the machine the numbers were
+ * first pinned on gives (re-pinned for rules 7: health grows with the body,
+ * 2026-11-27, and dives strike harder to match, 2026-11-28); GitHub's Linux
+ * machines' (gcc and clang alike, read from run 46213759379's log, commit
+ * c39d35a); and GitHub's Windows machine's (MSYS2's gcc, the same in runs
+ * 46213759379 and 46257258338). Here, not in test_same_world.c, since
+ * 2026-11-30: test_preludethread.c compares with them too. */
+#define SEED_4_96X54 0xc8f7ec547b5fb61fULL
+#define SEED_4_96X54_CI 0x785db16f1ca275c1ULL
+#define SEED_4_96X54_WINDOWS 0xf3744c33d26fed4eULL
+
 /* Which maths library this machine has, as far as the pinned numbers go. */
 typedef enum {
     SAME_WORLD_LOCAL, /* the machine the numbers were first pinned on */

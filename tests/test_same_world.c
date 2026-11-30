@@ -8,19 +8,8 @@
 
 #include "same_world.h"
 
-/* Seed 4 at 96 by 54, grown 600 ticks (106 animals, a sixth of them flyers
- * and half at sea), then 300 ticks compared (148 animals at the end): the
- * number the code before the study made (commit 5f8f6d3), on gcc and clang.
- * Re-pinned for rules 7 (health grows with the body, 2026-11-27, and dives
- * strike harder to match, 2026-11-28): another world, 120 animals growing to
- * 161. */
-#define SEED_4_96X54 0xc8f7ec547b5fb61fULL
-/* The same on GitHub's Linux machines, gcc and clang alike, for rules 7: read
- * from run 46213759379's log (commit c39d35a). */
-#define SEED_4_96X54_CI 0x785db16f1ca275c1ULL
-/* And on GitHub's Windows machine (MSYS2's gcc): the same 120 -> 161 animals,
- * other bits; the same in runs 46213759379 and 46257258338. */
-#define SEED_4_96X54_WINDOWS 0xf3744c33d26fed4eULL
+/* SEED_4_96X54 and its GitHub numbers are in same_world.h, shared with
+ * test_preludethread.c. */
 
 static void test_small_world_same_as_before(void)
 {
