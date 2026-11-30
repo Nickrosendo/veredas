@@ -566,10 +566,14 @@ static void test_known_world_pixels(void)
          * (0.5 to 3 % of pixels); old and new compared side by side.
          * Again for dives that strike harder to match (dive_strike_bonus 9,
          * 2026-11-28): another world, the same drawing; compared side by
-         * side. */
+         * side. Re-pinned for every third pose at Far (the smooth window,
+         * 2026-11-30, on rules 7): Far only, 51 of 57,600 pixels, a fin or
+         * an outline of a few skeleton-drawn bodies a pose earlier; old and
+         * new written out and compared side by side with the changed pixels
+         * marked. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
             0x5d3f7c48b2cbed5bu, 0x88323957fa042426u,
-            0xfd6b8aa4fbe1af51u, 0x17f69bd8e33bc7bdu,
+            0x4c928307f4c7d014u, 0x17f69bd8e33bc7bdu,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1623,9 +1627,13 @@ static void test_underwater_pixels(void)
      * health that grows with the body (rules 7, 2026-11-27): another world,
      * so the view centres on another place; compared side by side. Again
      * for dives that strike harder to match (dive_strike_bonus 9,
-     * 2026-11-28): another world, another place; compared side by side. */
+     * 2026-11-28): another world, another place; compared side by side.
+     * Re-pinned for every third pose at Far (the smooth window, 2026-11-30,
+     * on rules 7): Far only, 17 of 57,600 pixels, sea animals' fins and
+     * outlines a pose earlier; compared side by side with the changed pixels
+     * marked. */
     static const uint64_t EXPECTED[3] = {
-        0x73e8071d6e220dc3u, 0xa4b0dd9043dcf48eu, 0x52436f6b0627bf8cu,
+        0x73e8071d6e220dc3u, 0xa4b0dd9043dcf48eu, 0x25234964a02839fcu,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
