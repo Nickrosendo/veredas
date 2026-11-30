@@ -105,8 +105,25 @@ void actions_apply_due(struct Sim *s);
  * to the value given: mutation moves genes a little in every generation. */
 #define ACTIONS_CARRIER_TOLERANCE 0.05f
 
-/* Living creatures whose gene is within ACTIONS_CARRIER_TOLERANCE of value:
- * how many carry a given trait now. */
+/* How many of the action log's first entries mark the lines of the creatures
+ * they give a trait (Creature.gifts has a bit for each). */
+#define ACTIONS_GIFT_LINES 64
+
+/* The Creature.gifts bits of every gift of gene at value applied in s so far,
+ * or 0 for none. A gift past the first ACTIONS_GIFT_LINES entries has no bit;
+ * *untracked (when not NULL) is set true if one of those matches. */
+uint64_t actions_gift_mask(const struct Sim *s, int gene, float value,
+                           bool *untracked);
+/* Whether a creature whose gene is now gene_now and whose Creature.gifts are
+ * gifts carries a gift at value: it is of a line given it (gifts & mask, mask
+ * from actions_gift_mask) and its gene is still within
+ * ACTIONS_CARRIER_TOLERANCE of the value. With an untracked gift, the gene
+ * alone decides. */
+bool actions_carries_gift(float gene_now, uint64_t gifts, float value,
+                          uint64_t mask, bool untracked);
+/* Living creatures that carry a gift of gene at value (actions_carries_gift):
+ * how many carry a given trait now. 0 in a world where it was never given,
+ * whoever there has a gene near value by nature. */
 int actions_carriers(const struct Sim *s, int gene, float value);
 /* Whether log entry i gives the same gene and value as an earlier entry, so
  * a trait given to several creatures is told of once. */

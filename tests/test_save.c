@@ -620,37 +620,38 @@ enum {
     AT_FAMILY_HUE = 9,
     AT_SEA_LINE = 13,
     AT_AIR_LINE = 14,
-    AT_UP = 15,
-    AT_X = 16,
-    AT_Y = 20,
-    AT_HEADING = 24,
-    AT_ENERGY = 25,
-    AT_HEALTH = 29,
-    AT_GROWN = 33,
-    AT_HITS_TAKEN = 37,
-    AT_RECENT_HITS = 41, /* HITS_KEPT pairs of u32: 64 bytes */
-    AT_AGE = 105,
-    AT_KIND = 109,
-    AT_HOLD = 110,
-    AT_HOLD_LEFT = 112,
-    AT_MOVE_POINTS = 114,
-    AT_MATE_WISH = 118,
-    AT_LEVEL = 120,
-    AT_EATEN = 124,
-    AT_GUT_SEED = 128, /* seven floats: 28 bytes */
-    AT_GUT_TICKS = 156,
-    AT_SINCE_MEAL = 158,
-    AT_MEAL_X = 160,
-    AT_MEAL_Y = 164,
-    AT_MEAL_AT = 168,
-    AT_MEAL_KNOWN = 172,
-    AT_FISH_MEAL_AT = 173,
-    AT_FISH_FED = 177,
-    AT_SLEEP_TICKS = 178,
-    AT_HIBERNATING = 180,
-    AT_CALLING = 181,
-    AT_MEMORY = 182,
-    AT_MIND = 194, /* adjust then trace, MIND_LEN floats each */
+    AT_GIFTS = 15, /* u64 */
+    AT_UP = 23,
+    AT_X = 24,
+    AT_Y = 28,
+    AT_HEADING = 32,
+    AT_ENERGY = 33,
+    AT_HEALTH = 37,
+    AT_GROWN = 41,
+    AT_HITS_TAKEN = 45,
+    AT_RECENT_HITS = 49, /* HITS_KEPT pairs of u32: 64 bytes */
+    AT_AGE = 113,
+    AT_KIND = 117,
+    AT_HOLD = 118,
+    AT_HOLD_LEFT = 120,
+    AT_MOVE_POINTS = 122,
+    AT_MATE_WISH = 126,
+    AT_LEVEL = 128,
+    AT_EATEN = 132,
+    AT_GUT_SEED = 136, /* seven floats: 28 bytes */
+    AT_GUT_TICKS = 164,
+    AT_SINCE_MEAL = 166,
+    AT_MEAL_X = 168,
+    AT_MEAL_Y = 172,
+    AT_MEAL_AT = 176,
+    AT_MEAL_KNOWN = 180,
+    AT_FISH_MEAL_AT = 181,
+    AT_FISH_FED = 185,
+    AT_SLEEP_TICKS = 186,
+    AT_HIBERNATING = 188,
+    AT_CALLING = 189,
+    AT_MEMORY = 190,
+    AT_MIND = 202, /* adjust then trace, MIND_LEN floats each */
     AT_GENOME = AT_MIND + 2 * 4 * MIND_LEN,
     /* The life story: thirteen u32 counts, max_size, flags, two region bytes
      * and region_ticks (61 bytes); then events_noted and 8 events of 13 bytes each
@@ -790,7 +791,7 @@ static void test_layout_is_as_documented(void)
         return;
     }
     CHECK(memcmp(t.bytes, "VEREDASV", 8) == 0);
-    CHECK(get_le32(t.bytes + OFF_VERSION) == 34);
+    CHECK(get_le32(t.bytes + OFF_VERSION) == 35);
     CHECK(get_le32(t.bytes + OFF_CONTENT) == 0);
     CHECK(get_le32(t.bytes + OFF_WIDTH) == 8);
     CHECK(get_le32(t.bytes + OFF_HEIGHT) == 8);
@@ -1274,12 +1275,12 @@ static void test_older_versions_refused(void)
     size_t len = 0;
     CHECK(save_to_memory(&a, &mem, &len, err, sizeof(err)));
     if (mem != NULL) {
-        for (unsigned char version = 30; version <= 33; version++) {
+        for (unsigned char version = 30; version <= 34; version++) {
             mem[OFF_VERSION] = version;
             Sim b;
             CHECK(!save_from_memory(&b, mem, len, err, sizeof(err)));
             CHECK(strstr(err, "save version 3") != NULL);
-            CHECK(strstr(err, "reads only version 34") != NULL);
+            CHECK(strstr(err, "reads only version 35") != NULL);
         }
         free(mem);
     }

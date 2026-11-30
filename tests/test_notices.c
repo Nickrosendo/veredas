@@ -289,11 +289,13 @@ static void test_given_trait_spread_and_gone(void)
     for (int i = 0; i < s.pool.capacity; i++) {
         s.pool.items[i].fish_fed = 0;
     }
-    /* Pretend it spread: eleven more carry it. */
+    /* Pretend it spread: eleven more carry it, of its line (the gift is the
+     * log's first entry, so its bit is bit 0), as children would. */
     int carrying = 0;
     for (int i = 0; i < s.pool.capacity && carrying < NOTICE_GIFT_SPREAD + 1; i++) {
         if (s.pool.items[i].alive) {
             s.pool.items[i].genome.g[GENE_SWIM] = 0.8f;
+            s.pool.items[i].gifts |= 1u;
             carrying++;
         }
     }

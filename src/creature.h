@@ -130,6 +130,12 @@ typedef struct {
     /* The same for the air: 1 for a flyer born to two parents without wings
      * over the line, or descended from one. Read by no rule. Saved. */
     uint8_t air_line;
+    /* The player's trait gifts on its line: bit i for entry i of the world's
+     * action log (the first ACTIONS_GIFT_LINES entries), set on the creature
+     * given it and passed on by either parent. So a gift's carriers are its
+     * own line, not everyone whose gene happens to sit near the value given.
+     * Read by no rule, not hashed. Saved. */
+    uint64_t gifts;
     /* Where it is: 0 on the ground grid (World.occupant), 1 + k on sky grid k
      * (World.sky[k]; only SKY_LOW today, so 1). Only a flyer is ever up.
      * Saved and hashed. */

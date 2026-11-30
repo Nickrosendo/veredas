@@ -79,9 +79,15 @@ static void test_gift_and_catching_up(void)
     two_equal(&a, &b);
     int slot = first_alive(&b);
     CHECK(slot >= 0);
-    /* Some bodies carry armour near 1 already (genes pile up at their ends),
-     * so B has exactly one carrier more than A, not one against none. Taken
-     * from a creature that does not carry it yet. */
+    /* Taken from a creature that does not carry it yet. Some bodies carry
+     * armour near 1 already by nature (genes pile up at their ends): they are
+     * not the gift's line, so A counts nobody. */
+    int natural = 0;
+    for (int i = 0; i < a.pool.capacity; i++) {
+        natural += a.pool.items[i].alive &&
+                   a.pool.items[i].genome.g[GENE_ARMOUR] > 0.95f;
+    }
+    CHECK(natural > 0);
     while (slot < b.pool.capacity &&
            (!b.pool.items[slot].alive ||
             b.pool.items[slot].genome.g[GENE_ARMOUR] > 0.9f)) {
@@ -96,7 +102,7 @@ static void test_gift_and_catching_up(void)
     int n = compare_lines(&a, 'A', &b, 'B', 300, lines, COMPARE_LINES);
     int in_a = actions_carriers(&a, GENE_ARMOUR, 1.0f);
     int in_b = actions_carriers(&b, GENE_ARMOUR, 1.0f);
-    CHECK(in_b == in_a + 1);
+    CHECK(in_a == 0 && in_b == 1);
     char want[64];
     snprintf(want, sizeof(want), "%8d %8d", in_a, in_b);
     CHECK(some_line_has(lines, n, "armour 1.00 given", want));

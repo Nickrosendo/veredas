@@ -2141,6 +2141,7 @@ static void make_child(Creature *child, Creature *a, Creature *b,
                                  (flyer && !creature_flyer(a) && !creature_flyer(b)))
                                     ? 1
                                     : 0);
+    child->gifts = a->gifts | b->gifts;
     child->health = creature_max_health(child, s); /* needs the genes above */
     /* It joins the family whose colour it is closer to. Only then is any distance
      * left real drift: naming it at random could give it one parent's colour and
