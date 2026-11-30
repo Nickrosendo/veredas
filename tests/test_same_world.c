@@ -18,6 +18,9 @@
 /* The same on GitHub's Linux machines, gcc and clang alike, for rules 7: read
  * from run 46213759379's log (commit c39d35a). */
 #define SEED_4_96X54_CI 0x785db16f1ca275c1ULL
+/* And on GitHub's Windows machine (MSYS2's gcc): the same 120 -> 161 animals,
+ * other bits; the same in runs 46213759379 and 46257258338. */
+#define SEED_4_96X54_WINDOWS 0xf3744c33d26fed4eULL
 
 static void test_small_world_same_as_before(void)
 {
@@ -26,7 +29,8 @@ static void test_small_world_same_as_before(void)
     CHECK(before > 0 && after > 0);
     printf("seed 4 at 96x54, ticks 601-900: 0x%016llx (%d -> %d animals)\n",
            (unsigned long long)fold, before, after);
-    same_world_compare(fold, SEED_4_96X54, SEED_4_96X54_CI);
+    same_world_compare(fold, SEED_4_96X54, SEED_4_96X54_CI,
+                       SEED_4_96X54_WINDOWS);
 }
 
 int main(void)

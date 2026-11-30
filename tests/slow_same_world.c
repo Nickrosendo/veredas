@@ -15,8 +15,9 @@
  * world, 1,082 animals growing to 1,452. */
 #define SEED_4_256X144 0x23c06beaa7ddfbbfULL
 /* None pinned yet for GitHub's machines: its CI does not run make test-slow,
- * so no log has printed this one. */
+ * so no log has printed this one, on Linux or on Windows. */
 #define SEED_4_256X144_CI 0
+#define SEED_4_256X144_WINDOWS 0
 
 static void test_full_world_same_as_before(void)
 {
@@ -25,7 +26,8 @@ static void test_full_world_same_as_before(void)
     CHECK(before > 1000 && after > 1000);
     printf("seed 4 at 256x144, ticks 401-700: 0x%016llx (%d -> %d animals)\n",
            (unsigned long long)fold, before, after);
-    same_world_compare(fold, SEED_4_256X144, SEED_4_256X144_CI);
+    same_world_compare(fold, SEED_4_256X144, SEED_4_256X144_CI,
+                       SEED_4_256X144_WINDOWS);
 }
 
 int main(void)
