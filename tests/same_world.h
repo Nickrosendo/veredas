@@ -28,6 +28,16 @@
  * machine the numbers below were pinned on. */
 #define SAME_WORLD_MATHS 0x5a3eaa9bc1b8366cULL
 
+/* Seed 4 at 96 by 54, grown 600 ticks (106 animals, a sixth of them flyers
+ * and half at sea), then 300 ticks compared (148 animals at the end): the
+ * number the code before the study made (commit 5f8f6d3), on gcc and clang.
+ * Re-pinned for rules 7 (health grows with the body, 2026-11-27, and dives
+ * strike harder to match, 2026-11-28): another world, 120 animals growing to
+ * 161. Here, not in test_same_world.c, since 2026-11-30: test_preludethread.c
+ * compares with it too, and kept its own copy, which missed the rules-7
+ * re-pin. */
+#define SEED_4_96X54 0xc8f7ec547b5fb61fULL
+
 /* Whether this machine's maths gives the worlds the pinned numbers came from. */
 static bool same_world_maths_as_pinned(void)
 {
