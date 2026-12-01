@@ -539,6 +539,14 @@ typedef struct {
     float dive_strike_bonus;
     float aloft_sight;
     int aloft_scent;
+    /* Courtship (the meaningful lives plan, B9): two partners must stay
+     * within mate_reach of each other, both wishing, for court_ticks ticks
+     * running before a child is born; 1 is the old way, a child at the
+     * first meeting. The season's drive still makes every adult awake on the
+     * ground wish and court in spring: kept only for those not eating or
+     * fighting, it halved births (make balance, 2026-12-01). 3, not 2: the
+     * same births within a few per cent, and a courtship long enough to see. */
+    int court_ticks;
 } Settings;
 
 Settings settings_default(void);

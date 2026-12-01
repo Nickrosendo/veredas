@@ -281,7 +281,7 @@ mutation_spread = 0.05
 # body traits' changes times this (0 to 10)
 trait_mutation_scale = 1
 
-# bit i: trait i may jump (0 to 262143)
+# bit i: trait i may jump (0 to 1048575)
 jump_genes = 0
 
 # chance a trait's change is a jump (0 to 1)
@@ -613,3 +613,6 @@ aloft_sight = 2
 
 # cells ahead whose strongest carrion scent a flyer up smells (1 to 16)
 aloft_scent = 5
+
+# ticks two partners court side by side before a child (1: at once) (1 to 255)
+court_ticks = 3

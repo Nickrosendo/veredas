@@ -155,6 +155,13 @@ typedef struct {
     uint16_t hold_left; /* ticks of current still to do */
     float move_points;  /* a move needs 1; gains speed per tick, up to 1 */
     uint16_t mate_wish; /* ticks left of wanting to mate; 0 when it does not */
+    /* Courtship (B9): whom it courts (an id, 0 for nobody) and in which slot,
+     * the low 32 bits of the tick it last courted them, and how many ticks
+     * running it has. Saved and hashed. */
+    uint32_t court_with;
+    int32_t court_slot;
+    uint32_t court_at;
+    uint8_t court_ticks;
     /* Food-chain level: 1 + the energy-weighted average level of what it
      * has eaten (plants are level 1, so a pure plant-eater is at 2). eaten
      * is the energy those meals gave, the weight of the average. Until

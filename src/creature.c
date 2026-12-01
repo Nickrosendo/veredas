@@ -2065,9 +2065,34 @@ static bool weigh_partner(const Pool *p, const Creature *c, int other,
  * setting and gives the same worlds. With mate_by_kin on, every ring is drawn
  * for even when a partner was found beside: a different count of draws, so
  * different worlds, which a new rule gives anyway. */
+/* The partner c courts, while that one is still in reach and still a partner
+ * for it (B9): a courtship goes on with the same partner rather than jumping
+ * to whoever else is beside it. -1 when there is none. */
+static int courted_partner(const World *w, const Pool *p, const Creature *c,
+                           const Settings *s)
+{
+    if (c->court_ticks == 0 || c->court_slot < 0 || c->court_slot >= p->capacity) {
+        return -1;
+    }
+    const Creature *o = &p->items[c->court_slot];
+    if (!o->alive || o->id != c->court_with || o->up > 0) {
+        return -1;
+    }
+    int dx = abs(wrapped_delta(c->x, o->x, w->w));
+    int dy = abs(wrapped_delta(c->y, o->y, w->h));
+    if ((dx > dy ? dx : dy) > s->mate_reach) {
+        return -1;
+    }
+    return is_partner_for(p, c, c->court_slot, s) ? c->court_slot : -1;
+}
+
 static int find_partner(const World *w, const Pool *p, const Creature *c,
                         const Settings *s, Rng *r)
 {
+    int courted = courted_partner(w, p, c, s);
+    if (courted >= 0) {
+        return courted;
+    }
     int best = -1;
     /* Below any kinship (0 to 1), so the first partner weighed always counts. */
     float best_kin = -1.0f;
@@ -2156,6 +2181,10 @@ static void make_child(Creature *child, Creature *a, Creature *b,
     }
     a->mate_wish = 0;
     b->mate_wish = 0;
+    /* A courtship ends with its child. */
+    a->court_ticks = b->court_ticks = 0;
+    a->court_with = b->court_with = 0;
+    a->court_slot = b->court_slot = -1;
 }
 
 /* The life stories' side of a birth: the child's, and one event for each parent. */
@@ -2252,6 +2281,23 @@ static int act_mate(World *w, Pool *p, int idx, const Settings *s, Rng *r)
     int partner = find_partner(w, p, a, s, r);
     if (partner < 0) {
         return -1;
+    }
+    /* Courtship (B9): the same partner, in reach and wishing, tick after
+     * tick, court_ticks times before a child. A tick apart, or another
+     * partner, starts it again. */
+    if (s->court_ticks > 1) {
+        const Creature *o = &p->items[partner];
+        bool going_on = a->court_ticks > 0 && a->court_with == o->id &&
+                        (uint32_t)(p->now - a->court_at) <= 1;
+        a->court_ticks = going_on ? (uint8_t)(a->court_ticks < 255 ? a->court_ticks + 1
+                                                                   : 255)
+                                  : 1;
+        a->court_with = o->id;
+        a->court_slot = partner;
+        a->court_at = p->now;
+        if (a->court_ticks < s->court_ticks) {
+            return -1;
+        }
     }
     if (s->max_plant_eaters > 0 && creature_counts_as_plant_eater(a, s) &&
         p->plant_eaters >= s->max_plant_eaters) {
@@ -2445,6 +2491,8 @@ int creature_act(World *w, Pool *p, int idx, Action a, const Settings *s,
     bool down = c->up == 0;
     /* The season's drive: no choice needed. ACT_MATE below would only try a
      * second time in one tick, so it is left to the switch. */
+    /* Not while busy (B9): a creature eating or fighting is not turned to
+     * courting, so the season's young come to those that make time for it. */
     if (down && p->in_season && a.kind != ACT_MATE) {
         int child = act_mate(w, p, idx, s, r);
         if (child >= 0) {

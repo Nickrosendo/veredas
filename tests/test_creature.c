@@ -13,6 +13,17 @@
 #include "years.h"
 
 /* A world of all soil, fertility 1, no vegetation. */
+
+/* The defaults with a child at the first meeting (court_ticks 1), as before
+ * courtship (the meaningful lives plan, B9): these tests are about mating,
+ * fighting and the rest; test_courtship below is about courtship. */
+static Settings instant_mating(void)
+{
+    Settings s = settings_default();
+    s.court_ticks = 1;
+    return s;
+}
+
 static void make_world(World *w, int width, int height)
 {
     CHECK(world_init(w, width, height));
@@ -50,7 +61,7 @@ static void make_hunter(Creature *c)
  * gets a plant's whole food. */
 static Settings plant_eater_settings(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.digest_floor = 0.25f;
     return s;
 }
@@ -64,7 +75,7 @@ static void test_pool_slots_and_ids(void)
 {
     World w;
     make_world(&w, 8, 8);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Pool p;
     CHECK(pool_init(&p, 3));
     int a = spawn(&p, &w, 1, 1);
@@ -111,7 +122,7 @@ static void test_move_wraps(void)
 {
     World w;
     make_world(&w, 8, 6);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Rng r;
     rng_seed(&r, 1);
     Pool p;
@@ -147,7 +158,7 @@ static void test_move_blocked_turns_aside(void)
         for (uint64_t seed = 1; seed <= 32; seed++) {
             World w;
             make_world(&w, 8, 8);
-            Settings s = settings_default();
+            Settings s = instant_mating();
             Rng r;
             rng_seed(&r, seed);
             Pool p;
@@ -175,7 +186,7 @@ static void test_move_blocked_by_creature_turns_aside(void)
 {
     World w;
     make_world(&w, 8, 8);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Rng r;
     rng_seed(&r, 1);
     Pool p;
@@ -196,7 +207,7 @@ static void test_move_blocked_turns_back(void)
 {
     World w;
     make_world(&w, 8, 8);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Rng r;
     rng_seed(&r, 1);
     Pool p;
@@ -218,7 +229,7 @@ static void test_move_shut_in(void)
 {
     World w;
     make_world(&w, 8, 8);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Rng r;
     rng_seed(&r, 1);
     Pool p;
@@ -239,7 +250,7 @@ static void test_move_blocked_without_a_point(void)
 {
     World w;
     make_world(&w, 8, 8);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.speed_min = 0.0f;
     Rng r;
     rng_seed(&r, 1);
@@ -286,7 +297,7 @@ static void test_colour_match_hides_and_mismatch_shows(void)
 {
     World w;
     make_world(&w, 16, 16);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Pool p;
     CHECK(pool_init(&p, 4));
     int i = spawn(&p, &w, 3, 3);
@@ -317,7 +328,7 @@ static void test_hidden_creature_in_the_view(void)
 {
     World w;
     make_world(&w, 32, 16);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.sight_max = 10;
     set_region(&w, &s, REGION_TEMPERATE);
     float ground = climate_region_hue(REGION_TEMPERATE);
@@ -368,7 +379,7 @@ static void test_big_body_gains_in_cold_loses_in_heat(void)
 {
     World w;
     make_world(&w, 8, 8);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Pool p;
     CHECK(pool_init(&p, 2));
     int i = spawn(&p, &w, 3, 3);
@@ -402,7 +413,7 @@ static void test_small_body_gains_where_poor(void)
 {
     World w;
     make_world(&w, 8, 8);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Pool p;
     CHECK(pool_init(&p, 2));
     int i = spawn(&p, &w, 3, 3);
@@ -426,7 +437,7 @@ static void test_legs_cross_marsh_and_sand_cheaper_cost_elsewhere(void)
 {
     World w;
     make_world(&w, 8, 8);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Pool p;
     CHECK(pool_init(&p, 2));
     int i = spawn(&p, &w, 3, 3);
@@ -457,7 +468,7 @@ static void test_swim_crosses_shallow_cheaper_cost_elsewhere(void)
 {
     World w;
     make_world(&w, 8, 8);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Pool p;
     CHECK(pool_init(&p, 2));
     int i = spawn(&p, &w, 3, 3);
@@ -508,7 +519,7 @@ static float leaf_bite_energy(float leaf, float fruit, float meat)
 {
     World w;
     make_world(&w, 8, 8);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.plant_leaf_root = 0; /* about the bite itself: the root rule has its own test */
     Rng r;
     rng_seed(&r, 1);
@@ -539,7 +550,7 @@ static void test_digestion_tradeoff(void)
     CHECK(with_fruit < pure);
     CHECK(with_meat < pure);
     /* And the floor stands: no gene ever gives less than a body without any. */
-    Settings s = settings_default();
+    Settings s = instant_mating();
     float floor_gain = s.bite_veg_energy * s.digest_floor;
     CHECK(leaf_bite_energy(0.5f, 1.0f, 1.0f) > floor_gain);
 }
@@ -550,7 +561,7 @@ static void test_no_creature_best_everywhere(void)
 {
     World w;
     make_world(&w, 8, 8);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Pool p;
     CHECK(pool_init(&p, 4));
     enum { BODIES = 3, REGIONS = 5 };
@@ -601,7 +612,7 @@ static void test_leaf_bite_leaves_the_root(void)
 {
     World w;
     make_world(&w, 8, 8);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.plant_leaf_root = 1;
     Rng r;
     rng_seed(&r, 1);
@@ -633,7 +644,7 @@ static void test_turns(void)
 {
     World w;
     make_world(&w, 8, 8);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Rng r;
     rng_seed(&r, 1);
     Pool p;
@@ -652,7 +663,7 @@ static void test_bite(void)
 {
     World w;
     make_world(&w, 8, 8);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.plant_leaf_root = 0; /* about the bite itself: the root rule has its own test */
     Rng r;
     rng_seed(&r, 1);
@@ -717,7 +728,7 @@ static void test_mate_needs_both(void)
     World w;
     Pool p;
     int a, b;
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.birth_per_plant = 0.0f; /* about mating itself, not the birth rule */
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
     Rng r;
@@ -764,7 +775,7 @@ static void test_mate_reach(void)
     World w;
     Pool p;
     int a, b;
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.birth_per_plant = 0.0f; /* about mating itself, not the birth rule */
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
     CHECK(s.mate_reach == 2);
@@ -806,7 +817,7 @@ static void test_mate_reach(void)
  * the one whose wish the birth clears. */
 static void test_mate_by_kin(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.birth_per_plant = 0.0f; /* about mating itself, not the birth rule */
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
     CHECK(s.mate_reach == 2);
@@ -845,7 +856,7 @@ static void test_barrier_stops_different_parents(void)
     World w;
     Pool p;
     int a, b;
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.birth_per_plant = 0.0f; /* about mating itself, not the birth rule */
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
     s.mate_barrier = 0.6f;
@@ -880,7 +891,7 @@ static void test_barrier_ignores_weights(void)
     World w;
     Pool p;
     int a, b;
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.birth_per_plant = 0.0f; /* about mating itself, not the birth rule */
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
     s.mate_barrier = 0.99f;
@@ -902,7 +913,7 @@ static void test_barrier_ignores_weights(void)
 /* Random founders stay able to mate, which is what sets the default. */
 static void test_founders_can_mate_at_default(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     CHECK(s.mate_barrier > 0.0f); /* on from tick 0, with no later switch */
     Rng r;
     rng_seed(&r, 7);
@@ -922,7 +933,7 @@ static void test_mate_costs_both_parents(void)
     World w;
     Pool p;
     int a, b;
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.birth_per_plant = 0.0f; /* about mating itself, not the birth rule */
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
     Rng r;
@@ -953,7 +964,7 @@ static void test_mate_needs_adults(void)
     World w;
     Pool p;
     int a, b;
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.birth_per_plant = 0.0f; /* about mating itself, not the birth rule */
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
     Rng r;
@@ -992,7 +1003,7 @@ static void test_child_surname_from_a_parent(void)
     World w;
     Pool p;
     int a, b;
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.birth_per_plant = 0.0f; /* about mating itself, not the birth rule */
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
     s.mate_barrier = 0.0f; /* the pairs here are random, and must all have a child */
@@ -1042,7 +1053,7 @@ static void test_mate_no_room(void)
     World w;
     Pool p;
     int a, b;
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.birth_per_plant = 0.0f; /* about mating itself, not the birth rule */
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
     Rng r;
@@ -1071,7 +1082,7 @@ static void test_pool_full_counts_refused(void)
 {
     World w;
     Pool p;
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.birth_per_plant = 0.0f; /* about mating itself, not the birth rule */
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
     Rng r;
@@ -1100,7 +1111,7 @@ static void test_senses_ready_and_alike(void)
     World w;
     Pool p;
     int a, b;
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Rng r;
     rng_seed(&r, 7);
     adult_pair(&w, &p, &a, &b, &s, &r);
@@ -1135,7 +1146,7 @@ static void test_season_drives_fed_adults(void)
     World w;
     Pool p;
     int a, b;
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.birth_per_plant = 0.0f; /* about mating itself, not the birth rule */
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
     Rng r;
@@ -1171,7 +1182,7 @@ static void test_season_leaves_the_action(void)
     World w;
     Pool p;
     int a, b;
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Rng r;
     rng_seed(&r, 9);
     adult_pair(&w, &p, &a, &b, &s, &r);
@@ -1197,7 +1208,7 @@ static void test_out_of_season_needs_a_choice(void)
     World w;
     Pool p;
     int a, b;
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.birth_per_plant = 0.0f; /* about mating itself, not the birth rule */
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
     Rng r;
@@ -1220,7 +1231,7 @@ static void test_senses_season(void)
     World w;
     Pool p;
     int a, b;
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Rng r;
     rng_seed(&r, 11);
     adult_pair(&w, &p, &a, &b, &s, &r);
@@ -1255,7 +1266,7 @@ static void test_senses_day(void)
     World w;
     Pool p;
     int a, b;
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Rng r;
     rng_seed(&r, 11);
     adult_pair(&w, &p, &a, &b, &s, &r);
@@ -1271,7 +1282,7 @@ static void test_senses_day(void)
 
 static void test_vision_in_the_dark(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Creature c = {0};
     /* No night eyes: as far as the light lets it see. */
     CHECK(creature_vision(&c, 0.0f, &s) == 0.0f);
@@ -1294,7 +1305,7 @@ static void test_dark_view_sees_beside(void)
     make_world(&w, 12, 12);
     Pool p;
     CHECK(pool_init(&p, 4));
-    Settings s = settings_default();
+    Settings s = instant_mating();
     int a = spawn(&p, &w, 5, 5);
     p.items[a].genome.g[GENE_SIGHT] = 1.0f;
     p.items[a].heading = HEADING_EAST;
@@ -1348,7 +1359,7 @@ static float ahead_value(const World *w, const Pool *p, int looker, int which,
 
 static void test_view_sees_a_fight(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Rng r;
     rng_seed(&r, 5);
     World w;
@@ -1367,7 +1378,7 @@ static void test_view_sees_a_fight(void)
 
 static void test_view_alone_and_hurt(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Rng r;
     rng_seed(&r, 6);
     World w;
@@ -1391,7 +1402,7 @@ static void test_view_alone_and_hurt(void)
 
 static void test_kin_hit_sense(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Rng r;
     rng_seed(&r, 7);
     World w;
@@ -1420,7 +1431,7 @@ static void test_kin_hit_sense(void)
 
 static void test_blind_mask_zeroes(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Rng r;
     rng_seed(&r, 8);
     World w;
@@ -1483,7 +1494,7 @@ static int add_caller(World *w, Pool *p, int x, int y, int hearer, bool relative
 
 static void test_hears_kin_call(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Rng r;
     rng_seed(&r, 21);
     World w;
@@ -1511,7 +1522,7 @@ static void test_hears_kin_call(void)
 
 static void test_stranger_call_and_reach(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Rng r;
     rng_seed(&r, 22);
     World w;
@@ -1544,7 +1555,7 @@ static void test_stranger_call_and_reach(void)
 
 static void test_dead_caller_not_heard(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Rng r;
     rng_seed(&r, 23);
     World w;
@@ -1571,7 +1582,7 @@ static void test_senses_blocked(void)
 {
     World w;
     make_world(&w, 8, 8);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Pool p;
     CHECK(pool_init(&p, 2));
     int i = spawn(&p, &w, 3, 3);
@@ -1622,7 +1633,7 @@ static void test_good_meal_remembered(void)
 {
     World w;
     make_world(&w, 16, 16);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Pool p;
     CHECK(pool_init(&p, 1));
     Rng r;
@@ -1680,7 +1691,7 @@ static void place_senses(int dx, int dy, uint32_t age, const Settings *s,
 
 static void test_place_sense_sides(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     CHECK(SENSE_PLACE_AHEAD == SENSE_PLACE_LEFT + 1);
     CHECK(SENSE_PLACE_RIGHT == SENSE_PLACE_LEFT + 2);
     CHECK(SENSE_PLACE_NEAR == SENSE_PLACE_LEFT + 3);
@@ -1705,7 +1716,7 @@ static void test_place_sense_sides(void)
 
 static void test_place_on_it_and_fading(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     float v[5];
     place_senses(0, 0, 0, &s, v); /* standing on it: nothing */
     for (int k = 0; k < 5; k++) {
@@ -1728,7 +1739,7 @@ static void test_place_on_it_and_fading(void)
 
 static void test_place_span_and_price(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Creature c = {0};
     CHECK(creature_place_span(&c, &s) == 0);
     float none = creature_upkeep_cost(&c, &s);
@@ -1757,7 +1768,7 @@ static void test_place_span_and_price(void)
  * clearing the pool forgets it (ids then start again and name others). */
 static void test_kinship_cache(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Rng r;
     rng_seed(&r, 12);
     World w;
@@ -1825,7 +1836,7 @@ static void test_view_plant_nearer_is_stronger(void)
 {
     World w;
     Pool p;
-    Settings s = settings_default();
+    Settings s = instant_mating();
     int i = view_looker(&w, &p);
     CHECK(plant_ahead(&w, &p, i, &s) == 0.0f); /* nothing to see */
     /* A leaf plant with a step above its root, ever nearer: ever stronger, so
@@ -1855,7 +1866,7 @@ static void test_view_many_far_like_one_near(void)
 {
     World w;
     Pool p;
-    Settings s = settings_default();
+    Settings s = instant_mating();
     int i = view_looker(&w, &p);
     w.veg[world_idx(&w, 16, 14)] = 2; /* one plant two cells ahead */
     float one_near = plant_ahead(&w, &p, i, &s);
@@ -1874,7 +1885,7 @@ static void test_view_rock_and_creatures_hide(void)
 {
     World w;
     Pool p;
-    Settings s = settings_default();
+    Settings s = instant_mating();
     int i = view_looker(&w, &p);
     w.veg[world_idx(&w, 16, 12)] = 2; /* four cells ahead */
     float open = plant_ahead(&w, &p, i, &s);
@@ -1908,7 +1919,7 @@ static void test_view_wraps_at_edge(void)
      * three cells ahead as if the map went on. */
     World w;
     make_world(&w, 16, 16);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Pool p;
     CHECK(pool_init(&p, 1));
     int i = spawn(&p, &w, 8, 1); /* heading north */
@@ -1947,7 +1958,7 @@ static void test_reach_food_sense(void)
 {
     World w;
     Pool p;
-    Settings s = settings_default();
+    Settings s = instant_mating();
     int i = view_looker(&w, &p);
     Senses in;
     creature_sense(&w, &p, i, &s, &in);
@@ -1972,7 +1983,7 @@ static void test_plant_view_sees_only_food(void)
 {
     World w;
     make_world(&w, 32, 32);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Pool p;
     CHECK(pool_init(&p, 1));
     int i = spawn(&p, &w, 16, 16); /* heading north */
@@ -2018,7 +2029,7 @@ static void test_senses_how_recently_fed(void)
 {
     World w;
     make_world(&w, 16, 16);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.fed_fade_ticks = 10;
     Pool p;
     CHECK(pool_init(&p, 1));
@@ -2068,7 +2079,7 @@ static void test_empty_bite_costs(void)
 {
     World w;
     make_world(&w, 8, 8);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.bite_empty_cost = 0.25f;
     Rng r;
     rng_seed(&r, 1);
@@ -2098,7 +2109,7 @@ static void test_plant_eater_cap(void)
     World w;
     Pool p;
     int a, b;
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.birth_per_plant = 0.0f; /* about mating itself, not the birth rule */
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
     /* Plant-eaters told by their genes; test_cap_by_level covers the
@@ -2165,7 +2176,7 @@ static bool crowded_pair_has_child(const Settings *s, Rng *r)
 
 static void test_births_that_answer_crowding(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.birth_per_plant = 0.0f; /* the plants' rule has its own test below */
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
     CHECK(s.crowd_radius == 2 && s.crowd_free == 1);
@@ -2206,7 +2217,7 @@ static void test_plants_set_the_capacity(void)
     World w;
     Pool p;
     int a, b;
-    Settings s = settings_default();
+    Settings s = instant_mating();
     CHECK(s.birth_per_plant == 0.4f); /* on by default since 2026-11-07 */
     Rng r;
     rng_seed(&r, 1);
@@ -2469,7 +2480,7 @@ static void test_cap_by_level(void)
      * by genes but not by level. */
     World w;
     make_world(&w, 12, 12);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Pool p;
     CHECK(pool_init(&p, 8));
     int grazer = spawn(&p, &w, 1, 1);
@@ -2500,7 +2511,7 @@ static void test_sense(void)
 {
     World w;
     make_world(&w, 8, 8);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Pool p;
     CHECK(pool_init(&p, 1));
     int i = spawn(&p, &w, 3, 3); /* heading north */
@@ -2529,7 +2540,7 @@ static void test_sense(void)
  * test comes from the creatures it places itself. */
 static void make_sim(Sim *sim, Settings *set)
 {
-    *set = settings_default();
+    *set = instant_mating();
     snprintf(set->brain_name, sizeof(set->brain_name), "script");
     set->start_share = 0.0f;
     set->founders_per_sea_cell = 0.0f;
@@ -2554,7 +2565,7 @@ static void test_shade_is_near_a_big_leaf_tree(void)
 {
     World w;
     make_world(&w, 8, 8);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Pool p;
     CHECK(pool_init(&p, 2));
     Creature *c = &p.items[spawn(&p, &w, 3, 3)];
@@ -2591,7 +2602,7 @@ static void test_heat_only_in_summer_sun(void)
 {
     World w;
     make_world(&w, 8, 8);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Pool p;
     CHECK(pool_init(&p, 2));
     Creature *c = &p.items[spawn(&p, &w, 3, 3)];
@@ -2629,7 +2640,7 @@ static void test_bite_carrion(void)
 {
     World w;
     make_world(&w, 8, 8);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.bite_meat_energy = 8.0f;
     s.digest_floor = 0.0f; /* the pure curves; the floor is tested below */
     Rng r;
@@ -2700,7 +2711,7 @@ static void test_attacks_hit_half_the_time(void)
 {
     World w;
     make_world(&w, 8, 8);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Rng r;
     rng_seed(&r, 7);
     Pool p;
@@ -2763,7 +2774,7 @@ static void two_neighbours(World *w, Pool *p, int *a, int *t)
 
 static void test_food_under_a_creature(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Rng r;
     rng_seed(&r, 3);
     World w;
@@ -2782,7 +2793,7 @@ static void test_slow_creature(void)
 {
     World w;
     make_world(&w, 8, 8);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.speed_min = 0.25f;
     Rng r;
     rng_seed(&r, 1);
@@ -2808,7 +2819,7 @@ static void test_view_sees_creature(void)
 {
     World w;
     make_world(&w, 12, 12);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.sight_max = 4;
     Pool p;
     CHECK(pool_init(&p, 2));
@@ -2849,7 +2860,7 @@ static void test_view_limits(void)
 {
     World w;
     make_world(&w, 16, 16);
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.sight_max = 4;
     Pool p;
     CHECK(pool_init(&p, 3));
@@ -2931,7 +2942,7 @@ static void test_killed_creature_leaves_carrion(void)
 
 static void test_digestion_costs(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.digest_upkeep = 0.1f;
     Creature c = {0}; /* size, speed and sight genes 0 */
     c.genome.g[GENE_LEAF] = 0.0f;
@@ -2949,7 +2960,7 @@ static void test_digestion_costs(void)
 
 static void test_old_age(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.max_age = 100;
     Creature c = {.alive = true, .energy = 1000.0f, .health = 1.0f, .age = 98};
     CHECK(creature_upkeep(&c, &s));  /* turns 99 */
@@ -2965,7 +2976,7 @@ static void test_old_age(void)
 
 static void test_upkeep_rises_with_age(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Creature c = {.alive = true};
     c.genome.g[GENE_AGEING] = 0.5f;
     c.age = 0;
@@ -2982,7 +2993,7 @@ static void test_upkeep_rises_with_age(void)
  * at ageing_min_rate of that speed. */
 static void test_how_far_aged(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Creature c = {.alive = true};
     c.genome.g[GENE_AGEING] = 1.0f;
     CHECK(creature_aged(&c, &s) == 0.0f);
@@ -2995,7 +3006,7 @@ static void test_how_far_aged(void)
 /* Slow ageing is a trade, not a gift: dearer while young, cheaper when old. */
 static void test_slow_ageing_pays_later(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Creature slow = {.alive = true};
     Creature fast = {.alive = true};
     slow.genome.g[GENE_AGEING] = 0.0f;
@@ -3010,7 +3021,7 @@ static void test_slow_ageing_pays_later(void)
  * what ends it is running out of energy. */
 static void test_no_fixed_death_age(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     CHECK(s.max_age == 0);
     Creature c = {.alive = true, .energy = 1e7f, .health = 1.0f};
     c.genome.g[GENE_AGEING] = 0.5f;
@@ -3028,7 +3039,7 @@ static void test_no_fixed_death_age(void)
 
 static void test_ageing_cost_stays_finite(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Creature c = {.alive = true, .energy = 100.0f, .health = 1.0f,
                   .age = UINT32_MAX};
     c.genome.g[GENE_AGEING] = 1.0f;
@@ -3090,7 +3101,7 @@ static void test_full_pool_runs(void)
     /* The random brain tries to mate often; with a pool of 8 started full on
      * a small world, births must be refused without harm, and counted. The
      * checkers in the test build report any out-of-bounds access. */
-    Settings set = settings_default();
+    Settings set = instant_mating();
     set.birth_per_plant = 0.0f; /* about the pool limit, not the birth rule */
     set.birth_per_air = 0.0f; /* nor the flyers' brake */
     snprintf(set.brain_name, sizeof(set.brain_name), "random");
@@ -3116,7 +3127,7 @@ static void test_full_pool_runs(void)
 
 static void test_bad_brain_name(void)
 {
-    Settings set = settings_default();
+    Settings set = instant_mating();
     snprintf(set.brain_name, sizeof(set.brain_name), "nope");
     Sim sim;
     CHECK(!sim_init(&sim, &set, 1, 16, 16));
@@ -3133,7 +3144,7 @@ static void fight_scene(World *w, Pool *p, const Settings *s, int *a, int *t)
 
 static void test_hit_takes_health_not_energy(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.attack_steepness = 16.0f;
     Rng r;
     rng_seed(&r, 3);
@@ -3159,7 +3170,7 @@ static void test_hit_takes_health_not_energy(void)
  * nor a hunter's with bite_strikes off. */
 static void test_hunter_bite_strikes_a_stranger(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.attack_steepness = 16.0f;
     Rng r;
     rng_seed(&r, 3);
@@ -3199,7 +3210,7 @@ static void test_hunter_bite_strikes_a_stranger(void)
 
 static void test_zero_energy_loses_health_slowly(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Creature c = {.alive = true, .energy = 0.0f, .health = 10.0f};
     CHECK(creature_upkeep(&c, &s));
     CHECK(near(c.health, 10.0f - s.starve_damage));
@@ -3208,7 +3219,7 @@ static void test_zero_energy_loses_health_slowly(void)
 
 static void test_death_only_at_zero_health(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     /* No energy, some health: alive. */
     Creature c = {.alive = true, .energy = 0.0f,
                   .health = s.starve_damage * 2.5f};
@@ -3223,7 +3234,7 @@ static void test_death_only_at_zero_health(void)
 
 static void test_healing_costs_energy(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Creature whole = {.alive = true, .energy = 100.0f};
     whole.health = creature_max_health(&whole, &s);
     Creature hurt = whole;
@@ -3247,7 +3258,7 @@ static void test_healing_costs_energy(void)
 
 static void test_no_healing_when_starving(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Creature c = {.alive = true, .energy = 0.0f, .health = 5.0f};
     CHECK(creature_upkeep(&c, &s));
     CHECK(c.health < 5.0f);
@@ -3264,7 +3275,7 @@ static void test_no_healing_when_starving(void)
 
 static void test_prey_can_fight_back(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.attack_steepness = 16.0f;
     Rng r;
     rng_seed(&r, 5);
@@ -3286,7 +3297,7 @@ static void test_prey_can_fight_back(void)
 
 static void test_attack_needs_a_target_ahead(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Rng r;
     rng_seed(&r, 5);
     World w;
@@ -3313,7 +3324,7 @@ static void test_attack_needs_a_target_ahead(void)
 
 static void test_bite_never_attacks(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Rng r;
     rng_seed(&r, 3);
     World w;
@@ -3380,7 +3391,7 @@ static void test_others_counts_distinct_recent(void)
 
 static void test_hits_fill_the_ring_and_wrap(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.attack_steepness = 16.0f;
     s.gang_window = 1000;
     Rng r;
@@ -3408,7 +3419,7 @@ static void test_rule_never_asks_who_is_related(void)
 {
     /* Attackers identical to the target, then strangers to it, by genome: the
      * rule sees only ids and ticks, so the same hits give the same count. */
-    Settings s = settings_default();
+    Settings s = instant_mating();
     (void)s;
     Creature kin = {.alive = true, .hits_taken = 2};
     kin.recent_hits[0] = (Hit){.by = 1, .tick = 50};
@@ -3470,7 +3481,7 @@ static void test_age_limit_is_its_own_cause(void)
 
 static void test_born_at_full_health(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.birth_per_plant = 0.0f; /* about mating itself, not the birth rule */
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
     Rng r;
@@ -3517,7 +3528,7 @@ static float damage_with(float weapon, float armour, const Settings *s)
 
 static void test_armour_reduces_damage(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     float bare = damage_with(0.0f, 0.0f, &s);
     CHECK(near(bare, s.bite_damage));
     CHECK(near(damage_with(0.0f, 1.0f, &s), bare * (1.0f - s.armour_block)));
@@ -3527,7 +3538,7 @@ static void test_armour_reduces_damage(void)
 
 static void test_weapon_raises_damage(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     float bare = damage_with(0.0f, 0.0f, &s);
     CHECK(near(damage_with(1.0f, 0.0f, &s), bare * (1.0f + s.weapon_damage)));
     CHECK(damage_with(0.5f, 0.0f, &s) > bare);
@@ -3535,7 +3546,7 @@ static void test_weapon_raises_damage(void)
 
 static void test_both_cost_upkeep(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Creature c = {.alive = true};
     float bare = creature_upkeep_cost(&c, &s);
     c.genome.g[GENE_ARMOUR] = 1.0f;
@@ -3548,7 +3559,7 @@ static void test_both_cost_upkeep(void)
 static void test_damage_never_below_zero(void)
 {
     /* A setting above 1 would make the share negative, and a hit a heal. */
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.armour_block = 5.0f;
     CHECK(damage_with(0.0f, 1.0f, &s) == 0.0f);
 }
@@ -3556,7 +3567,7 @@ static void test_damage_never_below_zero(void)
 /* A creature fed by hand: energy well above what growth needs. */
 static void test_growth_needs_surplus(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Creature c = {.alive = true, .health = 1.0f};
     c.genome.g[GENE_GROWTH] = 1.0f;
     float size = creature_size(&c, &s);
@@ -3575,7 +3586,7 @@ static void test_growth_needs_surplus(void)
 
 static void test_growth_follows_gene(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Creature keeper = {.alive = true, .energy = 1000.0f, .health = 1.0f};
     Creature grower = keeper;
     keeper.genome.g[GENE_GROWTH] = 0.0f;
@@ -3604,7 +3615,7 @@ static void test_growth_follows_gene(void)
  * is turned off so only growth moves it. */
 static void test_growth_keeps_health_share(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.heal_rate = 0.0f;
     Creature c = {.alive = true};
     c.genome.g[GENE_GROWTH] = 1.0f;
@@ -3625,7 +3636,7 @@ static void test_growth_keeps_health_share(void)
 
 static void test_no_top_size(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Creature c = {.alive = true, .health = 1.0f};
     c.genome.g[GENE_GROWTH] = 1.0f;
     float young = creature_upkeep_cost(&c, &s);
@@ -3654,7 +3665,7 @@ static void test_no_top_size(void)
  * whole body cost at birth. */
 static void test_fed_giant_lives_four_years(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Creature c = {.alive = true, .energy = s.energy_start};
     for (int g = 0; g < GENE_TRAITS; g++) {
         c.genome.g[g] = 0.5f;
@@ -3684,7 +3695,7 @@ static void test_fed_giant_lives_four_years(void)
 
 static void test_big_bites_more(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.plant_leaf_root = 0; /* about the bite itself: the root rule has its own test */
     Rng r;
     rng_seed(&r, 3);
@@ -3740,7 +3751,7 @@ static void test_bite_steps_any_size(void)
 
 static void test_senses_handle_any_size(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     World w;
     Pool p;
     int a, t;
@@ -3806,7 +3817,7 @@ static void test_memory_from_a_bad_brain_is_held(void)
 
 static void test_child_memory_starts_empty(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.birth_per_plant = 0.0f; /* about mating itself, not the birth rule */
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
     Rng r;
@@ -3834,7 +3845,7 @@ static void test_child_memory_starts_empty(void)
 
 static void test_senses_hunger_pain_near(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     World w;
     make_world(&w, 8, 8);
     Pool p;
@@ -3911,7 +3922,7 @@ static void test_random_sense_is_seeded(void)
 
 static void test_attack_spares_close_relatives(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Rng r;
     rng_seed(&r, 5);
     World w;
@@ -3938,7 +3949,7 @@ static void test_attack_spares_close_relatives(void)
 /* Two parents of one colour and family, and a child made from them. */
 static void family_birth(float hue, float mutation, uint64_t seed, Creature *child_out)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.birth_per_plant = 0.0f; /* about mating itself, not the birth rule */
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
     s.mutation_rate = mutation;
@@ -3969,7 +3980,7 @@ static void family_birth(float hue, float mutation, uint64_t seed, Creature *chi
 static void test_child_starts_blank(void)
 {
     /* Parents who have learned a lot; a child who has learned nothing. */
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.birth_per_plant = 0.0f;
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
     Rng r;
@@ -4011,7 +4022,7 @@ static void test_child_of_two_colours_joins_the_closer_family(void)
 {
     /* No mutation, parents of far-apart colours in two families: the child's colour
      * is one parent's, so it must carry that parent's family and not found a new one. */
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.birth_per_plant = 0.0f; /* about mating itself, not the birth rule */
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
     s.mutation_rate = 0.0f;
@@ -4044,7 +4055,7 @@ static void test_drifted_child_starts_a_family(void)
 {
     /* Every value mutates by a large step, so over these seeds the colour lands
      * both near and far: each child is checked against the side it landed on. */
-    Settings s = settings_default();
+    Settings s = instant_mating();
     int left = 0, stayed = 0;
     for (uint64_t seed = 1; seed <= 60; seed++) {
         Creature c;
@@ -4066,7 +4077,7 @@ static void test_drifted_child_starts_a_family(void)
 
 static void test_rest_costs_less(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Creature resting = {.alive = true, .energy = 100.0f, .health = 1.0f};
     resting.health = creature_max_health(&resting, &s);
     Creature busy = resting;
@@ -4100,7 +4111,7 @@ static void test_crowd_counts_anyone_near(void)
 
 static void test_crowd_cost_past_the_free_ones(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.crowd_upkeep = 0.1f;
     s.crowd_radius = 1;
     s.crowd_free = 1;
@@ -4163,7 +4174,7 @@ static void territory_scene(World *w, Pool *p, Settings *s, int *a, int *t)
 
 static void test_territory_attacks_a_stranger_beside_it(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Rng r;
     rng_seed(&r, 5);
     World w;
@@ -4187,7 +4198,7 @@ static void test_territory_attacks_a_stranger_beside_it(void)
 
 static void test_territory_spares_relatives(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Rng r;
     rng_seed(&r, 5);
     World w;
@@ -4208,7 +4219,7 @@ static void test_territory_spares_relatives(void)
 
 static void test_territory_follows_the_gene_and_age(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Rng r;
     rng_seed(&r, 5);
     World w;
@@ -4235,7 +4246,7 @@ static void test_territory_follows_the_gene_and_age(void)
 
 static void test_territory_gene_costs_upkeep(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Creature c = {.alive = true};
     float bare = creature_upkeep_cost(&c, &s);
     c.genome.g[GENE_TERRITORY] = 1.0f;
@@ -4244,7 +4255,7 @@ static void test_territory_gene_costs_upkeep(void)
 
 static void test_territory_does_not_stop_a_chosen_mating(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.birth_per_plant = 0.0f; /* about mating itself, not the birth rule */
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
     Rng r;
@@ -4269,7 +4280,7 @@ static void test_territory_does_not_stop_a_chosen_mating(void)
 
 static void test_attack_spares_similar_colours(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     World w;
     Pool p;
     int a, t;
@@ -4304,7 +4315,7 @@ static void test_attack_spares_similar_colours(void)
  * included, and of the summer heat; the creature still ages. */
 static void test_sleep_costs_little(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     Creature asleep = {.alive = true, .energy = 100.0f, .age = 40};
     asleep.health = creature_max_health(&asleep, &s);
     Creature busy = asleep;
@@ -4348,7 +4359,7 @@ static void test_sleeper_does_nothing(void)
     World w;
     Pool p;
     int a, b;
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.birth_per_plant = 0.0f; /* about mating itself, not the birth rule */
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
     Rng r;
@@ -4383,7 +4394,7 @@ static void test_sleeper_does_nothing(void)
     world_free(&w);
 
     /* A territorial adult asleep with a stranger beside it leaves it alone. */
-    s = settings_default();
+    s = instant_mating();
     int t;
     territory_scene(&w, &p, &s, &a, &t);
     p.items[a].current = (Action){.kind = ACT_SLEEP, .hold = 50};
@@ -4401,7 +4412,7 @@ static void test_sleeper_does_nothing(void)
  * see, smell or have beside it reads 0. */
 static void test_sleeper_senses_only_inside(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     World w;
     make_world(&w, 8, 8);
     Pool p;
@@ -4468,7 +4479,7 @@ static void test_sleeper_senses_only_inside(void)
  * is awake leaves what it is doing alone. */
 static void test_bitten_sleeper_wakes(void)
 {
-    Settings s = settings_default();
+    Settings s = instant_mating();
     s.attack_steepness = 16.0f;
     Rng r;
     rng_seed(&r, 3);
@@ -4528,6 +4539,56 @@ static void test_bitten_sleeper_wakes(void)
     world_free(&w);
 }
 
+/* Courtship (B9): with court_ticks 3, two partners side by side, both
+ * choosing to mate tick after tick, have their child on the third tick and
+ * not before; a tick apart starts the courtship again. */
+static void test_courtship(void)
+{
+    World w;
+    Pool p;
+    int a, b;
+    Settings s = settings_default();
+    CHECK(s.court_ticks == 3);
+    s.birth_per_plant = 0.0f;
+    s.birth_per_air = 0.0f;
+    Rng r;
+    rng_seed(&r, 5);
+    Action mate = {.kind = ACT_MATE, .hold = 1};
+    adult_pair(&w, &p, &a, &b, &s, &r);
+    p.now = 100;
+    /* a wishes first: nobody to court yet. */
+    CHECK(creature_act(&w, &p, a, mate, &s, &r) == -1);
+    /* b finds a: the first tick of courting. */
+    CHECK(creature_act(&w, &p, b, mate, &s, &r) == -1);
+    CHECK(p.items[b].court_ticks == 1);
+    CHECK(p.items[b].court_with == p.items[a].id);
+    p.now++;
+    CHECK(creature_act(&w, &p, a, mate, &s, &r) == -1);
+    CHECK(creature_act(&w, &p, b, mate, &s, &r) == -1);
+    CHECK(p.items[b].court_ticks == 2);
+    CHECK(p.count == 2);
+    /* A tick missed: it starts again. */
+    p.now += 2;
+    CHECK(creature_act(&w, &p, a, mate, &s, &r) == -1);
+    CHECK(p.items[a].court_ticks == 1);
+    CHECK(creature_act(&w, &p, b, mate, &s, &r) == -1);
+    CHECK(p.items[b].court_ticks == 1);
+    for (int k = 0; k < 2; k++) {
+        p.now++;
+        CHECK(creature_act(&w, &p, a, mate, &s, &r) == -1 || k == 1);
+        if (p.count == 3) {
+            break;
+        }
+        int child = creature_act(&w, &p, b, mate, &s, &r);
+        CHECK(k == 1 ? child >= 0 || p.count == 3 : child == -1);
+    }
+    CHECK(p.count == 3);
+    /* The child ends the courtship, for both. */
+    CHECK(p.items[a].court_ticks == 0 && p.items[b].court_ticks == 0);
+    pool_free(&p);
+    world_free(&w);
+}
+
 int main(void)
 {
     CHECK(brain_register(&BRAIN_SCRIPT));
@@ -4554,6 +4615,7 @@ int main(void)
     test_turns();
     test_bite();
     test_mate_needs_both();
+    test_courtship();
     test_mate_reach();
     test_mate_by_kin();
     test_barrier_stops_different_parents();

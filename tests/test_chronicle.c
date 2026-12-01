@@ -102,6 +102,7 @@ static void test_birth_names_parents_and_children(void)
     p.chronicle = &ch;
     p.now = 40;
     Settings s = settings_default();
+    s.court_ticks = 1; /* a child at the first meeting: about births, not courtship (B9) */
     s.birth_per_plant = 0.0f; /* a pool built by hand counts no plants */
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
     Rng r;

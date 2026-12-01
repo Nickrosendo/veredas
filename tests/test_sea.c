@@ -359,6 +359,7 @@ static void ready_pair(World *w, Pool *p, int *a, int *b, float swim_a, float sw
 static void test_birth_cell_suits_the_child(void)
 {
     Settings s = settings_default();
+    s.court_ticks = 1; /* a child at the first meeting: about births, not courtship (B9) */
     s.birth_per_plant = 0.0f;
     s.birth_per_plankton = 0.0f;
     s.mutation_rate = 0.0f; /* the child's swim is a parent's: 1 */
@@ -399,6 +400,7 @@ static void test_birth_cell_suits_the_child(void)
 static void test_sea_child_of_land_parents(void)
 {
     Settings s = settings_default();
+    s.court_ticks = 1; /* a child at the first meeting: about births, not courtship (B9) */
     s.birth_per_plant = 0.0f;
     s.birth_per_plankton = 0.0f;
     s.mutation_rate = 1.0f;
@@ -440,6 +442,7 @@ static void test_sea_child_of_land_parents(void)
 static void test_sea_brake(void)
 {
     Settings s = settings_default();
+    s.court_ticks = 1; /* a child at the first meeting: about births, not courtship (B9) */
     s.birth_per_plant = 0.0f;
     World w;
     make_world(&w, 8, 8);
@@ -468,6 +471,7 @@ static void test_sea_brake(void)
 static void test_land_brake_ignores_sea_bodies(void)
 {
     Settings s = settings_default();
+    s.court_ticks = 1; /* a child at the first meeting: about births, not courtship (B9) */
     s.birth_per_plant = 0.5f;
     int births = 0;
     for (uint64_t seed = 1; seed <= 20; seed++) {

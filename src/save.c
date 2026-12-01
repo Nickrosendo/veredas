@@ -69,7 +69,9 @@ _Static_assert(sizeof(SAVE_MAGIC_OLD) == SAVE_MAGIC_LEN + 1, "old save marker le
  * files are refused for the same reason. */
 /* 35: the steady gene (the meaningful lives plan, B6), so longer genomes.
  * Older files are refused for the same reason. */
-#define SAVE_VERSION 35u
+/* 36: courtship (B9: whom each creature courts and for how long, and the
+ * court_ticks setting). Older files are refused for the same reason. */
+#define SAVE_VERSION 36u
 
 /* No value in a healthy world comes near this. Bounding them keeps sums
  * from reaching infinity, and float-to-int conversions defined. */
@@ -355,6 +357,10 @@ static void put_creature(Writer *w, const Creature *c)
     put_u16(w, c->hold_left);
     put_float(w, c->move_points);
     put_u16(w, c->mate_wish);
+    put_u32(w, c->court_with);
+    put_u32(w, (uint32_t)c->court_slot);
+    put_u32(w, c->court_at);
+    put_bytes(w, &c->court_ticks, 1);
     put_float(w, c->level);
     put_float(w, c->eaten);
     put_plant(w, &c->gut_seed);
@@ -1004,6 +1010,13 @@ static void get_creature(Reader *r, Creature *c, const Settings *set,
     c->hold_left = get_u16(r);
     c->move_points = get_float(r, -FLOAT_LIMIT, FLOAT_LIMIT);
     c->mate_wish = get_u16(r);
+    c->court_with = get_u32(r);
+    /* A slot this program wrote is -1 or one of the pool's; anything else
+     * courts nobody, which changes no birth that has not begun. */
+    uint32_t court_slot = get_u32(r);
+    c->court_slot = court_slot < (uint32_t)set->pool_capacity ? (int32_t)court_slot : -1;
+    c->court_at = get_u32(r);
+    c->court_ticks = get_byte(r);
     c->level = get_float(r, 0.0f, FLOAT_LIMIT);
     c->eaten = get_float(r, 0.0f, FLOAT_LIMIT);
     get_plant(r, &c->gut_seed);

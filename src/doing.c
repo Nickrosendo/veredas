@@ -206,6 +206,16 @@ void doing_text(const Sim *s, const Creature *c, char *out, size_t size)
         text = eating_text(s, c, st, n);
         break;
     case GOAL_MATE:
+        /* Courting someone close, this tick or the last (B9): named. */
+        if (c->court_ticks > 0 && (uint32_t)(s->pool.now - c->court_at) <= 1) {
+            int with = nearby_id(s, c, c->court_with);
+            if (with >= 0) {
+                char name[16];
+                name_from_id(s->pool.items[with].id, name, sizeof(name));
+                snprintf(out, size, "courting %s", name);
+                return;
+            }
+        }
         text = "looking for a mate";
         break;
     case GOAL_TO_FOOD:

@@ -663,6 +663,7 @@ static void test_aloft_smells_farther(void)
 static void test_flyer_child_born_on_rock(void)
 {
     Settings s = settings_default();
+    s.court_ticks = 1; /* a child at the first meeting: about births, not courtship (B9) */
     s.birth_per_plant = 0.0f;
     s.birth_per_air = 0.0f;
     s.mutation_rate = 0.0f;
@@ -700,6 +701,7 @@ static void test_flyer_child_born_on_rock(void)
 static void test_air_line_set(void)
 {
     Settings s = settings_default();
+    s.court_ticks = 1; /* a child at the first meeting: about births, not courtship (B9) */
     s.birth_per_plant = 0.0f;
     s.birth_per_air = 0.0f;
     s.mutation_rate = 1.0f;
@@ -743,6 +745,7 @@ static void test_air_line_set(void)
 static void test_air_brake(void)
 {
     Settings s = settings_default();
+    s.court_ticks = 1; /* a child at the first meeting: about births, not courtship (B9) */
     s.mutation_rate = 0.0f;
     World w;
     make_world(&w, 8, 8);

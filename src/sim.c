@@ -918,6 +918,10 @@ static uint64_t hash_creature(uint64_t hash, const Creature *c)
     hash = fnv1a(hash, &c->gut_seed, sizeof(c->gut_seed));
     hash = fnv1a(hash, &c->gut_ticks, sizeof(c->gut_ticks));
     hash = fnv1a(hash, &c->since_meal, sizeof(c->since_meal));
+    hash = fnv1a(hash, &c->court_with, sizeof(c->court_with));
+    hash = fnv1a(hash, &c->court_slot, sizeof(c->court_slot));
+    hash = fnv1a(hash, &c->court_at, sizeof(c->court_at));
+    hash = fnv1a(hash, &c->court_ticks, sizeof(c->court_ticks));
     hash = fnv1a(hash, &c->fish_meal_at, sizeof(c->fish_meal_at));
     hash = fnv1a(hash, &c->fish_fed, sizeof(c->fish_fed));
     hash = fnv1a(hash, &c->sleep_ticks, sizeof(c->sleep_ticks));

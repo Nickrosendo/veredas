@@ -336,6 +336,7 @@ Settings settings_default(void)
         .dive_strike_bonus = 9.0f,
         .aloft_sight = 2.0f,
         .aloft_scent = 5,
+        .court_ticks = 3,
     };
     return s;
 }
@@ -610,6 +611,8 @@ static const SettingInfo TABLE[] = {
                                    "the ground"),
     INT_ROW(aloft_scent, 1, 16, "cells ahead whose strongest carrion scent a "
                                 "flyer up smells"),
+    INT_ROW(court_ticks, 1, 255, "ticks two partners court side by side before a "
+                                 "child (1: at once)"),
 };
 
 int settings_count(void)
