@@ -60,7 +60,7 @@ static const char *rest_text(const Sim *s, const Creature *c)
  * ground or in the air, or -1: a fight is always close. */
 static int nearby_id(const Sim *s, const Creature *c, uint32_t id)
 {
-    if (id == 0) {
+    if (id == INTENT_NOBODY) {
         return -1;
     }
     for (int dy = -3; dy <= 3; dy++) {

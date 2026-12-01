@@ -98,7 +98,7 @@ Goal intent_classify(const Sim *s, const Creature *c, const IntentStep *st,
         return GOAL_FIGHT;
     }
     for (int i = 1; i < n && i < 4; i++) {
-        if (st[i].kind == ACT_ATTACK && st[i].target != 0) {
+        if (st[i].kind == ACT_ATTACK && st[i].target != INTENT_NOBODY) {
             return GOAL_FIGHT;
         }
     }
@@ -187,6 +187,7 @@ IntentStep intent_step_now(const Sim *s, int idx)
 {
     const Creature *c = &s->pool.items[idx];
     IntentStep step = {
+        .target = INTENT_NOBODY,
         .kind = c->current.kind,
         .x = (int16_t)c->x,
         .y = (int16_t)c->y,
@@ -205,7 +206,7 @@ IntentStep intent_step_now(const Sim *s, int idx)
     }
     if (c->current.kind == ACT_ATTACK) {
         int target = creature_attack_target(&s->world, &s->pool, idx, &s->set);
-        step.target = target >= 0 ? s->pool.items[target].id : 0;
+        step.target = target >= 0 ? s->pool.items[target].id : INTENT_NOBODY;
     }
     return step;
 }

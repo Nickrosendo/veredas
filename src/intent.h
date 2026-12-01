@@ -29,7 +29,7 @@ typedef struct {
     uint8_t kind;    /* the ACT_ it did */
     uint8_t flags;   /* IN_ bits */
     int16_t x, y;    /* the cell it ended the tick on */
-    uint32_t target; /* the id it attacked, 0 for none (ids start at 1) */
+    uint32_t target; /* the id it attacked, INTENT_NOBODY for none */
     /* How far it was from its remembered meal place, in steps (the larger of
      * the two distances across the wrapped map); meaningful with IN_FRESH. */
     uint16_t to_meal;
@@ -46,6 +46,9 @@ enum {
     INTENT_FOOD_CARRION,
     INTENT_FOOD_FISH
 };
+
+/* No target: not an id, since ids start at 0. */
+#define INTENT_NOBODY UINT32_MAX
 
 /* What a creature is after, read from its history: the line on what it is
  * doing (doing.h) puts it in words, and the drawing may pose by it. */

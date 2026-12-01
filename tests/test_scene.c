@@ -574,10 +574,11 @@ static void test_known_world_pixels(void)
          * world, the same drawing, 5 to 10 % of pixels moved; old and new
          * compared side by side. Again for the walking search (rules 9, the
          * same day): another world, the same drawing; compared side by side.
-         * And for courtship (rules 10, the same day), the same way. */
+         * And for courtship (rules 10, the same day), and the new senses
+         * (rules 11, the same day), the same way. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0x22059815558b62eeu, 0xcf13485b68e8ada6u,
-            0xe1bb39ba0c401453u, 0x8eef99738202390du,
+            0xb34943a9d6855aedu, 0xe26b2bbf297f9d57u,
+            0xfd21f6c88d74a505u, 0x542f1c5d4de1ef0du,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1637,9 +1638,9 @@ static void test_underwater_pixels(void)
      * Re-pinned for the steady gene (rules 8, 2026-12-01): another world,
      * another place; compared side by side. Again for the walking search
      * (rules 9): another world, another place; compared side by side. And
-     * for courtship (rules 10), the same way. */
+     * for courtship (rules 10) and the new senses (rules 11), the same way. */
     static const uint64_t EXPECTED[3] = {
-        0x220069753431d121u, 0xe644dadcbd6db600u, 0x8b4e703662e21640u,
+        0xe0caa414937c2364u, 0x1c7dee72ca0030aeu, 0xa0f60474eb606773u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -2945,10 +2946,10 @@ static void test_sky_pixels(void)
      * glancing; compared side by side. Re-pinned for the steady gene
      * (rules 8, 2026-12-01): another world, another place; compared side by
      * side. Again for the walking search (rules 9): another world, another
-     * place; compared side by side. And for courtship (rules 10), the same
-     * way. */
+     * place; compared side by side. And for courtship (rules 10) and the new
+     * senses (rules 11), the same way. */
     static const uint64_t EXPECTED[3] = {
-        0x8bf58f3423e68856u, 0x8a7c4db6fdb6c90eu, 0x60343b5f79d0f843u,
+        0x2d4c35f46af24ca3u, 0xc48219256beecc36u, 0xb699dce3a65a3a58u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {

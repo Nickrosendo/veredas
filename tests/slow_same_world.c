@@ -15,8 +15,8 @@
  * world, 1,082 animals growing to 1,452. Re-pinned for rules 8 (the steady gene, 2026-12-01):
  * another world, 1156 animals growing to 1505; for rules 9 (the walking
  * search), 1132 growing to 1469; for rules 10 (courtship), 1138 growing to
- * 1460. */
-#define SEED_4_256X144 0x49f7d7aa788b34edULL
+ * 1460; for rules 11 (the new senses), 1158 growing to 1480. */
+#define SEED_4_256X144 0x9857a96bedccdae4ULL
 
 static void test_full_world_same_as_before(void)
 {

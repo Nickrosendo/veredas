@@ -15,8 +15,9 @@
  * strike harder to match, 2026-11-28): another world, 120 animals growing to
  * 161. Re-pinned for rules 8 (the steady gene, 2026-12-01): another world,
  * 112 animals growing to 146; for rules 9 (the walking search), 108 growing
- * to 156; for rules 10 (courtship), 109 growing to 163. */
-#define SEED_4_96X54 0xf756cb29772a71b6ULL
+ * to 156; for rules 10 (courtship), 109 growing to 163; for rules 11 (the
+ * new senses), 112 growing to 167. */
+#define SEED_4_96X54 0x430919fc9afc421bULL
 
 static void test_small_world_same_as_before(void)
 {

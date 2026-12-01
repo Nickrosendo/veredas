@@ -547,6 +547,8 @@ typedef struct {
      * fighting, it halved births (make balance, 2026-12-01). 3, not 2: the
      * same births within a few per cent, and a courtship long enough to see. */
     int court_ticks;
+    /* Fear (B8): the share of it kept from one tick to the next. */
+    float fear_fade;
 } Settings;
 
 Settings settings_default(void);

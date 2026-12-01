@@ -410,6 +410,11 @@ static void start_sleep(const Sim *s, Creature *c, Action *a)
     if (a->kind != ACT_SLEEP) {
         return;
     }
+    /* Where it lies down is home (B8), for SENSE_HOME_. A flyer comes down
+     * to sleep where it is, so this is a cell on the ground. */
+    c->home_x = c->x;
+    c->home_y = c->y;
+    c->home_known = 1;
     int year = s->set.ticks_per_year;
     if (years_season_of(s->tick, year) == SEASON_WINTER &&
         creature_can_hibernate(c, &s->set)) {
@@ -445,6 +450,8 @@ static void take_turn(Sim *s, int idx)
         /* What it was doing, for the steady gene. current.kind is checked
          * below every time a brain answers, so it is an ACT_ value. */
         in.held = (uint8_t)(c->current.kind + 1);
+        /* The fear its senses found (a hunter in view) is kept (B8). */
+        c->fear = in.v[SENSE_FEAR];
         bool ready =
             s->brain.decide(&s->brain, c->id, &c->genome, &c->mind, &in, &a);
         /* The brain is not trusted: an unknown kind counts as resting,
@@ -922,6 +929,13 @@ static uint64_t hash_creature(uint64_t hash, const Creature *c)
     hash = fnv1a(hash, &c->court_slot, sizeof(c->court_slot));
     hash = fnv1a(hash, &c->court_at, sizeof(c->court_at));
     hash = fnv1a(hash, &c->court_ticks, sizeof(c->court_ticks));
+    hash = fnv1a(hash, &c->mother, sizeof(c->mother));
+    hash = fnv1a(hash, &c->mother_slot, sizeof(c->mother_slot));
+    hash = fnv1a(hash, &c->fear, sizeof(c->fear));
+    hash = fnv1a(hash, &c->awake, sizeof(c->awake));
+    hash = fnv1a(hash, &c->home_x, sizeof(c->home_x));
+    hash = fnv1a(hash, &c->home_y, sizeof(c->home_y));
+    hash = fnv1a(hash, &c->home_known, sizeof(c->home_known));
     hash = fnv1a(hash, &c->fish_meal_at, sizeof(c->fish_meal_at));
     hash = fnv1a(hash, &c->fish_fed, sizeof(c->fish_fed));
     hash = fnv1a(hash, &c->sleep_ticks, sizeof(c->sleep_ticks));

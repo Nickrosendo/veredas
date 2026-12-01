@@ -636,22 +636,23 @@ enum {
     AT_MOVE_POINTS = 114,
     AT_MATE_WISH = 118,
     AT_COURT_WITH = 120, /* courtship (B9): with, slot, at, ticks: 13 bytes */
-    AT_LEVEL = 133,
-    AT_EATEN = 137,
-    AT_GUT_SEED = 141, /* seven floats: 28 bytes */
-    AT_GUT_TICKS = 169,
-    AT_SINCE_MEAL = 171,
-    AT_MEAL_X = 173,
-    AT_MEAL_Y = 177,
-    AT_MEAL_AT = 181,
-    AT_MEAL_KNOWN = 185,
-    AT_FISH_MEAL_AT = 186,
-    AT_FISH_FED = 190,
-    AT_SLEEP_TICKS = 191,
-    AT_HIBERNATING = 193,
-    AT_CALLING = 194,
-    AT_MEMORY = 195,
-    AT_MIND = 207, /* adjust then trace, MIND_LEN floats each */
+    AT_MOTHER = 133, /* B8: mother, mother_slot, fear, awake, home x, y, known: 23 bytes */
+    AT_LEVEL = 156,
+    AT_EATEN = 160,
+    AT_GUT_SEED = 164, /* seven floats: 28 bytes */
+    AT_GUT_TICKS = 192,
+    AT_SINCE_MEAL = 194,
+    AT_MEAL_X = 196,
+    AT_MEAL_Y = 200,
+    AT_MEAL_AT = 204,
+    AT_MEAL_KNOWN = 208,
+    AT_FISH_MEAL_AT = 209,
+    AT_FISH_FED = 213,
+    AT_SLEEP_TICKS = 214,
+    AT_HIBERNATING = 216,
+    AT_CALLING = 217,
+    AT_MEMORY = 218,
+    AT_MIND = 230, /* adjust then trace, MIND_LEN floats each */
     AT_GENOME = AT_MIND + 2 * 4 * MIND_LEN,
     /* The life story: thirteen u32 counts, max_size, flags, two region bytes
      * and region_ticks (61 bytes); then events_noted and 8 events of 13 bytes each
@@ -791,7 +792,7 @@ static void test_layout_is_as_documented(void)
         return;
     }
     CHECK(memcmp(t.bytes, "VEREDASV", 8) == 0);
-    CHECK(get_le32(t.bytes + OFF_VERSION) == 36);
+    CHECK(get_le32(t.bytes + OFF_VERSION) == 37);
     CHECK(get_le32(t.bytes + OFF_CONTENT) == 0);
     CHECK(get_le32(t.bytes + OFF_WIDTH) == 8);
     CHECK(get_le32(t.bytes + OFF_HEIGHT) == 8);
@@ -1265,7 +1266,8 @@ static void test_content_pack_named(void)
 
 /* Files from before the sea (versions 30 and 31) are refused, with the
  * version in the words (Nicolas, 2026-11-18: refuse old saves); so are those
- * from before the air, fish, the steady gene and courtship (32 to 35). */
+ * from before the air, fish, the steady gene, courtship and the new senses
+ * (32 to 36). */
 static void test_older_versions_refused(void)
 {
     Settings set = settings_default();
@@ -1276,12 +1278,12 @@ static void test_older_versions_refused(void)
     size_t len = 0;
     CHECK(save_to_memory(&a, &mem, &len, err, sizeof(err)));
     if (mem != NULL) {
-        for (unsigned char version = 30; version <= 35; version++) {
+        for (unsigned char version = 30; version <= 36; version++) {
             mem[OFF_VERSION] = version;
             Sim b;
             CHECK(!save_from_memory(&b, mem, len, err, sizeof(err)));
             CHECK(strstr(err, "save version 3") != NULL);
-            CHECK(strstr(err, "reads only version 36") != NULL);
+            CHECK(strstr(err, "reads only version 37") != NULL);
         }
         free(mem);
     }

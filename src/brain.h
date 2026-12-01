@@ -61,7 +61,7 @@ enum {
  * views: view k's value j is at SENSE_VIEWS + k * VIEW_VALUES + j. After the
  * views come the drives, then the memory values, the last ones between -1 and 1.
  * The neural network has one input per sense, so its NET_IN must equal
- * SENSE_COUNT (65). An enum value may be set from earlier ones, and the next
+ * SENSE_COUNT (74). An enum value may be set from earlier ones, and the next
  * goes on counting from there. */
 enum {
     SENSE_ENERGY,
@@ -122,6 +122,25 @@ enum {
     /* 1 while it is up in the air, 0 on the ground (the air half). Its own
      * body, so felt asleep too, though a sleeper is always on the ground. */
     SENSE_ALOFT,
+    /* The meaningful lives plan (B8). For a young one (below mate_age) whose
+     * mother is alive: which way she lies, the way SENSE_PLACE_ reads, 1 on
+     * the one of left, ahead and right she lies most towards (none within a
+     * step of her), and how near, 1 - cells / 16, stopping at 0. All 0 for an
+     * adult or an orphan. */
+    SENSE_MOTHER_LEFT,
+    SENSE_MOTHER_AHEAD,
+    SENSE_MOTHER_RIGHT,
+    SENSE_MOTHER_NEAR,
+    /* Its fear (Creature.fear): 1 when hit, at least as high as the clearest
+     * hunter not of its kin in its views, fading by fear_fade a tick. */
+    SENSE_FEAR,
+    /* How long it has been awake, as a share of a day, stopping at 1. */
+    SENSE_TIRED,
+    /* Which way the place it last went to sleep lies, as for the mother, read
+     * as its tiredness: home pulls harder the more it needs sleep. */
+    SENSE_HOME_LEFT,
+    SENSE_HOME_AHEAD,
+    SENSE_HOME_RIGHT,
     SENSE_MEMORY,
     SENSE_COUNT = SENSE_MEMORY + MEMORY_VALUES
 };

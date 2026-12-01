@@ -98,9 +98,11 @@
  * then a founder instinct that searches by walking on, not by turning on the
  * spot, and turns away from what blocks it (rules 9, B7); then courtship,
  * three ticks side by side before a child, its state on every creature
- * (rules 10, B9).
+ * (rules 10, B9); then nine more senses (a young one's mother, fear,
+ * tiredness and the way home) with their instincts and state, so longer
+ * genomes (rules 11, B8).
  */
-#define SEED_7_AFTER_500 0x7b43bbe79b79e0f7ULL
+#define SEED_7_AFTER_500 0xbcc9cc4e3381097aULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
  * (found 2026-11-19: the runner image changed, and the old code's pin failed
@@ -114,8 +116,8 @@
  * from GitHub run 45260227360's log, gcc and clang alike. For rules 7
  * (2026-11-27) read from GitHub run 46059327916's log, gcc and clang alike,
  * and with its harder dive (2026-11-28) from run 46189425601's, gcc and
- * clang alike. Rules 8's to 10's (the steady gene, the walking search and
- * courtship, 2026-12-01) are still to read from a GitHub run: until then
+ * clang alike. Rules 8's to 11's (the steady gene, the walking search,
+ * courtship and the new senses, 2026-12-01) are still to read from a GitHub run: until then
  * this is rules 7's, which no world matches. */
 #define SEED_7_AFTER_500_CI 0xca87da38b5b4ace3ULL
 
@@ -189,7 +191,7 @@ static void test_same_seed_same_checksum(void)
      * value above changes how worlds unfold, so old world codes would replay
      * wrong: raise VEREDAS_RULES (sim.h) in the same commit, and this number with
      * it. Checked on every platform, since it is the rule, not the maths. */
-    CHECK(VEREDAS_RULES == 10);
+    CHECK(VEREDAS_RULES == 11);
     sim_free(&a);
     sim_free(&b);
 }

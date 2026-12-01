@@ -162,6 +162,17 @@ typedef struct {
     int32_t court_slot;
     uint32_t court_at;
     uint8_t court_ticks;
+    /* The meaningful lives plan (B8), all saved and hashed. Its mother (an
+     * id and her slot, -1 for none: a founder or a Sandbox gift) as the
+     * parent that chose to mate; its fear, 0..1 (SENSE_FEAR); ticks awake since it
+     * last slept, stopping at 65,535; and where it last went to sleep, while
+     * home_known is 1. */
+    uint32_t mother;
+    int32_t mother_slot;
+    float fear;
+    uint16_t awake;
+    int32_t home_x, home_y;
+    uint8_t home_known;
     /* Food-chain level: 1 + the energy-weighted average level of what it
      * has eaten (plants are level 1, so a pure plant-eater is at 2). eaten
      * is the energy those meals gave, the weight of the average. Until

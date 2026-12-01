@@ -77,7 +77,7 @@ enum {
  * values, which plus a constant 1 feed NET_OUT outputs, one per action and
  * one per memory value. NET_IN must equal SENSE_COUNT and NET_OUT
  * ACT_COUNT + MEMORY_VALUES (brain.h); brain_net.c checks both when compiled. */
-#define NET_IN 65
+#define NET_IN 74
 #define NET_HIDDEN 10
 #define NET_OUT 12
 /* The parentheses matter: a macro is pasted as text, and without them
@@ -124,7 +124,7 @@ float genome_body_likeness(const Genome *a, const Genome *b);
  * get it added to their random weights when instinct is on; children inherit
  * and mutate it like any other genes, and no rule ever reads or restores it.
  * INSTINCT_MAX is room enough for the whole recipe. */
-#define INSTINCT_MAX 48
+#define INSTINCT_MAX 64
 /* Adds the recipe to g's weights, each kept within plus or minus weight_limit.
  * Draws no random numbers. */
 void genome_add_instinct(Genome *g, const Settings *s);

@@ -64,6 +64,8 @@ typedef struct {
 
 /* The plant value of view v, as a sense position (brain.h). */
 #define PLANT_IN(v) (SENSE_VIEWS + (v) * VIEW_VALUES + VIEW_PLANT)
+/* The same for the hunter value. */
+#define HUNTER_IN(v) (SENSE_VIEWS + (v) * VIEW_VALUES + VIEW_HUNTER)
 
 static const InstinctWeight INSTINCT[] = {
     /* hidden 0: food within a bite */
@@ -77,10 +79,23 @@ static const InstinctWeight INSTINCT[] = {
     /* Blocked ahead: turn left, away from the rock or the body in the way,
      * rather than walk into it and be sidestepped at random (B7). */
     {true, 1, SENSE_BLOCKED, 3.0f},
+    /* B8: a young one turns towards its mother, a tired one towards home,
+     * and anyone away from a hunter: one to the left turns it right, one
+     * ahead turns it left. */
+    {true, 1, SENSE_MOTHER_LEFT, 4.0f},
+    {true, 1, SENSE_MOTHER_RIGHT, -4.0f},
+    {true, 1, SENSE_HOME_LEFT, 1.5f},
+    {true, 1, SENSE_HOME_RIGHT, -1.5f},
+    {true, 1, HUNTER_IN(VIEW_LEFT), -3.0f},
+    {true, 1, HUNTER_IN(VIEW_RIGHT), 3.0f},
+    {true, 1, HUNTER_IN(VIEW_AHEAD), 2.0f},
     /* hidden 2: the way ahead is good */
     {true, 2, PLANT_IN(VIEW_AHEAD), 4.0f},
     {true, 2, SENSE_PLACE_AHEAD, 2.0f},
     {true, 2, SENSE_BLOCKED, -4.0f},
+    {true, 2, SENSE_MOTHER_AHEAD, 4.0f}, /* B8: on towards her, or home */
+    {true, 2, SENSE_HOME_AHEAD, 1.5f},
+    {true, 2, HUNTER_IN(VIEW_AHEAD), -4.0f}, /* never on towards a hunter */
     {true, 2, NET_IN, -0.5f},
     /* hidden 3: hungry with nothing in sight or in mind */
     {true, 3, SENSE_HUNGER, 3.0f},
@@ -92,9 +107,15 @@ static const InstinctWeight INSTINCT[] = {
     {true, 3, SENSE_PLACE_AHEAD, -2.0f},
     {true, 3, SENSE_PLACE_RIGHT, -2.0f},
     {true, 3, NET_IN, -1.5f},
+    /* hidden 4 (B8): afraid. 4 * fear - 2: above 0 from a fear of a half. */
+    {true, 4, SENSE_FEAR, 4.0f},
+    {true, 4, NET_IN, -2.0f},
+    /* hidden 5 (B8): tired. 4 * tired - 3: above 0 past three quarters of a
+     * day awake. */
+    {true, 5, SENSE_TIRED, 4.0f},
+    {true, 5, NET_IN, -3.0f},
     /* the outputs */
     {false, ACT_BITE, 0, 4.0f},
-    {false, ACT_BITE, NET_HIDDEN, 1.0f},
     {false, ACT_MOVE, 0, -2.0f},
     {false, ACT_MOVE, 2, 3.0f},
     /* Searching walks (the meaningful lives plan, B7): 1.25 * hidden 3 +
@@ -104,7 +125,9 @@ static const InstinctWeight INSTINCT[] = {
      * spot (a quarter of all choices on seed 1), circling where there was
      * nothing to find. */
     {false, ACT_MOVE, 3, 1.25f},
-    {false, ACT_MOVE, NET_HIDDEN, 2.25f},
+    /* 2.25 for the search above and 1.5 for fear below (B8): one row each
+     * weight, so the two biases are one. */
+    {false, ACT_MOVE, NET_HIDDEN, 3.75f},
     {false, ACT_TURN_LEFT, 1, 3.0f},
     {false, ACT_TURN_LEFT, NET_HIDDEN, -0.5f},
     {false, ACT_TURN_RIGHT, 1, -3.0f},
@@ -112,6 +135,18 @@ static const InstinctWeight INSTINCT[] = {
      * 0.5 * hidden 3 is -0.5 at its floor, the same as turning left's bias, so
      * a creature not searching turns either way alike. */
     {false, ACT_TURN_RIGHT, 3, 0.5f},
+    /* Afraid, it keeps moving and does not stop to eat or rest: each written
+     * w * hidden + w, so a calm creature (hidden 4 at -1) is not pushed at
+     * all. Moving's bias is in its row above; biting's -1 cancels the +1 it
+     * had, so it has no bias row, and -1 * hidden 4 gives it back its +1
+     * while calm. */
+    {false, ACT_MOVE, 4, 1.5f},
+    {false, ACT_BITE, 4, -1.0f},
+    {false, ACT_REST, 4, -1.0f},
+    {false, ACT_REST, NET_HIDDEN, -1.0f},
+    /* Tired, it sleeps: 2 * hidden 5 + 2, nothing when rested. */
+    {false, ACT_SLEEP, 5, 2.0f},
+    {false, ACT_SLEEP, NET_HIDDEN, 2.0f},
 };
 
 /* sizeof an array divided by the size of one element: how many it holds. It

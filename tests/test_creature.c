@@ -4589,6 +4589,102 @@ static void test_courtship(void)
     world_free(&w);
 }
 
+/* B8: a young one senses which way its living mother is, and how near; an
+ * adult, an orphan, or one beside her senses no way. */
+static void test_mother_senses(void)
+{
+    Settings s = instant_mating();
+    CHECK(SENSE_MOTHER_AHEAD == SENSE_MOTHER_LEFT + 1);
+    CHECK(SENSE_MOTHER_RIGHT == SENSE_MOTHER_LEFT + 2);
+    World w;
+    make_world(&w, 64, 64);
+    Pool p;
+    CHECK(pool_init(&p, 4));
+    int mom = spawn(&p, &w, 30, 25);
+    int kid = spawn(&p, &w, 30, 30);
+    Creature *c = &p.items[kid];
+    c->heading = HEADING_NORTH;
+    c->age = 0;
+    c->mother = p.items[mom].id;
+    c->mother_slot = mom;
+    Senses in;
+    creature_sense(&w, &p, kid, &s, &in);
+    CHECK(in.v[SENSE_MOTHER_AHEAD] == 1.0f);
+    CHECK(in.v[SENSE_MOTHER_LEFT] == 0.0f && in.v[SENSE_MOTHER_RIGHT] == 0.0f);
+    CHECK(near(in.v[SENSE_MOTHER_NEAR], 1.0f - 5.0f / 16.0f));
+    c->heading = HEADING_EAST; /* she is now to its left */
+    creature_sense(&w, &p, kid, &s, &in);
+    CHECK(in.v[SENSE_MOTHER_LEFT] == 1.0f && in.v[SENSE_MOTHER_AHEAD] == 0.0f);
+    /* Grown up: no mother sense. */
+    c->age = (uint32_t)s.mate_age;
+    creature_sense(&w, &p, kid, &s, &in);
+    CHECK(in.v[SENSE_MOTHER_LEFT] == 0.0f && in.v[SENSE_MOTHER_NEAR] == 0.0f);
+    /* Young, but her slot holds someone else: an orphan. */
+    c->age = 0;
+    c->mother = p.items[mom].id + 100;
+    creature_sense(&w, &p, kid, &s, &in);
+    CHECK(in.v[SENSE_MOTHER_LEFT] == 0.0f && in.v[SENSE_MOTHER_NEAR] == 0.0f);
+    pool_free(&p);
+    world_free(&w);
+}
+
+/* B8: fear is felt as kept, rises to a hunter seen ahead that is not kin, and
+ * fades by fear_fade a tick; time awake counts up and is felt as a share of a
+ * day, and asleep it starts again; home pulls as hard as it is tired. */
+static void test_fear_tired_home(void)
+{
+    Settings s = instant_mating();
+    World w;
+    make_world(&w, 64, 64);
+    Pool p;
+    CHECK(pool_init(&p, 4));
+    int a = spawn(&p, &w, 30, 30);
+    Creature *c = &p.items[a];
+    c->heading = HEADING_NORTH;
+    c->fear = 0.5f;
+    Senses in;
+    creature_sense(&w, &p, a, &s, &in);
+    CHECK(in.v[SENSE_FEAR] == 0.5f);
+    creature_upkeep(c, &s);
+    CHECK(near(c->fear, 0.5f * s.fear_fade));
+    /* A hunter two cells ahead, of another family. */
+    c->fear = 0.0f;
+    int h = spawn(&p, &w, 30, 28);
+    Rng r;
+    rng_seed(&r, 9);
+    genome_random(&p.items[h].genome, &r, &s);
+    p.items[h].genome.g[GENE_MEAT] = 1.0f;
+    p.items[h].genome.g[GENE_LEAF] = 0.0f;
+    p.items[h].genome.g[GENE_FRUIT] = 0.0f;
+    CHECK(creature_is_hunter(&p.items[h]));
+    creature_sense(&w, &p, a, &s, &in);
+    CHECK(in.v[SENSE_FEAR] > 0.0f);
+    /* Awake, then asleep: fed, so upkeep does not starve it. */
+    c = &p.items[a];
+    c->energy = 1000.0f;
+    c->health = 10.0f;
+    c->awake = 0;
+    for (int k = 0; k < s.ticks_per_day / 2; k++) {
+        creature_upkeep(c, &s);
+    }
+    CHECK(c->awake == (uint16_t)(s.ticks_per_day / 2));
+    creature_sense(&w, &p, a, &s, &in);
+    CHECK(near(in.v[SENSE_TIRED], (float)(s.ticks_per_day / 2) / (float)s.ticks_per_day));
+    /* Home behind it to the right, felt as its tiredness. */
+    c->home_known = 1;
+    c->home_x = 35;
+    c->home_y = 31;
+    creature_sense(&w, &p, a, &s, &in);
+    CHECK(near(in.v[SENSE_HOME_RIGHT], in.v[SENSE_TIRED]));
+    CHECK(in.v[SENSE_HOME_LEFT] == 0.0f && in.v[SENSE_HOME_AHEAD] == 0.0f);
+    c->current.kind = ACT_SLEEP;
+    c->hold_left = 5;
+    creature_upkeep(c, &s);
+    CHECK(c->awake == 0);
+    pool_free(&p);
+    world_free(&w);
+}
+
 int main(void)
 {
     CHECK(brain_register(&BRAIN_SCRIPT));
@@ -4616,6 +4712,8 @@ int main(void)
     test_bite();
     test_mate_needs_both();
     test_courtship();
+    test_mother_senses();
+    test_fear_tired_home();
     test_mate_reach();
     test_mate_by_kin();
     test_barrier_stops_different_parents();

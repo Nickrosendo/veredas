@@ -173,6 +173,9 @@ int pool_spawn_as(Pool *p, World *w, int x, int y, BodyKind body)
         .heading = HEADING_NORTH,
         .level = LEVEL_START,
         .health = 1.0f,
+        /* No mother, nobody courted: slots, and 0 is a real slot (B8, B9). */
+        .mother_slot = -1,
+        .court_slot = -1,
     };
     /* An unsigned counter: after 2^32 - 1 it wraps to 0, which is defined
      * in C (unlike signed overflow). At 1,000 births a second that takes
@@ -1143,6 +1146,65 @@ static void hear_calls(const World *w, const Pool *p, const Creature *c,
     out->v[SENSE_CALL_STRANGER] = h.stranger_loud;
 }
 
+/* Which way (tx, ty) lies from c: value on the first (left), second (ahead)
+ * or third (right) of the three senses from `left`, the one it lies most
+ * towards, as SENSE_PLACE_ reads (straight behind gives none). Returns how
+ * many steps away it is (the larger of the two distances, the map wrapped). */
+static int sense_toward(const World *w, const Creature *c, int tx, int ty,
+                        float value, Senses *out, int left)
+{
+    int dx = wrapped_delta(c->x, tx, w->w);
+    int dy = wrapped_delta(c->y, ty, w->h);
+    uint8_t right = turned(c->heading, 1);
+    int forward = dx * STEP_X[c->heading] + dy * STEP_Y[c->heading];
+    int side = dx * STEP_X[right] + dy * STEP_Y[right];
+    int side_size = side < 0 ? -side : side;
+    if (forward > 0 && forward >= side_size) {
+        out->v[left + 1] = value;
+    } else if (side > 0) {
+        out->v[left + 2] = value;
+    } else if (side < 0) {
+        out->v[left] = value;
+    }
+    int ax = dx < 0 ? -dx : dx;
+    int ay = dy < 0 ? -dy : dy;
+    return ax > ay ? ax : ay;
+}
+
+/* The SENSE_MOTHER_ senses (B8): a young one's way to its living mother. */
+static void sense_mother(const World *w, const Pool *p, const Creature *c,
+                         const Settings *s, Senses *out)
+{
+    if (c->mother_slot < 0 || c->mother_slot >= p->capacity ||
+        c->age >= (uint32_t)s->mate_age) {
+        return;
+    }
+    const Creature *m = &p->items[c->mother_slot];
+    if (!m->alive || m->id != c->mother) {
+        return; /* an orphan, or her slot has someone else in it now */
+    }
+    int dx = wrapped_delta(c->x, m->x, w->w);
+    int dy = wrapped_delta(c->y, m->y, w->h);
+    int cells = (dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy) ? (dx < 0 ? -dx : dx)
+                                                          : (dy < 0 ? -dy : dy);
+    out->v[SENSE_MOTHER_NEAR] = clamp01(1.0f - (float)cells / 16.0f);
+    if (cells > 1) {
+        sense_toward(w, c, m->x, m->y, 1.0f, out, SENSE_MOTHER_LEFT);
+    }
+}
+
+/* SENSE_TIRED and the SENSE_HOME_ senses (B8). */
+static void sense_tired_home(const World *w, const Creature *c, const Settings *s,
+                             Senses *out)
+{
+    float day = (float)(s->ticks_per_day > 0 ? s->ticks_per_day : 1);
+    float tired = clamp01((float)c->awake / day);
+    out->v[SENSE_TIRED] = tired;
+    if (c->home_known && (c->x != c->home_x || c->y != c->home_y)) {
+        sense_toward(w, c, c->home_x, c->home_y, tired, out, SENSE_HOME_LEFT);
+    }
+}
+
 /* The five SENSE_PLACE_ senses (brain.h). */
 static void sense_place(const World *w, const Pool *p, const Creature *c,
                         const Settings *s, Senses *out)
@@ -1266,6 +1328,9 @@ static void sense_all(const World *w, const Pool *p, int idx,
     }
     sense_place(w, p, c, s, out);
     out->v[SENSE_ALOFT] = c->up > 0 ? 1.0f : 0.0f;
+    sense_mother(w, p, c, s, out);
+    sense_tired_home(w, c, s, out);
+    out->v[SENSE_FEAR] = c->fear;
 
     /* Asleep, it feels only its own body and the time of year: everything
      * outside it (the way ahead, who is beside it, the three views, food in
@@ -1295,6 +1360,12 @@ static void sense_all(const World *w, const Pool *p, int idx,
         /* Only the view ahead, the way a strike goes, looks down as well. */
         sense_view(w, p, c, view_heading[view], view == VIEW_AHEAD, s, fan,
                    slots);
+        /* A hunter seen, not of its kin, frightens it as clearly as it is
+         * seen; the Sim keeps the fear (take_turn). */
+        float fright = slots[VIEW_HUNTER] * (1.0f - slots[VIEW_KIN]);
+        if (fright > out->v[SENSE_FEAR]) {
+            out->v[SENSE_FEAR] = fright;
+        }
     }
 }
 
@@ -1401,6 +1472,7 @@ static void note_hit(Creature *target, uint32_t by, uint32_t now)
 {
     target->recent_hits[target->hits_taken % HITS_KEPT] = (Hit){by, now};
     target->hits_taken++;
+    target->fear = 1.0f; /* B8 */
 }
 
 /* Whether a hit landing now starts a fight: the first hit of its life, or the
@@ -2323,6 +2395,8 @@ static int act_mate(World *w, Pool *p, int idx, const Settings *s, Rng *r)
         return -1; /* no room for this body: nobody pays, they can try again */
     }
     int child_idx = pool_spawn_as(p, w, cell % w->w, cell / w->w, body);
+    /* pool_spawn_as can move nothing (the pool is allocated once), so a and
+     * idx still name the parent that chose to mate: its mother (B8). */
     if (child_idx < 0) {
         /* The cell suits the body and is free, so only a full pool said no. */
         p->births_refused++;
@@ -2330,6 +2404,8 @@ static int act_mate(World *w, Pool *p, int idx, const Settings *s, Rng *r)
     }
     Creature *child = &p->items[child_idx];
     make_child(child, a, b, &genes, heading, s);
+    child->mother = a->id;
+    child->mother_slot = idx;
     int habitat = creature_habitat(child);
     if (habitat == HABITAT_SEA) {
         p->sea_alive++;
@@ -2599,6 +2675,13 @@ bool creature_upkeep(Creature *c, const Settings *s)
     }
     if (c->since_meal < UINT16_MAX) {
         c->since_meal++;
+    }
+    /* B8: fear fades, and the time awake counts up until it sleeps. */
+    c->fear *= s->fear_fade;
+    if (creature_asleep(c)) {
+        c->awake = 0;
+    } else if (c->awake < UINT16_MAX) {
+        c->awake++;
     }
     if (c->mate_wish > 0) {
         c->mate_wish--;

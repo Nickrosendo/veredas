@@ -71,7 +71,10 @@ _Static_assert(sizeof(SAVE_MAGIC_OLD) == SAVE_MAGIC_LEN + 1, "old save marker le
  * Older files are refused for the same reason. */
 /* 36: courtship (B9: whom each creature courts and for how long, and the
  * court_ticks setting). Older files are refused for the same reason. */
-#define SAVE_VERSION 36u
+/* 37: four more kinds of sense (B8: mother, fear, tiredness, home), so
+ * longer genomes, their state on every creature and fear_fade. Older files
+ * are refused for the same reason. */
+#define SAVE_VERSION 37u
 
 /* No value in a healthy world comes near this. Bounding them keeps sums
  * from reaching infinity, and float-to-int conversions defined. */
@@ -361,6 +364,13 @@ static void put_creature(Writer *w, const Creature *c)
     put_u32(w, (uint32_t)c->court_slot);
     put_u32(w, c->court_at);
     put_bytes(w, &c->court_ticks, 1);
+    put_u32(w, c->mother);
+    put_u32(w, (uint32_t)c->mother_slot);
+    put_float(w, c->fear);
+    put_u16(w, c->awake);
+    put_u32(w, (uint32_t)c->home_x);
+    put_u32(w, (uint32_t)c->home_y);
+    put_bytes(w, &c->home_known, 1);
     put_float(w, c->level);
     put_float(w, c->eaten);
     put_plant(w, &c->gut_seed);
@@ -1017,6 +1027,22 @@ static void get_creature(Reader *r, Creature *c, const Settings *set,
     c->court_slot = court_slot < (uint32_t)set->pool_capacity ? (int32_t)court_slot : -1;
     c->court_at = get_u32(r);
     c->court_ticks = get_byte(r);
+    c->mother = get_u32(r);
+    uint32_t mother_slot = get_u32(r);
+    c->mother_slot = mother_slot < (uint32_t)set->pool_capacity ? (int32_t)mother_slot : -1;
+    c->fear = get_float(r, 0.0f, 1.0f);
+    c->awake = get_u16(r);
+    /* As for the meal place: a place on the map, or nothing known. */
+    uint32_t home_x = get_u32(r);
+    uint32_t home_y = get_u32(r);
+    c->home_known = get_byte(r);
+    if (home_x < (uint32_t)w->w && home_y < (uint32_t)w->h) {
+        c->home_x = (int32_t)home_x;
+        c->home_y = (int32_t)home_y;
+    } else {
+        c->home_x = c->home_y = 0;
+        c->home_known = 0;
+    }
     c->level = get_float(r, 0.0f, FLOAT_LIMIT);
     c->eaten = get_float(r, 0.0f, FLOAT_LIMIT);
     get_plant(r, &c->gut_seed);

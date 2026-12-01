@@ -337,6 +337,7 @@ Settings settings_default(void)
         .aloft_sight = 2.0f,
         .aloft_scent = 5,
         .court_ticks = 3,
+        .fear_fade = 0.9f,
     };
     return s;
 }
@@ -613,6 +614,7 @@ static const SettingInfo TABLE[] = {
                                 "flyer up smells"),
     INT_ROW(court_ticks, 1, 255, "ticks two partners court side by side before a "
                                  "child (1: at once)"),
+    FLOAT_ROW(fear_fade, 0, 1, "share of a creature's fear kept a tick"),
 };
 
 int settings_count(void)
