@@ -74,6 +74,9 @@ static const InstinctWeight INSTINCT[] = {
     {true, 1, PLANT_IN(VIEW_RIGHT), -4.0f},
     {true, 1, SENSE_PLACE_LEFT, 2.0f},
     {true, 1, SENSE_PLACE_RIGHT, -2.0f},
+    /* Blocked ahead: turn left, away from the rock or the body in the way,
+     * rather than walk into it and be sidestepped at random (B7). */
+    {true, 1, SENSE_BLOCKED, 3.0f},
     /* hidden 2: the way ahead is good */
     {true, 2, PLANT_IN(VIEW_AHEAD), 4.0f},
     {true, 2, SENSE_PLACE_AHEAD, 2.0f},
@@ -94,16 +97,21 @@ static const InstinctWeight INSTINCT[] = {
     {false, ACT_BITE, NET_HIDDEN, 1.0f},
     {false, ACT_MOVE, 0, -2.0f},
     {false, ACT_MOVE, 2, 3.0f},
-    {false, ACT_MOVE, NET_HIDDEN, 1.0f},
+    /* Searching walks (the meaningful lives plan, B7): 1.25 * hidden 3 +
+     * 1.25 is 0 when hidden 3 is at its floor of -1 and up to 2.5 at +1, so
+     * hunger with nothing in sight only ever adds to walking on, and a fed
+     * creature is not pushed to move. Before, the search turned right on the
+     * spot (a quarter of all choices on seed 1), circling where there was
+     * nothing to find. */
+    {false, ACT_MOVE, 3, 1.25f},
+    {false, ACT_MOVE, NET_HIDDEN, 2.25f},
     {false, ACT_TURN_LEFT, 1, 3.0f},
     {false, ACT_TURN_LEFT, NET_HIDDEN, -0.5f},
     {false, ACT_TURN_RIGHT, 1, -3.0f},
-    /* 1.5 * hidden 3 + 1.5 is 0 when hidden 3 is at its floor of -1 and up to
-     * 3 when it is at +1: looking round only ever adds to turning right. With
-     * a plain 3 * hidden 3 it would also take away from it, and a creature
-     * seeing food to its right would turn away from it. */
-    {false, ACT_TURN_RIGHT, 3, 1.5f},
-    {false, ACT_TURN_RIGHT, NET_HIDDEN, 1.0f},
+    /* A little turning while searching, so the walk bends now and then:
+     * 0.5 * hidden 3 is -0.5 at its floor, the same as turning left's bias, so
+     * a creature not searching turns either way alike. */
+    {false, ACT_TURN_RIGHT, 3, 0.5f},
 };
 
 /* sizeof an array divided by the size of one element: how many it holds. It

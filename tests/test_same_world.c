@@ -14,8 +14,9 @@
  * Re-pinned for rules 7 (health grows with the body, 2026-11-27, and dives
  * strike harder to match, 2026-11-28): another world, 120 animals growing to
  * 161. Re-pinned for rules 8 (the steady gene, 2026-12-01): another world,
- * 112 animals growing to 146. */
-#define SEED_4_96X54 0x38d0a940b036b9a8ULL
+ * 112 animals growing to 146; for rules 9 (the walking search), 108 growing
+ * to 156. */
+#define SEED_4_96X54 0xee20e29804f985f9ULL
 
 static void test_small_world_same_as_before(void)
 {

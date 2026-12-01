@@ -94,9 +94,11 @@
  * grows with the body, keeping its share as a creature grows, and a dive
  * that strikes harder (dive_strike_bonus 9) to match (rules 7); then the
  * steady gene, a bonus to the action a creature was doing (rules 8, the
- * meaningful lives plan B6): one more trait, so every random genome moves.
+ * meaningful lives plan B6): one more trait, so every random genome moves;
+ * then a founder instinct that searches by walking on, not by turning on the
+ * spot, and turns away from what blocks it (rules 9, B7).
  */
-#define SEED_7_AFTER_500 0x65711b4d477c81f5ULL
+#define SEED_7_AFTER_500 0xb633963143a91f13ULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
  * (found 2026-11-19: the runner image changed, and the old code's pin failed
@@ -110,8 +112,9 @@
  * from GitHub run 45260227360's log, gcc and clang alike. For rules 7
  * (2026-11-27) read from GitHub run 46059327916's log, gcc and clang alike,
  * and with its harder dive (2026-11-28) from run 46189425601's, gcc and
- * clang alike. Rules 8's (the steady gene, 2026-12-01) is still to read
- * from a GitHub run: until then this is rules 7's, which no world matches. */
+ * clang alike. Rules 8's and 9's (the steady gene and the walking search,
+ * 2026-12-01) are still to read from a GitHub run: until then this is rules
+ * 7's, which no world matches. */
 #define SEED_7_AFTER_500_CI 0xca87da38b5b4ace3ULL
 
 /* One creature in a bare 16x16 world with the scripted brain, resting for a
@@ -184,7 +187,7 @@ static void test_same_seed_same_checksum(void)
      * value above changes how worlds unfold, so old world codes would replay
      * wrong: raise VEREDAS_RULES (sim.h) in the same commit, and this number with
      * it. Checked on every platform, since it is the rule, not the maths. */
-    CHECK(VEREDAS_RULES == 8);
+    CHECK(VEREDAS_RULES == 9);
     sim_free(&a);
     sim_free(&b);
 }

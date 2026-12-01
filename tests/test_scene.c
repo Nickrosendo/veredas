@@ -572,10 +572,11 @@ static void test_known_world_pixels(void)
          * pixels; old and new written out and compared side by side.
          * Re-pinned for the steady gene (rules 8, 2026-12-01): another
          * world, the same drawing, 5 to 10 % of pixels moved; old and new
-         * compared side by side. */
+         * compared side by side. Again for the walking search (rules 9, the
+         * same day): another world, the same drawing; compared side by side. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0x8882ad8cfce08fdeu, 0x1a05123d576f71ceu,
-            0x555c334801e91474u, 0x6b2c88bb8cbd63ceu,
+            0x369973d2a6661364u, 0x86d80c430f31e581u,
+            0x7de301f5dbbcc77eu, 0x5957a9919d33d575u,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1633,9 +1634,10 @@ static void test_underwater_pixels(void)
      * Re-pinned for the meaningful lives drawing (A2, 2026-12-01): the same
      * world, bodies breathing and glancing; compared side by side.
      * Re-pinned for the steady gene (rules 8, 2026-12-01): another world,
-     * another place; compared side by side. */
+     * another place; compared side by side. Again for the walking search
+     * (rules 9): another world, another place; compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0x2b4fc4961da672a1u, 0x581adf74219f9c72u, 0x70611c35e6be9655u,
+        0xb6861b956a1d42ccu, 0xe3eac1ce89d40659u, 0xce4df83458c72f4u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -2940,9 +2942,10 @@ static void test_sky_pixels(void)
      * lives drawing (A2, 2026-12-01): the same world, bodies breathing and
      * glancing; compared side by side. Re-pinned for the steady gene
      * (rules 8, 2026-12-01): another world, another place; compared side by
-     * side. */
+     * side. Again for the walking search (rules 9): another world, another
+     * place; compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0x9ea2c9ce58b8f5e7u, 0xaebe7e36a105ea7au, 0x369f056260c29281u,
+        0x838da74016ad75c7u, 0xc80dc334a0cd1431u, 0x3d4aed83e954480bu,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {

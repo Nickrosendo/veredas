@@ -217,8 +217,13 @@ static void test_instinct_habit(void)
     in.v[view_plant(VIEW_RIGHT)] = 0.5f;
     CHECK(instinct_choice(&in) == ACT_TURN_RIGHT);
     in.v[view_plant(VIEW_RIGHT)] = 0.0f;
-    /* Hungry and nothing seen: look round, turning. */
-    CHECK(instinct_choice(&in) == ACT_TURN_RIGHT);
+    /* Hungry and nothing seen: it walks on to search (B7: it used to turn
+     * on the spot). */
+    CHECK(instinct_choice(&in) == ACT_MOVE);
+    /* ... and blocked ahead it turns away rather than walk into it. */
+    in.v[SENSE_BLOCKED] = 1.0f;
+    CHECK(instinct_choice(&in) == ACT_TURN_LEFT);
+    in.v[SENSE_BLOCKED] = 0.0f;
     /* ... unless it remembers a meal to one side: that way. */
     in.v[SENSE_PLACE_LEFT] = 0.8f;
     in.v[SENSE_PLACE_FRESH] = 0.8f;
