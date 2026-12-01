@@ -3,6 +3,8 @@
 #include <math.h> /* fabsf */
 
 #include "anim.h"
+#include "brain.h"
+#include "intent.h"
 #include "settings.h"
 #include "sim.h"
 #include "sprite.h"
@@ -806,6 +808,155 @@ static void test_flyer_seen_up_or_fast_does_not_glide(void)
     sim_free(&s);
 }
 
+/* One tick as the Sim would end it, with the creature in slot having done
+ * kind: the clock moves on and its history notes the tick. */
+static void sim_tick(Sim *s, int slot, int kind)
+{
+    s->pool.items[slot].current.kind = (uint8_t)kind;
+    s->pool.now = (uint32_t)s->tick;
+    s->tick++;
+    intents_note(&s->intents, s);
+}
+
+/* A bite at carrion starts at its first frame, whenever the clock is; between
+ * the bites of the same meal the creature keeps eating rather than standing. */
+static void test_meal_starts_and_carries_on(void)
+{
+    Sim s;
+    empty_sim(&s, 64, 32);
+    int slot = pool_spawn(&s.pool, &s.world, 10, 10);
+    Creature *c = &s.pool.items[slot];
+    c->genome.g[GENE_MEAT] = 1.0f;
+    c->energy = 1.0f;
+    s.world.carrion[world_idx(&s.world, 11, 10)] = 1.0f;
+    Anim a;
+    CHECK(anim_init(&a, s.pool.capacity));
+    sim_tick(&s, slot, ACT_REST);
+    anim_update(&a, &s, 2, 1000);
+    c->since_meal = 1;
+    sim_tick(&s, slot, ACT_BITE);
+    anim_update(&a, &s, 2, 1737);
+    AnimPose p;
+    anim_pose(&a, &s, slot, 0.0f, 1737, &p);
+    CHECK(p.action == ACTION_BITE);
+    CHECK(p.frame == 0);
+    /* A pause: resting, nothing in its mouth, still at the meal. */
+    c->since_meal = 2;
+    sim_tick(&s, slot, ACT_REST);
+    anim_update(&a, &s, 2, 2200);
+    anim_pose(&a, &s, slot, 0.0f, 2200, &p);
+    CHECK(p.action == ACTION_BITE);
+    anim_free(&a);
+    sim_free(&s);
+}
+
+/* Hungry and searching, a creature standing still sniffs the ground: the
+ * graze, with nothing in its mouth. */
+static void test_search_sniffs(void)
+{
+    Sim s;
+    empty_sim(&s, 64, 32);
+    int slot = pool_spawn(&s.pool, &s.world, 10, 10);
+    s.pool.items[slot].energy = 0.5f;
+    Anim a;
+    CHECK(anim_init(&a, s.pool.capacity));
+    for (int i = 0; i < 8; i++) {
+        sim_tick(&s, slot, i % 2 ? ACT_TURN_LEFT : ACT_TURN_RIGHT);
+    }
+    sim_tick(&s, slot, ACT_REST);
+    anim_update(&a, &s, 2, 500);
+    AnimPose p;
+    anim_pose(&a, &s, slot, 0.0f, 500, &p);
+    CHECK(p.action == ACTION_GRAZE);
+    CHECK(p.bite == BITE_NOTHING);
+    anim_free(&a);
+    sim_free(&s);
+}
+
+/* A turn shows as a glance the other way, for ANIM_GLANCE_MS. */
+static void test_turn_glances(void)
+{
+    Sim s;
+    empty_sim(&s, 64, 32);
+    int slot = pool_spawn(&s.pool, &s.world, 10, 10);
+    Creature *c = &s.pool.items[slot];
+    c->energy = 1000.0f; /* not hungry: it rests, not sniffs */
+    c->heading = HEADING_EAST;
+    Anim a;
+    CHECK(anim_init(&a, s.pool.capacity));
+    sim_tick(&s, slot, ACT_REST);
+    anim_update(&a, &s, 2, 1000);
+    AnimPose p;
+    anim_pose(&a, &s, slot, 0.0f, 1000, &p);
+    CHECK(!p.flip);
+    c->heading = HEADING_NORTH;
+    sim_tick(&s, slot, ACT_TURN_LEFT);
+    anim_update(&a, &s, 2, 2000);
+    anim_pose(&a, &s, slot, 0.0f, 2100, &p);
+    CHECK(p.action == ACTION_REST);
+    CHECK(p.flip);
+    anim_pose(&a, &s, slot, 0.0f, 2000 + ANIM_GLANCE_MS + 10, &p);
+    CHECK(!p.flip);
+    anim_free(&a);
+    sim_free(&s);
+}
+
+/* A move from standing eases in: a quarter of the way through the move's
+ * time it has gone less than a quarter of the way. A move straight after
+ * another keeps an even pace. */
+static void test_glide_from_standing_eases_in(void)
+{
+    Sim s;
+    empty_sim(&s, 64, 32);
+    int slot = pool_spawn(&s.pool, &s.world, 10, 10);
+    set_move_ticks(&s, slot, 4.0f);
+    Anim a;
+    CHECK(anim_init(&a, s.pool.capacity));
+    for (int i = 0; i < 6; i++) {
+        anim_update(&a, &s, 2, 0);
+        s.tick++;
+    }
+    move_to(&s, slot, 11, 10);
+    anim_update(&a, &s, 2, 0);
+    AnimPose p;
+    anim_pose(&a, &s, slot, 1.0f, 0, &p); /* a quarter of 4 ticks */
+    CHECK(p.x > 10.0f && p.x < 10.2f);
+    for (int i = 0; i < 4; i++) {
+        s.tick++;
+        anim_update(&a, &s, 2, 0);
+    }
+    move_to(&s, slot, 12, 10);
+    anim_update(&a, &s, 2, 0);
+    anim_pose(&a, &s, slot, 1.0f, 0, &p);
+    CHECK(NEAR(p.x, 11.25f));
+    anim_free(&a);
+    sim_free(&s);
+}
+
+/* Resting, the body sinks a pixel with each breath and rises again; walking,
+ * it does not. */
+static void test_rest_breathes(void)
+{
+    Sim s;
+    empty_sim(&s, 64, 32);
+    int slot = pool_spawn(&s.pool, &s.world, 10, 10);
+    s.pool.items[slot].energy = 1000.0f;
+    Anim a;
+    CHECK(anim_init(&a, s.pool.capacity));
+    anim_update(&a, &s, 2, 0);
+    bool down = false, up = false;
+    for (uint64_t ms = 0; ms < 6000; ms += 100) {
+        AnimPose p;
+        anim_pose(&a, &s, slot, 0.0f, ms, &p);
+        CHECK(p.bob == 0 || p.bob == 1);
+        down = down || p.bob == 1;
+        up = up || p.bob == 0;
+    }
+    CHECK(down && up);
+    anim_free(&a);
+    sim_free(&s);
+}
+
 int main(void)
 {
     test_glide_halfway();
@@ -835,5 +986,10 @@ int main(void)
     test_fast_speed_shows_pounce_and_hit();
     test_flyer_rises_and_sinks_over_a_tick();
     test_flyer_seen_up_or_fast_does_not_glide();
+    test_meal_starts_and_carries_on();
+    test_search_sniffs();
+    test_turn_glances();
+    test_glide_from_standing_eases_in();
+    test_rest_breathes();
     TEST_SUMMARY();
 }

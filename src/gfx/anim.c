@@ -6,6 +6,7 @@
 
 #include "pose.h"     /* pose_frame, pose_cycle_seconds, pose_cadence, pose_eyes */
 #include "sprite.h"   /* sprite_body; the ACTION_ values */
+#include "intent.h"   /* intents_goal, GOAL_ */
 
 bool anim_init(Anim *a, int capacity)
 {
@@ -63,9 +64,15 @@ static void first_sight(AnimSlot *m, const Creature *c, uint64_t tick)
     m->up = c->up > 0;
     m->rise_glide = false;
     m->up_tick = tick;
+    m->clip = -1;
+    m->clip_ms = 0;
+    m->ease_in = false;
+    m->noted_tick = tick;
+    m->glance_ms = 0;
 }
 
-static void update_slot(AnimSlot *m, const Creature *c, const Sim *s)
+static void update_slot(AnimSlot *m, const Creature *c, const Sim *s,
+                        uint64_t body_ms)
 {
     if (!c->alive) {
         m->seen = false;
@@ -75,6 +82,11 @@ static void update_slot(AnimSlot *m, const Creature *c, const Sim *s)
     if (!m->seen || m->id != c->id) {
         first_sight(m, c, s->tick);
     } else if (c->x != m->x || c->y != m->y) {
+        /* Still since its last glide ended, for long enough: this move
+         * starts from standing. The last glide ended move_ticks after it
+         * began, rounded up to the tick. */
+        uint64_t arrived = m->moved_tick + (uint64_t)ceilf(m->move_ticks);
+        m->ease_in = s->tick >= arrived + ANIM_EASE_STILL;
         m->from_x = m->x;
         m->from_y = m->y;
         m->x = c->x;
@@ -88,6 +100,13 @@ static void update_slot(AnimSlot *m, const Creature *c, const Sim *s)
         m->up = c->up > 0;
         m->up_tick = s->tick;
         m->rise_glide = true;
+    }
+    /* A turn, once per tick: a glance (anim_pose). */
+    if (s->tick != m->noted_tick) {
+        m->noted_tick = s->tick;
+        if (c->current.kind == ACT_TURN_LEFT || c->current.kind == ACT_TURN_RIGHT) {
+            m->glance_ms = body_ms;
+        }
     }
     /* North and south keep the last horizontal facing. */
     if (c->heading == HEADING_EAST) {
@@ -234,6 +253,46 @@ static void mark_victims(Anim *a, const Sim *s, int n)
     }
 }
 
+/* The goal its history shows (intent.h), GOAL_REST when none is kept. */
+static int goal_of(const Sim *s, int slot)
+{
+    int g = intents_goal(&s->intents, slot, s->pool.items[slot].id, s->tick);
+    return g < 0 ? GOAL_REST : g;
+}
+
+/* Which clip creature `slot` shows: asleep, sleep; fighting, attack; gliding,
+ * walk or run; biting leaves, graze; fruit or carrion (or a strike about to
+ * start), bite. Otherwise by what it is after: between the bites of a meal it
+ * keeps eating, and searching for food it sniffs the ground (the graze, with
+ * nothing in its mouth); else rest. */
+static int choose_clip(const AnimSlot *m, const Creature *c, const Sim *s,
+                       int slot, bool on_the_move, int bite, bool fruit)
+{
+    if (c->current.kind == ACT_SLEEP) {
+        return ACTION_SLEEP;
+    }
+    if (m->fight != FIGHT_NONE) {
+        return ACTION_ATTACK;
+    }
+    if (on_the_move) {
+        return m->move_ticks <= ANIM_RUN_TICKS ? ACTION_RUN : ACTION_WALK;
+    }
+    if (bite == BITE_PLANT && !fruit) {
+        return ACTION_GRAZE;
+    }
+    if (bite != BITE_NOTHING) {
+        return ACTION_BITE;
+    }
+    int goal = goal_of(s, slot);
+    if (goal == GOAL_EAT) {
+        return m->clip == ACTION_BITE ? ACTION_BITE : ACTION_GRAZE;
+    }
+    if (goal == GOAL_SEARCH) {
+        return ACTION_GRAZE;
+    }
+    return ACTION_REST;
+}
+
 void anim_update(Anim *a, const Sim *s, int ticks_per_second, uint64_t body_ms)
 {
     bool many_ticks = a->started && s->tick - a->last_tick > 1;
@@ -243,7 +302,7 @@ void anim_update(Anim *a, const Sim *s, int ticks_per_second, uint64_t body_ms)
     a->started = true;
     int n = s->pool.capacity < a->capacity ? s->pool.capacity : a->capacity;
     for (int i = 0; i < n; i++) {
-        update_slot(&a->slots[i], &s->pool.items[i], s);
+        update_slot(&a->slots[i], &s->pool.items[i], s, body_ms);
     }
     /* After every slot is up to date, so a fight sees its victim's new id. */
     bool fast = ticks_per_second > ANIM_GLIDE_MAX_SPEED;
@@ -251,6 +310,31 @@ void anim_update(Anim *a, const Sim *s, int ticks_per_second, uint64_t body_ms)
         update_fight(&a->slots[i], s, i, fast, body_ms);
     }
     mark_victims(a, s, n);
+    /* The clips, after the fights: a clip that changes starts now. */
+    for (int i = 0; i < n; i++) {
+        AnimSlot *m = &a->slots[i];
+        const Creature *c = &s->pool.items[i];
+        if (!c->alive || !m->seen) {
+            continue;
+        }
+        bool moved = m->from_x != m->x || m->from_y != m->y;
+        bool on_the_move = moved && (float)(s->tick - m->moved_tick) < m->move_ticks;
+        int bite = BITE_NOTHING;
+        bool fruit = false;
+        if (c->current.kind == ACT_BITE) {
+            BiteChoice b = creature_bite_choice(&s->world, &s->pool, i, &s->set);
+            bite = b.kind;
+            fruit = b.fruit;
+        } else if (c->current.kind == ACT_ATTACK &&
+                   creature_attack_target(&s->world, &s->pool, i, &s->set) >= 0) {
+            bite = POSE_ATTACK;
+        }
+        int clip = choose_clip(m, c, s, i, on_the_move, bite, fruit);
+        if (clip != m->clip) {
+            m->clip = (int8_t)clip;
+            m->clip_ms = body_ms;
+        }
+    }
 }
 
 /* A creature on the move walks, or runs when its move is quick. Its feet
@@ -330,6 +414,12 @@ void anim_pose(const Anim *a, const Sim *s, int slot, float tick_fraction,
     out->x = (float)m->x;
     out->y = (float)m->y;
     if (moved && !a->jump && t < 1.0f) {
+        /* From standing it sets off slowly and gathers pace: smoothstep. A
+         * move straight after another keeps an even pace, so a walk does not
+         * pulse at every cell. */
+        if (m->ease_in && t > 0.0f) {
+            t = t * t * (3.0f - 2.0f * t);
+        }
         float dx = (float)wrapped_step(m->from_x, m->x, w->w);
         float dy = (float)wrapped_step(m->from_y, m->y, w->h);
         out->x = (float)m->from_x + dx * t;
@@ -382,21 +472,22 @@ void anim_pose(const Anim *a, const Sim *s, int slot, float tick_fraction,
     /* Moving shows while the glide lasts, or in jump mode for the tick after
      * the move. */
     bool on_the_move = moved && (a->jump ? s->tick - m->moved_tick <= 1 : t < 1.0f);
-    if (c->current.kind == ACT_SLEEP) {
-        /* now_ms stops while paused, so a paused sleeper holds its breath. */
-        cycling(ACTION_SLEEP, c, now_ms, out);
-    } else if (fighting) {
+    int clip = choose_clip(m, c, s, slot, on_the_move, out->bite, fruit);
+    if (clip == ACTION_ATTACK) {
         out->action = ACTION_ATTACK;
         out->frame = attack_frame(m->fight_c);
-    } else if (on_the_move) {
+    } else if (clip == ACTION_WALK || clip == ACTION_RUN) {
         moving(a, m, c, s, now_ms, out);
-    } else if (out->bite == BITE_PLANT && !fruit) {
-        cycling(ACTION_GRAZE, c, now_ms, out);
-    } else if (out->bite != BITE_NOTHING) {
-        /* Fruit or carrion; or a fight the next anim_update will start. */
-        cycling(ACTION_BITE, c, now_ms, out);
+    } else if ((clip == ACTION_GRAZE || clip == ACTION_BITE) && clip == m->clip &&
+               now_ms >= m->clip_ms) {
+        /* A meal anim_update saw begin: from its first frame, the head going
+         * down. Rest and sleep keep each creature's own share of the cycle
+         * (cycling), so neighbours breathe out of step. */
+        out->action = clip;
+        out->frame = pose_frame_since(now_ms - m->clip_ms, clip,
+                                      pose_cycle_seconds(NULL, clip));
     } else {
-        cycling(ACTION_REST, c, now_ms, out); /* mating included */
+        cycling(clip, c, now_ms, out);
     }
     /* Blinks are drawn over the picture: resting and moving. Asleep the eyes
      * are shut; biting, grazing and attacking they stay open. */
@@ -413,6 +504,27 @@ void anim_pose(const Anim *a, const Sim *s, int slot, float tick_fraction,
         if (to_target != 0) {
             out->flip = to_target < 0;
         }
+    }
+    /* A glance: for a moment after a turn it looks the other way, and a
+     * creature looking round does so every few seconds. Not while eating,
+     * fighting or on the move, which face their way. */
+    if (out->action == ACTION_REST && out->bite == BITE_NOTHING) {
+        bool glance = m->glance_ms != 0 && now_ms >= m->glance_ms &&
+                      now_ms - m->glance_ms < ANIM_GLANCE_MS;
+        if (goal_of(s, slot) == GOAL_LOOK) {
+            uint64_t phase = (now_ms + (uint64_t)(c->id % 1000u) * 7u) % 2600u;
+            glance = glance || phase < ANIM_GLANCE_MS;
+        }
+        if (glance) {
+            out->flip = !out->flip;
+        }
+    }
+    /* Breath: one pixel down for the in-breath, slower asleep. */
+    out->bob = 0;
+    if (out->action == ACTION_REST || out->action == ACTION_SLEEP) {
+        float period = out->action == ACTION_SLEEP ? 4.2f : 3.0f;
+        float secs = (float)((now_ms + (uint64_t)(c->id % 997u) * 13u) % 60000u) / 1000.0f;
+        out->bob = sinf(secs * 6.2831853f / period) > 0.35f ? 1 : 0;
     }
     float pop = ((float)(s->tick - m->born_tick) + tick_fraction) /
                 (float)ANIM_POP_TICKS;

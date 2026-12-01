@@ -62,6 +62,9 @@ int pose_frame(uint64_t ms, uint32_t id, int action, float cycle_seconds);
 /* The eyes at body time ms: 1 open, 0.4 half, 0 shut. A blink every 3.6 s,
  * half shut for 60 ms, shut for 60 ms, half shut for 60 ms (v9:171); the id
  * shifts when it comes, as the mockup's seed does. */
+/* The frame of a cycle `ms` milliseconds after it began, from its first
+ * frame: as pose_frame with no share of the cycle for the id. */
+int pose_frame_since(uint64_t ms, int action, float cycle_seconds);
 float pose_eyes(uint64_t ms, uint32_t id);
 
 /* The victim's side of an attack at share c (v9:681-683): flash, how far its

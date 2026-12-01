@@ -566,10 +566,13 @@ static void test_known_world_pixels(void)
          * (0.5 to 3 % of pixels); old and new compared side by side.
          * Again for dives that strike harder to match (dive_strike_bonus 9,
          * 2026-11-28): another world, the same drawing; compared side by
-         * side. */
+         * side. Re-pinned for the meaningful lives drawing (A2, 2026-12-01):
+         * the same world; resting bodies breathe a pixel down, a meal starts
+         * at its first frame and a turn glances the other way, 0.5 to 2 % of
+         * pixels; old and new written out and compared side by side. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0x5d3f7c48b2cbed5bu, 0x88323957fa042426u,
-            0xfd6b8aa4fbe1af51u, 0x17f69bd8e33bc7bdu,
+            0xaa8d4faa6b5dcb0fu, 0xa86b3285484b145fu,
+            0x74c9b4406dde2d00u, 0x17f69bd8e33bc7bdu,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1623,9 +1626,11 @@ static void test_underwater_pixels(void)
      * health that grows with the body (rules 7, 2026-11-27): another world,
      * so the view centres on another place; compared side by side. Again
      * for dives that strike harder to match (dive_strike_bonus 9,
-     * 2026-11-28): another world, another place; compared side by side. */
+     * 2026-11-28): another world, another place; compared side by side.
+     * Re-pinned for the meaningful lives drawing (A2, 2026-12-01): the same
+     * world, bodies breathing and glancing; compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0x73e8071d6e220dc3u, 0xa4b0dd9043dcf48eu, 0x52436f6b0627bf8cu,
+        0x3f4ff81acfc9eec0u, 0x664c9774a11c5a4cu, 0x9011eaf86464f56fu,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -2926,9 +2931,11 @@ static void test_sky_pixels(void)
      * health that grows with the body (rules 7, 2026-11-27): another world,
      * another place; compared side by side. Again for dives that strike
      * harder to match (dive_strike_bonus 9, 2026-11-28): another world,
-     * another place; compared side by side. */
+     * another place; compared side by side. Re-pinned for the meaningful
+     * lives drawing (A2, 2026-12-01): the same world, bodies breathing and
+     * glancing; compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0x1238048d14918366u, 0xc197eeb0113ad920u, 0x3156c933bf89c545u,
+        0x9f6f00df592fec3au, 0x766a20eba878432u, 0x9d380a33aac16421u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {

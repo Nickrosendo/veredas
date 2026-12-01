@@ -362,6 +362,19 @@ static uint32_t id_share(uint32_t id)
     return id * 2654435769u;
 }
 
+int pose_frame_since(uint64_t ms, int action, float cycle_seconds)
+{
+    if (action < 0 || action >= ACTION_COUNT || !(cycle_seconds > 0.0f)) {
+        return 0;
+    }
+    uint64_t n = (uint64_t)SPRITE_FRAMES[action];
+    uint64_t cycle_ms = (uint64_t)(cycle_seconds * 1000.0f + 0.5f);
+    if (cycle_ms == 0) {
+        cycle_ms = 1;
+    }
+    return (int)((ms % cycle_ms) * n / cycle_ms);
+}
+
 int pose_frame(uint64_t ms, uint32_t id, int action, float cycle_seconds)
 {
     if (action < 0 || action >= ACTION_COUNT || !(cycle_seconds > 0.0f)) {

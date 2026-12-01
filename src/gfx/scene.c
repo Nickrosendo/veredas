@@ -1783,8 +1783,11 @@ static BodyDraw world_body(Scene *sc, const Camera *cam, const Sim *s, int slot,
     /* A creature being hit is pushed off its foot by the knock-back and the
      * tremble, both in cells; it still sorts by its own cell (it->foot_y). */
     d.foot_x = it->foot_x + round_to_int((p->knock_x + p->tremble) * (float)ppc);
-    d.foot_y = it->foot_y - ppc + ppc * 13 / 16;
     d.scale = camera_sprite_scale(cam);
+    /* Its breath (anim.h), in art pixels; not at Far, where a body is a
+     * silhouette of half the pixels. */
+    int bob = cam->zoom <= CAMERA_NORMAL ? p->bob * d.scale : 0;
+    d.foot_y = it->foot_y - ppc + ppc * 13 / 16 + bob;
     d.flip = p->flip;
     d.eyes = p->eyes;
     d.keep = 256;

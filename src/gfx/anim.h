@@ -20,6 +20,11 @@
 /* A flyer goes up or comes down over this many ticks on screen. */
 #define ANIM_RISE_TICKS 1.0f
 
+/* A move after at least this many still ticks eases in. */
+#define ANIM_EASE_STILL 3
+/* How long a glance (a turn, or a look round while idle) lasts. */
+#define ANIM_GLANCE_MS 450u
+
 /* What a fighter's mouth is doing. The rules have no such bite, so this
  * value belongs to the drawing side, after the rules' own values. */
 enum { POSE_ATTACK = BITE_FISH + 1 };
@@ -65,6 +70,19 @@ typedef struct {
     /* up_tick + 1 of the landing that last splashed (scene.c), 0 for none:
      * so each glide down splashes once. */
     uint64_t splash_tick;
+    /* The clip it shows (an ACTION_ value, -1 for none yet) and the body time
+     * that clip began, so a new clip starts at its first frame: a graze with
+     * the head on its way down, not caught halfway (the meaningful lives
+     * plan, A2). Worked out once a frame by anim_update. */
+    int8_t clip;
+    uint64_t clip_ms;
+    /* Its move started from standing (still for ANIM_EASE_STILL ticks or
+     * more before it), so the glide eases in rather than leaping off. */
+    bool ease_in;
+    /* The tick whose action was last looked at, and the body time of its
+     * last turn: a turn shows as a glance the other way (ANIM_GLANCE_MS). */
+    uint64_t noted_tick;
+    uint64_t glance_ms;
 } AnimSlot;
 
 typedef struct {
@@ -93,6 +111,9 @@ typedef struct {
     /* How far up in the air, 0 on the ground, 1 fully up: a flyer going up or
      * coming down glides between the two over ANIM_RISE_TICKS (the swoop). */
     float rise;
+    /* How far its body sinks with its breath, in art pixels (0 or 1): drawn
+     * as that many pixels lower, resting and asleep. */
+    int bob;
 } AnimPose;
 
 /* False when memory runs out; nothing to free then. */
