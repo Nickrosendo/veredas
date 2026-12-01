@@ -262,6 +262,93 @@ static bool future_of(const Sim *ahead, int slot, uint32_t id,
     return true;
 }
 
+/* The life event a reason is about: what the copy's story shows when the
+ * reason comes true. -1 for none (a quiet season). */
+static int reason_event(int why)
+{
+    switch (why) {
+    case LOOK_MOVE:
+        return LIFE_MOVED;
+    case LOOK_YOUNG:
+        return LIFE_CHILD;
+    case LOOK_FIGHT:
+        return LIFE_ATTACKED;
+    case LOOK_GIANT:
+        return LIFE_GIANT;
+    case LOOK_OLDEST:
+        return LIFE_OLDEST;
+    case LOOK_LARGEST:
+        return LIFE_LARGEST;
+    case LOOK_FIRST_KILL:
+    case LOOK_MORE_KILLS:
+    case LOOK_DIVE:
+    case LOOK_SEA_HUNT:
+        return LIFE_KILL;
+    case LOOK_HUNTER_KILL:
+        return LIFE_KILL_HUNTER;
+    case LOOK_WOUND:
+        return LIFE_WOUNDED;
+    case LOOK_KIN_LOST:
+        return LIFE_KIN_LOST;
+    default:
+        return -1;
+    }
+}
+
+/*
+ * How soon what a life is picked for comes, as a share of its score kept
+ * (the meaningful lives plan, A5): 1 for an event in the copy's story right
+ * after now, falling evenly to LOOKAHEAD_LATE_KEEP at the end of the lead, so
+ * a kill in a minute outranks the same kill at the season's end. The event is
+ * looked for in the copy's ring for the creature, or its kept life when it
+ * died there; LOOKAHEAD_UNSEEN_KEEP when neither still holds it (the ring
+ * keeps only the newest few).
+ */
+static float soon_share(const Lookahead *l, const Sim *shown, int slot,
+                        uint32_t id, int why)
+{
+    int kind = reason_event(why);
+    if (kind < 0) {
+        return 1.0f;
+    }
+    const Sim *ahead = &l->ahead;
+    const LifeEvent *events;
+    uint32_t noted, cap;
+    const Creature *c = &ahead->pool.items[slot];
+    if (c->alive && c->id == id) {
+        events = c->events;
+        noted = c->events_noted;
+        cap = CREATURE_EVENTS;
+    } else {
+        const NotableLife *n = chronicle_find(&ahead->chronicle, id);
+        if (n == NULL) {
+            return LOOKAHEAD_UNSEEN_KEEP;
+        }
+        events = n->events;
+        noted = n->events_noted;
+        cap = NOTABLE_EVENTS;
+    }
+    uint32_t now = (uint32_t)shown->tick;
+    uint32_t have = noted < cap ? noted : cap;
+    bool found = false;
+    uint32_t first = 0;
+    for (uint32_t k = 0; k < have; k++) {
+        const LifeEvent *e = &events[(noted - 1 - k) % cap];
+        /* Unsigned: an event before now wraps to a huge distance. */
+        uint32_t after = e->tick - now;
+        if (e->kind == kind && after <= (uint32_t)l->lead) {
+            if (!found || after < first) {
+                first = after;
+                found = true;
+            }
+        }
+    }
+    if (!found || l->lead == 0) {
+        return LOOKAHEAD_UNSEEN_KEEP;
+    }
+    return 1.0f - (1.0f - LOOKAHEAD_LATE_KEEP) * (float)first / (float)l->lead;
+}
+
 /* The best of one kind: its slot (-1 for none yet), score and reason. */
 typedef struct {
     int slot;
@@ -319,6 +406,25 @@ static int sea_sky_reason(const LifeTally *now, const LifeTally *later)
 uint32_t lookahead_pick(const Lookahead *l, const Sim *shown, unsigned tired,
                         bool sea_sky_last, int *reason, char *why, size_t len)
 {
+    return lookahead_pick_among(l, shown, tired, sea_sky_last, NULL, 0, reason,
+                                why, len);
+}
+
+/* Whether lineage is one of the n in families. */
+static bool known_family(const uint32_t *families, int n, uint32_t lineage)
+{
+    for (int k = 0; k < n; k++) {
+        if (families[k] == lineage) {
+            return true;
+        }
+    }
+    return false;
+}
+
+uint32_t lookahead_pick_among(const Lookahead *l, const Sim *shown, unsigned tired,
+                              bool sea_sky_last, const uint32_t *families,
+                              int n_families, int *reason, char *why, size_t len)
+{
     why[0] = '\0';
     *reason = LOOK_QUIET;
     if (!lookahead_ready(l, shown)) {
@@ -350,6 +456,15 @@ uint32_t lookahead_pick(const Lookahead *l, const Sim *shown, unsigned tired,
         if (!alive_later) {
             score *= 0.5f;
         }
+        /* Sooner is better to watch, and a winter asleep is a long wait. */
+        score *= soon_share(l, shown, i, c->id, part);
+        if (c->hibernating) {
+            score *= LOOKAHEAD_HIBERNATING_KEEP;
+        }
+        /* A family already watched: a story goes on rather than starting. */
+        if (known_family(families, n_families, c->lineage)) {
+            score *= LOOKAHEAD_RETURN_GAIN;
+        }
         /* Strictly better: at equal scores the lower slot stays, so the pick
          * is the same on every run. */
         Best *b = &best[lookahead_kind(part)];
@@ -373,7 +488,10 @@ uint32_t lookahead_pick(const Lookahead *l, const Sim *shown, unsigned tired,
     char name[32];
     name_from_id(c->id, name, sizeof(name));
     bool young = c->age < (uint32_t)shown->set.mate_age;
-    snprintf(why, len, "%s, a %s %s: %s", name, young ? "young" : "grown",
+    snprintf(why, len, "%s%s, a %s %s: %s",
+             known_family(families, n_families, c->lineage) ? "back with the family: "
+                                                            : "",
+             name, young ? "young" : "grown",
              creature_is_hunter(c) ? "hunter" : "plant eater",
              lookahead_reason_text(best[k].why));
     *reason = best[k].why;

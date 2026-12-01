@@ -115,6 +115,17 @@ enum { UNTIL_NONE, UNTIL_POUNCE, UNTIL_GIANT };
  * mouse touched, before it picks someone: a player who let go or panned is
  * looking at something, and the camera should not pull them away at once. */
 #define LOOK_IDLE_FRAMES (10 * FRAMES_PER_SECOND)
+/* Documentary (the meaningful lives plan, A5): the speed a time-lapse through
+ * the followed one's sleep runs at, as an index into APP_SPEEDS (15 a second);
+ * how many ticks the camera's pick may idle awake before it may be left; and
+ * how long after a fight the camera stays close before going back out. */
+#define DOC_LAPSE_SPEED 4
+#define DOC_DULL_TICKS 90
+#define DOC_ZOOM_BACK_FRAMES (3 * FRAMES_PER_SECOND)
+/* How many recent picks' families the camera remembers, and how long an
+ * establishing shot lasts. */
+#define DOC_FAMILIES 8
+#define DOC_ESTABLISH_FRAMES (2 * FRAMES_PER_SECOND)
 
 /* The first-minute hints, one bit each in App.hints: after the ancestors,
  * after the first click on a creature, with the first notice. */
@@ -337,6 +348,27 @@ typedef struct {
     uint32_t look_id;
     uint64_t look_picked_at;
     int idle_frames;
+    /* Documentary telling the followed life (the meaningful lives plan, A5).
+     * told_id and told_events: whose events have been told, up to which;
+     * lapse_from: the speed before a time-lapse through the followed one's
+     * sleep, -1 for none; zoom_auto_from: the zoom before the camera came in
+     * close on a fight, -1 for none, and calm_frames since it ended; dull_ticks:
+     * ticks the camera's pick has idled awake, counted at dull_tick. */
+    uint32_t told_id, told_events;
+    int lapse_from;
+    int zoom_auto_from;
+    int calm_frames;
+    uint32_t dull_ticks;
+    uint64_t dull_tick;
+    /* The families of the camera's recent picks, newest at
+     * look_families[(look_families_n - 1) % DOC_FAMILIES], to come back to. */
+    uint32_t look_families[DOC_FAMILIES];
+    uint32_t look_families_n;
+    /* A new pick is first seen from one zoom further out (an establishing
+     * shot), then the zoom it had: establish_from, -1 for none, for
+     * establish_frames more frames. */
+    int establish_from;
+    int establish_frames;
     bool keys_open; /* the ? page, every key, drawn over the world */
     /* v: the two branches side by side, while split; it opens by itself when
      * a skip ends while split. was_skipping: a skip was running last frame. */
@@ -466,6 +498,8 @@ static bool water_under(const App *a, int sx, int sy)
  * comes up (levels.h); otherwise it zooms. */
 static void zoom_or_dive(App *a, int steps, int sx, int sy)
 {
+    a->zoom_auto_from = -1; /* the player's zoom stays */
+    a->establish_from = -1;
     take_world(a); /* water_under reads the map */
     if (levels_dive(&a->camera, steps, water_under(a, sx, sy))) {
         levels_dived(&a->levels, a->inspect.following);
@@ -484,6 +518,7 @@ static int notice_box(const App *a, int *x, int *y, int *w, int *h);
 static void follow_notice(App *a, const Notice *x);
 /* Declared here, defined further down: the new-world functions use it. */
 static void say(App *a, const char *text, int frames);
+static void end_lapse(App *a);
 
 /* The player has just started following someone (a click, j, a notice, a
  * panel line): one follow in the playlog. The camera's own picks call
@@ -577,6 +612,17 @@ static void forget_old_world(App *a)
     a->idle_frames = LOOK_IDLE_FRAMES;
     a->look_id = LOOKAHEAD_NOBODY;
     a->look_sea_sky_last = false; /* a new watch: no hunt pick yet */
+    end_lapse(a);
+    /* Back to the player's zoom from any the camera chose. */
+    if (a->establish_from >= 0) {
+        a->camera.zoom = a->establish_from;
+    } else if (a->zoom_auto_from >= 0) {
+        a->camera.zoom = a->zoom_auto_from;
+    }
+    a->zoom_auto_from = -1;
+    a->establish_from = -1;
+    a->dull_ticks = 0;
+    a->look_families_n = 0; /* families of another world */
     /* Nobody followed any more; the level shown stays. */
     levels_follow_init(&a->levels);
 }
@@ -1122,11 +1168,13 @@ static void handle_key(App *a, int key)
         break;
     case '+':
     case '=': /* the same key as + on most keyboards, without shift */
+        end_lapse(a); /* the player's own speed, from where it was */
         if (a->speed < APP_SPEED_COUNT - 1) {
             a->speed++;
         }
         break;
     case '-':
+        end_lapse(a);
         if (a->speed > 0) {
             a->speed--;
         }
@@ -1658,6 +1706,149 @@ static void draw_too_small(App *a)
                      SCENE_MIN_ROWS);
 }
 
+/* Back to the speed the player had before a time-lapse, if one runs. */
+static void end_lapse(App *a)
+{
+    if (a->lapse_from >= 0) {
+        a->speed = a->lapse_from;
+        a->lapse_from = -1;
+    }
+}
+
+/* The followed creature's newest event, told on the title line as it happens,
+ * and with a word when the camera foresaw it. Not in --frames runs, whose
+ * title lines tests read. */
+static void tell_events(App *a, const Creature *c)
+{
+    if (c == NULL || a->opt->frames > 0) {
+        return;
+    }
+    if (c->id != a->told_id) {
+        /* Someone newly followed: what happened before is on the card. */
+        a->told_id = c->id;
+        a->told_events = c->events_noted;
+        return;
+    }
+    if (c->events_noted == a->told_events) {
+        return;
+    }
+    a->told_events = c->events_noted;
+    const LifeEvent *e = &c->events[(c->events_noted - 1) % CREATURE_EVENTS];
+    char name[16], line[200];
+    name_from_id(c->id, name, sizeof(name));
+    if (!chronicle_caption(e, name, line, sizeof(line))) {
+        return;
+    }
+    /* The camera's promise kept: a kill it picked this life for. */
+    int why = a->look_last[0];
+    bool foreseen = c->id == a->look_id &&
+                    ((e->kind == LIFE_KILL &&
+                      (why == LOOK_FIRST_KILL || why == LOOK_MORE_KILLS ||
+                       why == LOOK_DIVE || why == LOOK_SEA_HUNT)) ||
+                     (e->kind == LIFE_KILL_HUNTER && why == LOOK_HUNTER_KILL) ||
+                     (e->kind == LIFE_CHILD && why == LOOK_YOUNG) ||
+                     (e->kind == LIFE_GIANT && why == LOOK_GIANT) ||
+                     (e->kind == LIFE_WOUNDED && why == LOOK_WOUND) ||
+                     (e->kind == LIFE_KIN_LOST && why == LOOK_KIN_LOST));
+    if (foreseen) {
+        size_t used = strlen(line);
+        snprintf(line + used, sizeof(line) - used, ", as the camera foresaw");
+    }
+    say(a, line, 2 * NOTICE_FRAMES);
+}
+
+/* Time passes faster while the camera's subject sleeps, and back to the
+ * player's speed when it wakes, dies or is let go. Documentary only, and only
+ * from a slower speed: a player who runs faster already has what they want. */
+static void time_lapse(App *a, const Creature *c)
+{
+    bool asleep = c != NULL && c->current.kind == ACT_SLEEP;
+    if (a->lapse_from >= 0) {
+        if (!asleep || !a->look_on || a->paused) {
+            end_lapse(a);
+        }
+        return;
+    }
+    if (asleep && a->look_on && !a->paused && a->opt->frames == 0 &&
+        a->speed < DOC_LAPSE_SPEED) {
+        a->lapse_from = a->speed;
+        a->speed = DOC_LAPSE_SPEED;
+        char name[16], line[96];
+        name_from_id(c->id, name, sizeof(name));
+        snprintf(line, sizeof(line), "%s %s; time passes", name,
+                 c->hibernating ? "sleeps out the winter" : "sleeps");
+        say(a, line, NOTICE_FRAMES);
+    }
+}
+
+/* In a fight the camera comes in close, the player idle and the view at
+ * Normal or Far on the surface; some seconds after, it goes back out. A zoom
+ * by the player keeps theirs (zoom_or_dive). */
+static void fight_zoom(App *a, const Creature *c, int slot)
+{
+    int goal = c != NULL ? intents_goal(&a->sim.intents, slot, c->id, a->sim.tick)
+                         : -1;
+    bool fighting = goal == GOAL_FIGHT || goal == GOAL_HIT;
+    if (a->zoom_auto_from >= 0) {
+        a->calm_frames = fighting ? 0 : a->calm_frames + 1;
+        if (c == NULL || a->calm_frames >= DOC_ZOOM_BACK_FRAMES) {
+            a->camera.zoom = a->zoom_auto_from;
+            a->zoom_auto_from = -1;
+        }
+        return;
+    }
+    if (fighting && a->look_on && a->idle_frames >= LOOK_IDLE_FRAMES &&
+        a->camera.level == LEVEL_SURFACE &&
+        (a->camera.zoom == CAMERA_NORMAL || a->camera.zoom == CAMERA_FAR)) {
+        a->zoom_auto_from = a->camera.zoom;
+        a->camera.zoom = CAMERA_CLOSE;
+        a->calm_frames = 0;
+    }
+}
+
+/* Ticks the camera's own pick spends idling awake (resting, looking round,
+ * wandering) since anything else: past DOC_DULL_TICKS the camera may leave it
+ * (look_may_pick). Sleep neither adds nor clears: it is time-lapsed. */
+static void count_dull(App *a, const Creature *c, int slot)
+{
+    uint64_t now = a->sim.tick;
+    uint64_t passed = now > a->dull_tick ? now - a->dull_tick : 0;
+    a->dull_tick = now;
+    if (c == NULL || c->id != a->look_id) {
+        a->dull_ticks = 0;
+        return;
+    }
+    int goal = intents_goal(&a->sim.intents, slot, c->id, now);
+    if (goal == GOAL_REST || goal == GOAL_LOOK || goal == GOAL_WANDER) {
+        a->dull_ticks += (uint32_t)passed;
+    } else if (goal != GOAL_SLEEP) {
+        a->dull_ticks = 0;
+    }
+}
+
+/* Documentary's work on the followed life, once a frame after the ticks. */
+static void update_documentary(App *a)
+{
+    const Creature *c = NULL;
+    int slot = -1;
+    if (a->inspect.following) {
+        slot = life_find_slot(&a->sim, a->inspect.id);
+        c = slot >= 0 ? &a->sim.pool.items[slot] : NULL;
+    }
+    tell_events(a, c);
+    time_lapse(a, c);
+    if (a->establish_from >= 0) {
+        /* The establishing shot first; then back in, and a fight may zoom. */
+        if (--a->establish_frames <= 0 || c == NULL) {
+            a->camera.zoom = a->establish_from;
+            a->establish_from = -1;
+        }
+    } else {
+        fight_zoom(a, c, slot);
+    }
+    count_dull(a, c, slot);
+}
+
 /* The creature being followed, moving the camera; a death here tells the user
  * and drops back to the ordinary panel. */
 static const Creature *update_following(App *a, float fraction)
@@ -1666,8 +1857,23 @@ static const Creature *update_following(App *a, float fraction)
     const Creature *followed =
         scene_follow(&a->scene, &a->camera, &a->inspect, &a->sim, fraction);
     if (was_following && followed == NULL) {
+        /* How it died, from its story when its life was kept, else plainly. */
+        const NotableLife *life = chronicle_find(&a->sim.chronicle, a->inspect.id);
+        char name[16], line[160] = "";
+        name_from_id(a->inspect.id, name, sizeof(name));
+        if (life != NULL && life->events_noted > 0) {
+            const LifeEvent *e =
+                &life->events[(life->events_noted - 1) % NOTABLE_EVENTS];
+            if (e->kind == LIFE_DIED) {
+                chronicle_caption(e, name, line, sizeof(line));
+            }
+        }
         inspect_stop(&a->inspect);
-        snprintf(a->notice, sizeof(a->notice), "the creature you followed died");
+        if (line[0] != '\0') {
+            snprintf(a->notice, sizeof(a->notice), "%s; the camera moves on", line);
+        } else {
+            snprintf(a->notice, sizeof(a->notice), "the creature you followed died");
+        }
         a->notice_frames = NOTICE_FRAMES;
         a->look_now = true;
     }
@@ -1763,8 +1969,15 @@ static bool look_may_pick(const App *a, const Lookahead *look)
     if (!a->inspect.following) {
         return true;
     }
-    return a->inspect.id == a->look_id &&
-           lookahead_repick_due(look, &a->sim, a->look_id, a->look_picked_at);
+    if (a->inspect.id != a->look_id) {
+        return false;
+    }
+    /* Idling awake for long, the camera's pick is left whatever its season
+     * holds: what is coming may be far off (the meaningful lives plan, A5). */
+    if (a->dull_ticks >= DOC_DULL_TICKS) {
+        return true;
+    }
+    return lookahead_repick_due(look, &a->sim, a->look_id, a->look_picked_at);
 }
 
 /* Keeps the copy a season ahead and, when the camera may, follows the best
@@ -1818,8 +2031,11 @@ static void pick_from(App *a, const Lookahead *look)
     unsigned tired = (1u << lookahead_kind(a->look_last[0])) |
                      (1u << lookahead_kind(a->look_last[1]));
     int reason;
-    uint32_t id = lookahead_pick(look, &a->sim, tired, a->look_sea_sky_last,
-                                 &reason, why, sizeof(why));
+    int n_families = a->look_families_n < DOC_FAMILIES ? (int)a->look_families_n
+                                                         : DOC_FAMILIES;
+    uint32_t id = lookahead_pick_among(look, &a->sim, tired, a->look_sea_sky_last,
+                                       a->look_families, n_families, &reason, why,
+                                       sizeof(why));
     if (id == LOOKAHEAD_NOBODY) {
         return; /* not ready yet: look_now stays, and a later frame picks */
     }
@@ -1829,6 +2045,27 @@ static void pick_from(App *a, const Lookahead *look)
     a->look_now = false;
     a->look_id = id;
     a->look_picked_at = a->sim.tick;
+    a->dull_ticks = 0;
+    int picked = life_find_slot(&a->sim, id);
+    if (picked >= 0) {
+        uint32_t lineage = a->sim.pool.items[picked].lineage;
+        bool known = false;
+        for (int k = 0; k < n_families; k++) {
+            known = known || a->look_families[k] == lineage;
+        }
+        if (!known) {
+            a->look_families[a->look_families_n % DOC_FAMILIES] = lineage;
+            a->look_families_n++;
+        }
+    }
+    /* The establishing shot: the new place from one zoom further out, the
+     * player idle and on the surface, unless a fight's close-up is on. */
+    if (a->opt->frames == 0 && a->zoom_auto_from < 0 && a->establish_from < 0 &&
+        a->camera.level == LEVEL_SURFACE && a->camera.zoom <= CAMERA_NORMAL) {
+        a->establish_from = a->camera.zoom;
+        a->camera.zoom++;
+        a->establish_frames = DOC_ESTABLISH_FRAMES;
+    }
     /* Documentary cutting to its new pick: if it lives on another level, the
      * view fades there (levels.h). */
     a->levels.cut_next = true;
@@ -2502,6 +2739,9 @@ static void app_frame(void *arg)
         family_update(&a->families, &a->sim);
     }
     update_notices(a);
+    if (!world_away(a) && !a->prelude.active) {
+        update_documentary(a);
+    }
     char weather_line[200];
     if (!a->prelude.active &&
         sandbox_weather_check(&a->sandbox, &a->sim, weather_line, sizeof(weather_line))) {
@@ -2751,6 +2991,9 @@ int main(int argc, char **argv)
     app.idle_frames = LOOK_IDLE_FRAMES;
     /* Not 0, which is a real creature's id: the camera has picked nobody. */
     app.look_id = LOOKAHEAD_NOBODY;
+    app.lapse_from = -1;
+    app.zoom_auto_from = -1;
+    app.establish_from = -1;
     uint64_t seed = opt.seed_given ? opt.seed : seed_from_clock();
     int world_w = opt.size_given ? opt.width : DEFAULT_WORLD_W;
     int world_h = opt.size_given ? opt.height : DEFAULT_WORLD_H;

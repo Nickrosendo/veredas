@@ -2705,6 +2705,29 @@ void scene_click(Inspect *in, const Sim *s, float wx, float wy)
     inspect_move(in, s, x - in->x, y - in->y, w->w, w->h);
 }
 
+/* How close, in cells, a fight's other side must be for the camera to frame
+ * both. */
+#define SCENE_FRAME_BOTH 4.0f
+
+/* The slot of the creature fighting the one in `slot`, as the drawing shows it:
+ * the victim of its attack, else whoever is striking it; -1 for none. */
+static int fight_partner(const Anim *a, const Sim *s, int slot)
+{
+    const AnimSlot *m = &a->slots[slot];
+    if (m->fight != FIGHT_NONE && m->victim_slot >= 0 &&
+        m->victim_slot < a->capacity) {
+        const Creature *v = &s->pool.items[m->victim_slot];
+        if (v->alive && v->id == m->victim_id && a->slots[m->victim_slot].seen) {
+            return m->victim_slot;
+        }
+    }
+    if (m->hit_by >= 0 && m->hit_by < a->capacity && s->pool.items[m->hit_by].alive &&
+        a->slots[m->hit_by].seen) {
+        return m->hit_by;
+    }
+    return -1;
+}
+
 const Creature *scene_follow(const Scene *sc, Camera *cam, Inspect *in,
                              const Sim *s, float tick_fraction)
 {
@@ -2719,7 +2742,25 @@ const Creature *scene_follow(const Scene *sc, Camera *cam, Inspect *in,
     if (slot < sc->anim.capacity && sc->anim.slots[slot].seen) {
         AnimPose p;
         anim_pose(&sc->anim, s, slot, tick_fraction, 0, &p);
-        camera_centre_on(cam, p.x, p.y);
+        float cx = p.x, cy = p.y;
+        /* In a fight, both in the frame: the camera stands halfway between
+         * the followed creature and the one it strikes or is struck by (the
+         * meaningful lives plan, A5), while that one is close. */
+        int partner = fight_partner(&sc->anim, s, slot);
+        if (partner >= 0) {
+            AnimPose q;
+            anim_pose(&sc->anim, s, partner, tick_fraction, 0, &q);
+            float dx = q.x - p.x, dy = q.y - p.y;
+            /* The shorter way round the wrapped map. */
+            float w = (float)s->world.w, h = (float)s->world.h;
+            dx = dx > w / 2.0f ? dx - w : (dx < -w / 2.0f ? dx + w : dx);
+            dy = dy > h / 2.0f ? dy - h : (dy < -h / 2.0f ? dy + h : dy);
+            if (dx * dx + dy * dy <= SCENE_FRAME_BOTH * SCENE_FRAME_BOTH) {
+                cx += dx / 2.0f;
+                cy += dy / 2.0f;
+            }
+        }
+        camera_centre_on(cam, cx, cy);
     }
     return cr;
 }

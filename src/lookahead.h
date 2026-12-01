@@ -36,6 +36,17 @@ typedef struct {
     int actions_seen;
 } Lookahead;
 
+/* The share of a pick's score kept for an event at the very end of the lead,
+ * for one the copy's story no longer shows, and for a creature hibernating
+ * now (the meaningful lives plan, A5): see lookahead_pick. */
+#define LOOKAHEAD_LATE_KEEP 0.5f
+#define LOOKAHEAD_UNSEEN_KEEP 0.75f
+#define LOOKAHEAD_HIBERNATING_KEEP 0.6f
+/* What a life of a family the camera followed before gains (see
+ * lookahead_pick_among): enough to win a near tie, not to pass over a life
+ * with much more coming. */
+#define LOOKAHEAD_RETURN_GAIN 1.3f
+
 /* Empty, with nothing to free yet; lead in ticks (a season is
  * ticks_per_year / 4). */
 void lookahead_init(Lookahead *l, uint64_t lead);
@@ -118,6 +129,13 @@ float lookahead_score(const LifeTally *now, uint32_t age_now,
 #define LOOKAHEAD_OTHER_WORTH 2.0f
 uint32_t lookahead_pick(const Lookahead *l, const Sim *shown, unsigned tired,
                         bool sea_sky_last, int *reason, char *why, size_t len);
+/* lookahead_pick, with a life of one of the n_families lineages in families
+ * (families the camera followed before; NULL for none) scoring
+ * LOOKAHEAD_RETURN_GAIN times as much, and its why-line beginning "back with
+ * the family: " (the meaningful lives plan, A5: coming back to a story). */
+uint32_t lookahead_pick_among(const Lookahead *l, const Sim *shown, unsigned tired,
+                              bool sea_sky_last, const uint32_t *families,
+                              int n_families, int *reason, char *why, size_t len);
 /* What sea_sky_last becomes after a pick for reason: unchanged by a pick of
  * another kind than the hunt, else whether reason is a dive or a sea hunt. */
 bool lookahead_sea_sky_last(bool sea_sky_last, int reason);

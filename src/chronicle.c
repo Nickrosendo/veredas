@@ -534,3 +534,64 @@ void chronicle_short_line(const LifeEvent *e, int ticks_per_year, char *out,
     }
     snprintf(out, len, "y%d %s", years_whole(e->tick, ticks_per_year), words);
 }
+
+bool chronicle_caption(const LifeEvent *e, const char *name, char *out,
+                       size_t len)
+{
+    if (len == 0) {
+        return false;
+    }
+    out[0] = '\0';
+    char other[16];
+    name_from_id(e->other_id, other, sizeof(other));
+    switch (e->kind) {
+    case LIFE_CHILD:
+        snprintf(out, len, "%s has a young one, %s", name, other);
+        break;
+    case LIFE_ATTACKED:
+        snprintf(out, len, "%s is attacked by %s", name, other);
+        break;
+    case LIFE_SURVIVED:
+        snprintf(out, len, "%s survived the fight with %s", name, other);
+        break;
+    case LIFE_WOUNDED:
+        snprintf(out, len, "%s is badly wounded, %d%% of its health left", name,
+                 (int)e->value);
+        break;
+    case LIFE_KILL:
+        if (e->value == 1) {
+            snprintf(out, len, "%s made its first kill: %s", name, other);
+        } else {
+            snprintf(out, len, "%s killed %s, kill %d", name, other, (int)e->value);
+        }
+        break;
+    case LIFE_KILL_HUNTER:
+        snprintf(out, len, "%s killed %s, a hunter", name, other);
+        break;
+    case LIFE_KIN_LOST:
+        snprintf(out, len, "%s lost %s, kin, close by", name, other);
+        break;
+    case LIFE_MOVED:
+        snprintf(out, len, "%s settled in %s", name, region_words(e->value));
+        break;
+    case LIFE_LARGEST:
+        snprintf(out, len, "%s is now the largest alive", name);
+        break;
+    case LIFE_OLDEST:
+        snprintf(out, len, "%s is now the oldest alive", name);
+        break;
+    case LIFE_GIANT:
+        snprintf(out, len, "%s grew into a giant", name);
+        break;
+    case LIFE_DIED:
+        if (e->value == DEATH_WOUNDS && e->other_id != 0) {
+            snprintf(out, len, "%s was killed by %s", name, other);
+        } else {
+            snprintf(out, len, "%s %s", name, death_words(e->value));
+        }
+        break;
+    default: /* born, slept, a tactic: not worth stopping the watch for */
+        return false;
+    }
+    return true;
+}

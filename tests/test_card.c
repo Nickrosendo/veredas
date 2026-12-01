@@ -136,6 +136,12 @@ static void test_nothing_outside(void)
     c->current = (Action){.kind = ACT_REST, .hold = 1};
     c->energy = 2.0f * creature_mate_needs(c, &t.sim.set);
     t.sim.world.veg[world_idx(&t.sim.world, 4, 5)] = 1;
+    /* A full "lately" list (card.c), each line naming the longest name. */
+    for (int k = 0; k < 4; k++) {
+        c->events[c->events_noted % CREATURE_EVENTS] =
+            (LifeEvent){(uint32_t)k, LIFE_KILL_HUNTER, id, k + 1};
+        c->events_noted++;
+    }
     uint32_t sentinel = canvas_rgb(255, 0, 255);
     for (int h = 0; h < 2; h++) {
         canvas_fill(&t.canvas, sentinel);

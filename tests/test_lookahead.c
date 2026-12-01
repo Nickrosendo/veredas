@@ -438,6 +438,114 @@ static void test_repick_when_quiet(void)
     sim_free(&s);
 }
 
+/* A kill soon outranks the same kill at the end of the lead (the meaningful
+ * lives plan, A5): two lives with one first kill coming each, the copy's
+ * story putting one 5 ticks ahead and the other 5 ticks before the lead's
+ * end; the sooner is picked, both ways round. Everyone else is given nothing
+ * coming. */
+static void test_sooner_is_picked(void)
+{
+    for (int round = 0; round < 2; round++) {
+        Settings set = settings_default();
+        Sim s;
+        CHECK(sim_init(&s, &set, 2, 64, 32));
+        for (int t = 0; t < 300; t++) {
+            sim_step(&s);
+        }
+        Lookahead l;
+        lookahead_init(&l, LEAD);
+        lookahead_sync_all(&l, &s);
+        int a, b;
+        CHECK(two_kept(&s, &l, &a, &b));
+        if (a < 0 || b < 0) {
+            lookahead_free(&l);
+            sim_free(&s);
+            return;
+        }
+        for (int i = 0; i < s.pool.capacity; i++) {
+            Creature *c = &s.pool.items[i];
+            Creature *later = &l.ahead.pool.items[i];
+            if (c->alive && later->alive && later->id == c->id) {
+                c->hibernating = 0;
+                c->tally.kills = 0;
+                later->tally = c->tally;
+            }
+        }
+        uint32_t now = (uint32_t)s.tick;
+        int soon = round == 0 ? a : b, late = round == 0 ? b : a;
+        Creature *ls = &l.ahead.pool.items[soon], *ll = &l.ahead.pool.items[late];
+        ls->tally.kills = 1;
+        ll->tally.kills = 1;
+        ls->events[ls->events_noted % CREATURE_EVENTS] =
+            (LifeEvent){now + 5, LIFE_KILL, 0, 1};
+        ls->events_noted++;
+        ll->events[ll->events_noted % CREATURE_EVENTS] =
+            (LifeEvent){now + LEAD - 5, LIFE_KILL, 0, 1};
+        ll->events_noted++;
+        int reason;
+        char why[LOOKAHEAD_WHY];
+        uint32_t id = lookahead_pick(&l, &s, 0, false, &reason, why, sizeof(why));
+        CHECK(id == s.pool.items[soon].id);
+        CHECK(reason == LOOK_FIRST_KILL);
+        lookahead_free(&l);
+        sim_free(&s);
+    }
+}
+
+/* Of two lives with the same coming, a family the camera followed before
+ * wins, and its line says it is back with the family. */
+static void test_known_family_wins_a_tie(void)
+{
+    Settings set = settings_default();
+    Sim s;
+    CHECK(sim_init(&s, &set, 2, 64, 32));
+    for (int t = 0; t < 300; t++) {
+        sim_step(&s);
+    }
+    Lookahead l;
+    lookahead_init(&l, LEAD);
+    lookahead_sync_all(&l, &s);
+    int a, b;
+    CHECK(two_kept(&s, &l, &a, &b));
+    if (a < 0 || b < 0) {
+        lookahead_free(&l);
+        sim_free(&s);
+        return;
+    }
+    for (int i = 0; i < s.pool.capacity; i++) {
+        Creature *c = &s.pool.items[i];
+        Creature *later = &l.ahead.pool.items[i];
+        if (c->alive && later->alive && later->id == c->id) {
+            c->hibernating = 0;
+            c->tally.kills = 0;
+            later->tally = c->tally;
+            later->age = c->age; /* no tiebreak by age either */
+        }
+    }
+    s.pool.items[a].lineage = 1001;
+    s.pool.items[b].lineage = 1002;
+    uint32_t now = (uint32_t)s.tick;
+    int both[2] = {a, b};
+    for (int k = 0; k < 2; k++) {
+        Creature *later = &l.ahead.pool.items[both[k]];
+        later->tally.kills = 1;
+        later->events[later->events_noted % CREATURE_EVENTS] =
+            (LifeEvent){now + 10, LIFE_KILL, 0, 1};
+        later->events_noted++;
+    }
+    int reason;
+    char why[LOOKAHEAD_WHY];
+    uint32_t plain = lookahead_pick(&l, &s, 0, false, &reason, why, sizeof(why));
+    CHECK(plain == s.pool.items[a].id); /* the lower slot, at a tie */
+    uint32_t known = 1002;
+    uint32_t id = lookahead_pick_among(&l, &s, 0, false, &known, 1, &reason, why,
+                                       sizeof(why));
+    CHECK(id == s.pool.items[b].id);
+    CHECK(strstr(why, "back with the family: ") == why);
+    lookahead_free(&l);
+    sim_free(&s);
+}
+
 int main(void)
 {
     test_score_dive_and_sea_hunt();
@@ -452,5 +560,7 @@ int main(void)
     test_hunt_picks_alternate();
     test_new_world_drops_copy();
     test_repick_when_quiet();
+    test_sooner_is_picked();
+    test_known_family_wins_a_tie();
     TEST_SUMMARY();
 }

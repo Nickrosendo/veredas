@@ -785,6 +785,38 @@ static void test_memory_flat_with_churn(void)
     sim_free(&sim);
 }
 
+/* Captions while followed: a sentence with the name and no date; the first
+ * kill said so; a death by wounds names the killer; a sleep is not told. */
+static void test_captions(void)
+{
+    char out[160];
+    char other[16];
+    name_from_id(42, other, sizeof(other));
+    char want[160];
+    LifeEvent kill = {100, LIFE_KILL, 42, 1};
+    CHECK(chronicle_caption(&kill, "Varo", out, sizeof(out)));
+    snprintf(want, sizeof(want), "Varo made its first kill: %s", other);
+    CHECK(strcmp(out, want) == 0);
+    kill.value = 3;
+    CHECK(chronicle_caption(&kill, "Varo", out, sizeof(out)));
+    snprintf(want, sizeof(want), "Varo killed %s, kill 3", other);
+    CHECK(strcmp(out, want) == 0);
+    LifeEvent died = {100, LIFE_DIED, 42, DEATH_WOUNDS};
+    CHECK(chronicle_caption(&died, "Varo", out, sizeof(out)));
+    snprintf(want, sizeof(want), "Varo was killed by %s", other);
+    CHECK(strcmp(out, want) == 0);
+    LifeEvent starved = {100, LIFE_DIED, 0, DEATH_HUNGER};
+    CHECK(chronicle_caption(&starved, "Varo", out, sizeof(out)));
+    CHECK(strcmp(out, "Varo died of hunger") == 0);
+    LifeEvent slept = {100, LIFE_SLEPT, 0, 40};
+    CHECK(!chronicle_caption(&slept, "Varo", out, sizeof(out)));
+    CHECK(out[0] == '\0');
+    /* A small buffer is cut, never overrun. */
+    char small[6];
+    CHECK(chronicle_caption(&kill, "Varo", small, sizeof(small)));
+    CHECK(strlen(small) == 5);
+}
+
 int main(void)
 {
     CHECK(brain_register(&BRAIN_SCRIPT));
@@ -808,5 +840,6 @@ int main(void)
     test_names_from_ids();
     test_titles_from_thresholds();
     test_memory_flat_with_churn();
+    test_captions();
     TEST_SUMMARY();
 }

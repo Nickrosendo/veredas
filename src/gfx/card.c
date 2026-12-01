@@ -203,6 +203,40 @@ static void draw_buttons(Ui *u, Canvas *c, int x, int y, int w, bool sandbox)
     }
 }
 
+/* How many of its newest events the card lists under "lately". */
+#define CARD_LATELY 3
+
+/* Its newest few events, newest first, one short line each (the meaningful
+ * lives plan, A5): the story so far without opening the page. Sleeps are left
+ * out, since they would crowd out everything else. Nothing when it has no
+ * event yet worth a line. */
+static int draw_lately(Canvas *c, int x, int y, int w, int bottom, const Sim *s,
+                       const Creature *f)
+{
+    const LifeEvent *shown[CARD_LATELY];
+    int n = 0;
+    uint32_t have = f->events_noted < CREATURE_EVENTS ? f->events_noted
+                                                      : CREATURE_EVENTS;
+    for (uint32_t k = 0; k < have && n < CARD_LATELY; k++) {
+        const LifeEvent *e = &f->events[(f->events_noted - 1 - k) % CREATURE_EVENTS];
+        if (e->kind != LIFE_SLEPT && e->kind != LIFE_BORN) {
+            shown[n++] = e;
+        }
+    }
+    if (n == 0 || !fits(y, (n + 1) * LINE_H, bottom)) {
+        return y;
+    }
+    line_cut(c, x + PAD, y, w - 2 * PAD, "lately", PALETTE_TEXT_DIM);
+    y += LINE_H;
+    for (int k = 0; k < n; k++) {
+        char line[64];
+        chronicle_short_line(shown[k], s->set.ticks_per_year, line, sizeof(line));
+        line_cut(c, x + PAD, y, w - 2 * PAD, line, PALETTE_TEXT);
+        y += LINE_H;
+    }
+    return y + 2;
+}
+
 void card_draw(Ui *u, Scene *sc, Canvas *c, int x, int y, int w, int h,
                const Sim *s, const Families *f, const Creature *followed,
                uint64_t body_ms, bool sandbox)
@@ -230,6 +264,7 @@ void card_draw(Ui *u, Scene *sc, Canvas *c, int x, int y, int w, int h,
     if (fits(at, 2 * LINE_H, bottom)) {
         at = draw_counts(c, x, at, w, followed);
     }
+    at = draw_lately(c, x, at, w, bottom, s, followed);
     at = draw_traits(c, x, at, w, bottom, followed);
     if (fits(at, LINE_H + STRIP_H, bottom)) {
         line_cut(c, x + PAD, at, w - 2 * PAD, "its family over time",
