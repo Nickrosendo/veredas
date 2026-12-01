@@ -43,6 +43,12 @@ enum {
      * at the body miss, the mirror of armour; from AIR_FROM up the body is a
      * flyer, which can go up onto the sky grid. Costs upkeep, like armour. */
     GENE_WINGS,
+    /* How steady its choices are: the action it was doing gets up to
+     * STEADY_MAX added to its output, so a steady creature keeps at a thing
+     * until something else clearly pulls harder, and an unsteady one changes
+     * its mind every tick (the meaningful lives plan, B6). No upkeep, like
+     * GENE_SURE: one keeps at the wrong thing, the other finishes nothing. */
+    GENE_STEADY,
     GENE_TRAITS
 };
 
@@ -62,6 +68,10 @@ enum {
  * 1.6 times as often. */
 #define SURE_MIN 0.5f
 #define SURE_MAX 20.0f
+/* What the steady gene adds at its top to the output of the action a creature
+ * was doing, before the sharpness. Founder outputs differ by a few units, so a
+ * full gene holds an action against small pulls, not against a hunter seen. */
+#define STEADY_MAX 1.5f
 
 /* The network: NET_IN senses plus a constant 1 feed NET_HIDDEN hidden
  * values, which plus a constant 1 feed NET_OUT outputs, one per action and

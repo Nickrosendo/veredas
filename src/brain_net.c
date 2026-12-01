@@ -88,7 +88,7 @@ static float sharpness(const Genome *g)
  * exp(largest)), and leaves every exponent at 0 or below, so each exp is in
  * 0..1 and the largest is exactly 1: the total is never 0. */
 static void chances_from_hidden(const Genome *g, const Mind *mind,
-                                const float hidden[NET_HIDDEN],
+                                const float hidden[NET_HIDDEN], uint8_t held,
                                 float chances[ACT_COUNT])
 {
     float outs[ACT_COUNT];
@@ -97,6 +97,10 @@ static void chances_from_hidden(const Genome *g, const Mind *mind,
         outs[o] = output(g, hidden, o);
         if (mind != NULL) {
             outs[o] += learned(mind, hidden, o);
+        }
+        /* Keeping at what it was doing (GENE_STEADY). */
+        if (held == o + 1) {
+            outs[o] += STEADY_MAX * g->g[GENE_STEADY];
         }
         if (o == 0 || outs[o] > largest) {
             largest = outs[o];
@@ -138,7 +142,7 @@ void brain_net_chances(const Genome *g, const Mind *mind, const Senses *in,
 {
     float hidden[NET_HIDDEN];
     hidden_layer(g, in, hidden);
-    chances_from_hidden(g, mind, hidden, chances);
+    chances_from_hidden(g, mind, hidden, in->held, chances);
 }
 
 /* Marks in the trace which hidden values were active when action o was
@@ -165,7 +169,7 @@ static bool net_decide(Brain *b, uint32_t id, const Genome *g, Mind *mind,
     float hidden[NET_HIDDEN];
     hidden_layer(g, in, hidden);
     float chances[ACT_COUNT];
-    chances_from_hidden(g, mind, hidden, chances);
+    chances_from_hidden(g, mind, hidden, in->held, chances);
     out->kind = drawn_action(chances, in->draw);
     if (mind != NULL) {
         mark(mind, hidden, out->kind);

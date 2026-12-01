@@ -569,10 +569,13 @@ static void test_known_world_pixels(void)
          * side. Re-pinned for the meaningful lives drawing (A2, 2026-12-01):
          * the same world; resting bodies breathe a pixel down, a meal starts
          * at its first frame and a turn glances the other way, 0.5 to 2 % of
-         * pixels; old and new written out and compared side by side. */
+         * pixels; old and new written out and compared side by side.
+         * Re-pinned for the steady gene (rules 8, 2026-12-01): another
+         * world, the same drawing, 5 to 10 % of pixels moved; old and new
+         * compared side by side. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0xaa8d4faa6b5dcb0fu, 0xa86b3285484b145fu,
-            0x74c9b4406dde2d00u, 0x17f69bd8e33bc7bdu,
+            0x8882ad8cfce08fdeu, 0x1a05123d576f71ceu,
+            0x555c334801e91474u, 0x6b2c88bb8cbd63ceu,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1628,9 +1631,11 @@ static void test_underwater_pixels(void)
      * for dives that strike harder to match (dive_strike_bonus 9,
      * 2026-11-28): another world, another place; compared side by side.
      * Re-pinned for the meaningful lives drawing (A2, 2026-12-01): the same
-     * world, bodies breathing and glancing; compared side by side. */
+     * world, bodies breathing and glancing; compared side by side.
+     * Re-pinned for the steady gene (rules 8, 2026-12-01): another world,
+     * another place; compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0x3f4ff81acfc9eec0u, 0x664c9774a11c5a4cu, 0x9011eaf86464f56fu,
+        0x2b4fc4961da672a1u, 0x581adf74219f9c72u, 0x70611c35e6be9655u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -2933,9 +2938,11 @@ static void test_sky_pixels(void)
      * harder to match (dive_strike_bonus 9, 2026-11-28): another world,
      * another place; compared side by side. Re-pinned for the meaningful
      * lives drawing (A2, 2026-12-01): the same world, bodies breathing and
-     * glancing; compared side by side. */
+     * glancing; compared side by side. Re-pinned for the steady gene
+     * (rules 8, 2026-12-01): another world, another place; compared side by
+     * side. */
     static const uint64_t EXPECTED[3] = {
-        0x9f6f00df592fec3au, 0x766a20eba878432u, 0x9d380a33aac16421u,
+        0x9ea2c9ce58b8f5e7u, 0xaebe7e36a105ea7au, 0x369f056260c29281u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {

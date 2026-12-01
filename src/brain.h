@@ -151,6 +151,11 @@ enum {
 typedef struct {
     float v[SENSE_COUNT];
     float draw;
+    /* Not a sense either: the ACT_ it was doing, plus 1, so that 0 (what a
+     * Senses made with {0} holds) means none. The steady gene's bonus goes to
+     * that action (brain_net.c, the meaningful lives plan, B6). Written by the
+     * Sim beside draw. */
+    uint8_t held;
 } Senses;
 
 /* Senses that can be held at 0 for every brain, as blind_senses' bits: to test

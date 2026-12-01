@@ -442,6 +442,9 @@ static void take_turn(Sim *s, int idx)
         creature_sense(&s->world, &s->pool, idx, &s->set, &in);
         /* Here and not in creature_sense, which must draw no random numbers. */
         in.draw = rng_unit(&s->rng);
+        /* What it was doing, for the steady gene. current.kind is checked
+         * below every time a brain answers, so it is an ACT_ value. */
+        in.held = (uint8_t)(c->current.kind + 1);
         bool ready =
             s->brain.decide(&s->brain, c->id, &c->genome, &c->mind, &in, &a);
         /* The brain is not trusted: an unknown kind counts as resting,

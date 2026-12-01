@@ -115,7 +115,7 @@ static bool chances_valid(const float chances[ACT_COUNT])
 static void test_chances_sum_to_one(void)
 {
     Genome g;
-    Senses in;
+    Senses in = {0};
     Settings set = settings_default();
     Rng r;
     rng_seed(&r, 3);
@@ -264,7 +264,7 @@ static void test_net_bias_decides(void)
     rng_seed(&r, 9);
     int not_move = 0;
     for (int k = 0; k < 1000; k++) {
-        Senses in;
+        Senses in = {0};
         for (int i = 0; i < SENSE_COUNT; i++) {
             in.v[i] = rng_unit(&r);
         }
@@ -371,7 +371,7 @@ static void test_learns_from_a_meal(void)
     Brain b;
     CHECK(brain_open(&b, "net", &set, 1));
     Genome g;
-    Senses in;
+    Senses in = {0};
     learning_setup(&g, &in, 31);
     Mind mind = {0};
     Action a = {0};
@@ -400,7 +400,7 @@ static void test_pain_unlearns(void)
     Brain b;
     CHECK(brain_open(&b, "net", &set, 1));
     Genome g;
-    Senses in;
+    Senses in = {0};
     learning_setup(&g, &in, 32);
     Mind mind = {0};
     Action a = {0};
@@ -420,7 +420,7 @@ static void test_no_rate_no_learning(void)
     Brain b;
     CHECK(brain_open(&b, "net", &set, 1));
     Genome g;
-    Senses in;
+    Senses in = {0};
     learning_setup(&g, &in, 33);
     Mind mind = {0};
     Action a = {0};
@@ -438,7 +438,7 @@ static void test_learning_stays_finite(void)
     Brain b;
     CHECK(brain_open(&b, "net", &set, 1));
     Genome g;
-    Senses in;
+    Senses in = {0};
     learning_setup(&g, &in, 34);
     Mind mind = {0};
     Action a = {0};
@@ -452,6 +452,30 @@ static void test_learning_stays_finite(void)
         }
     }
     brain_close(&b);
+}
+
+/* The steady gene: the action a creature was doing gains up to STEADY_MAX on
+ * its output, so its chance rises with the gene; with no action held, or a
+ * gene of 0, nothing changes. */
+static void test_steady_keeps_at_it(void)
+{
+    Genome g = zero_genome();
+    g.g[GENE_SURE] = 0.2f;
+    g.g[net_out_weight(ACT_MOVE, NET_HIDDEN)] = 1.0f;
+    Senses in = {0};
+    float plain[ACT_COUNT], held[ACT_COUNT], steady[ACT_COUNT];
+    brain_net_chances(&g, NULL, &in, plain);
+    in.held = ACT_BITE + 1;
+    brain_net_chances(&g, NULL, &in, held);
+    CHECK(held[ACT_BITE] == plain[ACT_BITE]); /* a gene of 0 adds nothing */
+    g.g[GENE_STEADY] = 1.0f;
+    brain_net_chances(&g, NULL, &in, steady);
+    CHECK(chances_valid(steady));
+    CHECK(steady[ACT_BITE] > plain[ACT_BITE]);
+    CHECK(steady[ACT_BITE] > steady[ACT_REST]);
+    in.held = 0; /* nothing held: the gene has nothing to add to */
+    brain_net_chances(&g, NULL, &in, held);
+    CHECK(held[ACT_BITE] == plain[ACT_BITE]);
 }
 
 int main(void)
@@ -478,5 +502,6 @@ int main(void)
     test_softmax_survives_huge_outputs();
     test_draw_picks_action();
     test_instinct_habit();
+    test_steady_keeps_at_it();
     TEST_SUMMARY();
 }

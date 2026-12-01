@@ -12,8 +12,9 @@
  * compared (1,486 animals at the end): the number the code before the study
  * made (commit 5f8f6d3). Re-pinned for rules 7 (health grows with the body,
  * 2026-11-27, and dives that strike harder to match, 2026-11-28): another
- * world, 1,082 animals growing to 1,452. */
-#define SEED_4_256X144 0x23c06beaa7ddfbbfULL
+ * world, 1,082 animals growing to 1,452. Re-pinned for rules 8 (the steady gene, 2026-12-01):
+ * another world, 1156 animals growing to 1505. */
+#define SEED_4_256X144 0xab550a835de53829ULL
 
 static void test_full_world_same_as_before(void)
 {

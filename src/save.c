@@ -67,7 +67,9 @@ _Static_assert(sizeof(SAVE_MAGIC_OLD) == SAVE_MAGIC_LEN + 1, "old save marker le
 /* 34: fish (the fish layer, fish_meal_at and fish_fed on every creature,
  * three more counts in every life tally, the fish and dive settings). Older
  * files are refused for the same reason. */
-#define SAVE_VERSION 34u
+/* 35: the steady gene (the meaningful lives plan, B6), so longer genomes.
+ * Older files are refused for the same reason. */
+#define SAVE_VERSION 35u
 
 /* No value in a healthy world comes near this. Bounding them keeps sums
  * from reaching infinity, and float-to-int conversions defined. */

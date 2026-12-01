@@ -13,8 +13,9 @@
  * number the code before the study made (commit 5f8f6d3), on gcc and clang.
  * Re-pinned for rules 7 (health grows with the body, 2026-11-27, and dives
  * strike harder to match, 2026-11-28): another world, 120 animals growing to
- * 161. */
-#define SEED_4_96X54 0xc8f7ec547b5fb61fULL
+ * 161. Re-pinned for rules 8 (the steady gene, 2026-12-01): another world,
+ * 112 animals growing to 146. */
+#define SEED_4_96X54 0x38d0a940b036b9a8ULL
 
 static void test_small_world_same_as_before(void)
 {
