@@ -124,8 +124,15 @@ static void test_eat_mate_move(void)
     CHECK(says(&sim, c, "looking for a mate"));
     c->mate_wish = 0;
     c->meal_known = 1;
+    c->genome.g[GENE_PLACE_MEMORY] = 1.0f;
     CHECK(says(&sim, c, "walking to food"));
+    /* A meal place remembered too long ago has faded: no longer food to walk
+     * to. */
+    sim.pool.now = c->meal_at + (uint32_t)creature_place_span(c, &sim.set);
+    CHECK(says(&sim, c, "searching for food"));
     c->meal_known = 0;
+    CHECK(says(&sim, c, "searching for food")); /* hungry */
+    c->energy = creature_mate_needs(c, &sim.set);
     CHECK(says(&sim, c, "wandering"));
     c->current.kind = ACT_TURN_LEFT;
     CHECK(says(&sim, c, "looking around"));

@@ -232,7 +232,8 @@ bool sim_alloc(Sim *s, const Settings *set, int w, int h)
     s->scratch = malloc((size_t)set->pool_capacity * sizeof(*s->scratch));
     if (s->turns == NULL || s->scratch == NULL || s->callers == NULL ||
         s->call_start == NULL || s->call_fill == NULL ||
-        !chronicle_init(&s->chronicle) || !tactics_init(&s->tactics)) {
+        !chronicle_init(&s->chronicle) || !tactics_init(&s->tactics) ||
+        !intents_init(&s->intents, set->pool_capacity)) {
         sim_free(s);
         return false;
     }
@@ -337,6 +338,7 @@ bool sim_reseed(Sim *s, uint64_t seed)
     pool_clear(&s->pool);
     chronicle_clear(&s->chronicle);
     tactics_clear(&s->tactics);
+    intents_clear(&s->intents);
     actions_clear(&s->actions); /* a new world, so nothing done to it yet */
     s->weather = (Weather){0};
     /* The brain's random numbers start over too, so a reseeded Sim and a
@@ -834,6 +836,7 @@ void sim_step(Sim *s)
     if (weather_on) {
         s->set = base;
     }
+    intents_note(&s->intents, s);
 }
 
 void sim_free(Sim *s)
@@ -851,6 +854,7 @@ void sim_free(Sim *s)
     s->scratch = NULL;
     chronicle_free(&s->chronicle);
     tactics_free(&s->tactics);
+    intents_free(&s->intents);
     actions_free(&s->actions);
     pool_free(&s->pool);
     world_free(&s->world);

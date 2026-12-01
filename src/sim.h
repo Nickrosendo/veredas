@@ -13,6 +13,7 @@
 #include "chronicle.h"
 #include "content.h" /* CONTENT_NAME_MAX */
 #include "creature.h"
+#include "intent.h"
 #include "rng.h"
 #include "settings.h"
 #include "stats.h"
@@ -78,6 +79,9 @@ typedef struct Sim {
     /* The tactic watch: neither saved nor fingerprinted, for the same reason,
      * and after a load it starts counting again. */
     TacticWatch tactics;
+    /* Every creature's last few ticks, for the line on what it is doing
+     * (intent.h): neither saved nor fingerprinted, for the same reason. */
+    Intents intents;
     /* What the player did and will do (actions.h): applied at the start of
      * each entry's tick. Saved, so a world code can be made from a loaded world;
      * not fingerprinted, because what an action changed is in the state itself,

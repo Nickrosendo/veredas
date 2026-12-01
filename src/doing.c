@@ -2,9 +2,11 @@
 
 #include <stdbool.h>
 #include <stdio.h> /* snprintf */
+#include <string.h> /* strchr */
 
 #include "brain.h"     /* ACT_ */
 #include "chronicle.h" /* name_from_id */
+#include "intent.h"
 
 /* Light below this is dark (years.h: a third of every day). The pool's light
  * is the one the Sim set for this tick, the light every creature sees by. */
@@ -54,11 +56,138 @@ static const char *rest_text(const Sim *s, const Creature *c)
     return fed ? "resting: not hungry" : "resting";
 }
 
+/* The slot of the living creature with this id within 3 cells of c, on the
+ * ground or in the air, or -1: a fight is always close. */
+static int nearby_id(const Sim *s, const Creature *c, uint32_t id)
+{
+    if (id == 0) {
+        return -1;
+    }
+    for (int dy = -3; dy <= 3; dy++) {
+        for (int dx = -3; dx <= 3; dx++) {
+            int cell = world_idx(&s->world, c->x + dx, c->y + dy);
+            int32_t o = s->world.occupant[cell];
+            if (o >= 0 && s->pool.items[o].alive && s->pool.items[o].id == id) {
+                return o;
+            }
+            for (int k = 0; k < SKY_LAYERS; k++) {
+                if (s->world.sky[k] != NULL) {
+                    int32_t a = s->world.sky[k][cell];
+                    if (a >= 0 && s->pool.items[a].alive &&
+                        s->pool.items[a].id == id) {
+                        return a;
+                    }
+                }
+            }
+        }
+    }
+    return -1;
+}
+
+/* What it is eating: the newest meal in its history that told what it was,
+ * else the bite it would take now. */
+static const char *eating_text(const Sim *s, const Creature *c,
+                               const IntentStep *st, int n)
+{
+    int food = INTENT_FOOD_SOME;
+    for (int i = 0; i < n && food == INTENT_FOOD_SOME; i++) {
+        if (st[i].flags & IN_ATE) {
+            food = st[i].food;
+        }
+    }
+    if (food == INTENT_FOOD_SOME) {
+        int idx = (int)(c - s->pool.items);
+        BiteChoice b = creature_bite_choice(&s->world, &s->pool, idx, &s->set);
+        food = b.kind == BITE_PLANT    ? (b.plankton ? INTENT_FOOD_PLANKTON
+                                          : b.fruit  ? INTENT_FOOD_FRUIT
+                                                     : INTENT_FOOD_LEAVES)
+               : b.kind == BITE_CARRION ? INTENT_FOOD_CARRION
+               : b.kind == BITE_FISH    ? INTENT_FOOD_FISH
+                                        : INTENT_FOOD_SOME;
+    }
+    switch (food) {
+    case INTENT_FOOD_LEAVES:
+        return "grazing";
+    case INTENT_FOOD_FRUIT:
+        return "eating fruit";
+    case INTENT_FOOD_PLANKTON:
+        return "grazing on plankton";
+    case INTENT_FOOD_CARRION:
+        return "feeding on a carcass";
+    case INTENT_FOOD_FISH:
+        return "catching fish";
+    default:
+        return "eating";
+    }
+}
+
+/* A fight it is in, struck this tick or lately: named by whom it struck last,
+ * when that one is still close. */
+static void fight_text(const Sim *s, const Creature *c, const IntentStep *st,
+                       int n, char *out, size_t size)
+{
+    if (c->current.kind == ACT_ATTACK) {
+        attack_text(s, c, out, size);
+        if (strchr(out, ' ') != NULL) {
+            return; /* it has a name */
+        }
+    }
+    const char *verb = creature_is_hunter(c) ? "hunting" : "fighting";
+    for (int i = 0; i < n; i++) {
+        int t = nearby_id(s, c, st[i].target);
+        if (t >= 0) {
+            char name[16];
+            name_from_id(s->pool.items[t].id, name, sizeof(name));
+            snprintf(out, size, "%s %s", verb, name);
+            return;
+        }
+    }
+    snprintf(out, size, "%s", verb);
+}
+
+/* Struck lately by someone, not striking back: running when it moved in the
+ * newest 2 ticks, else under attack, with the attacker's name while close. */
+static void hit_text(const Sim *s, const Creature *c, const IntentStep *st,
+                     int n, char *out, size_t size)
+{
+    bool ran = n > 1 && (st[0].x != st[1].x || st[0].y != st[1].y);
+    if (c->hits_taken > 0) {
+        const Hit *last = &c->recent_hits[(c->hits_taken - 1) % HITS_KEPT];
+        int by = nearby_id(s, c, last->by);
+        if (by >= 0) {
+            char name[16];
+            name_from_id(s->pool.items[by].id, name, sizeof(name));
+            snprintf(out, size, "%s %s", ran ? "running from" : "attacked by",
+                     name);
+            return;
+        }
+    }
+    snprintf(out, size, "%s", ran ? "running away" : "licking its wounds");
+}
+
 void doing_text(const Sim *s, const Creature *c, char *out, size_t size)
 {
+    int idx = (int)(c - s->pool.items);
+    IntentStep st[INTENT_KEEP];
+    int n = intents_recent(&s->intents, idx, c->id, s->tick, st, INTENT_KEEP);
+    int goal = intents_goal(&s->intents, idx, c->id, s->tick);
+    if (n == 0 || goal < 0) {
+        /* No history (a test's creature, the tick after a load): this tick
+         * alone, as its newest step would have been kept. */
+        st[0] = intent_step_now(s, idx);
+        /* Alone, a meal counts only with the bite that took it: a newborn's
+         * since_meal is 0 too. */
+        if (c->current.kind == ACT_BITE && c->since_meal <= 1) {
+            st[0].flags |= IN_ATE;
+        } else {
+            st[0].flags &= (uint8_t)~IN_ATE;
+        }
+        n = 1;
+        goal = (int)intent_classify(s, c, st, n);
+    }
     const char *text = "resting";
-    switch (c->current.kind) {
-    case ACT_SLEEP:
+    switch (goal) {
+    case GOAL_SLEEP:
         if (c->hibernating) {
             text = "hibernating";
         } else if (s->pool.light < DARK_BELOW) {
@@ -67,27 +196,34 @@ void doing_text(const Sim *s, const Creature *c, char *out, size_t size)
             text = "napping";
         }
         break;
-    case ACT_ATTACK:
-        attack_text(s, c, out, size);
-        return; /* the line is written already */
-    case ACT_BITE:
-        text = "eating";
+    case GOAL_FIGHT:
+        fight_text(s, c, st, n, out, size);
+        return;
+    case GOAL_HIT:
+        hit_text(s, c, st, n, out, size);
+        return;
+    case GOAL_EAT:
+        text = eating_text(s, c, st, n);
         break;
-    case ACT_MATE:
+    case GOAL_MATE:
         text = "looking for a mate";
         break;
-    case ACT_MOVE:
-        if (c->mate_wish > 0) {
-            text = "looking for a mate";
-        } else {
-            text = c->meal_known ? "walking to food" : "wandering";
-        }
+    case GOAL_TO_FOOD:
+        text = "walking to food";
         break;
-    case ACT_TURN_LEFT:
-    case ACT_TURN_RIGHT:
+    case GOAL_SEARCH:
+        text = "searching for food";
+        break;
+    case GOAL_TRAVEL:
+        text = "travelling";
+        break;
+    case GOAL_WANDER:
+        text = "wandering";
+        break;
+    case GOAL_LOOK:
         text = "looking around";
         break;
-    default: /* ACT_REST, and any kind a brain should never give */
+    default:
         text = rest_text(s, c);
         break;
     }
