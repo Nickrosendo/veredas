@@ -117,10 +117,11 @@
  * from GitHub run 45260227360's log, gcc and clang alike. For rules 7
  * (2026-11-27) read from GitHub run 46059327916's log, gcc and clang alike,
  * and with its harder dive (2026-11-28) from run 46189425601's, gcc and
- * clang alike. Rules 8's to 12's (the steady gene, the walking search,
- * courtship, the new senses and the day and night rhythm, 2026-12-01 to 03) are still to read from a GitHub run: until then
- * this is rules 7's, which no world matches. */
-#define SEED_7_AFTER_500_CI 0xca87da38b5b4ace3ULL
+ * clang alike. For rules 12 (the meaningful lives plan: the steady gene,
+ * the walking search, courtship, the new senses and the day and night
+ * rhythm, 2026-12-01 to 03) read from GitHub run 47125495872's log, gcc and
+ * clang alike (rules 8 to 11 were never read on GitHub). */
+#define SEED_7_AFTER_500_CI 0x1fd7100a8023370fULL
 
 /* One creature in a bare 16x16 world with the scripted brain, resting for a
  * tick, calling or not. Returns the energy it has left. */
