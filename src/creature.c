@@ -2679,7 +2679,9 @@ bool creature_upkeep(Creature *c, const Settings *s)
     /* B8: fear fades, and the time awake counts up until it sleeps. */
     c->fear *= s->fear_fade;
     if (creature_asleep(c)) {
-        c->awake = 0;
+        /* Paid back a little at a time: a short nap leaves it still tired. */
+        uint16_t back = (uint16_t)s->sleep_recovery;
+        c->awake = c->awake > back ? (uint16_t)(c->awake - back) : 0;
     } else if (c->awake < UINT16_MAX) {
         c->awake++;
     }

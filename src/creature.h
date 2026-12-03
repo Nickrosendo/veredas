@@ -165,7 +165,8 @@ typedef struct {
     /* The meaningful lives plan (B8), all saved and hashed. Its mother (an
      * id and her slot, -1 for none: a founder or a Sandbox gift) as the
      * parent that chose to mate; its fear, 0..1 (SENSE_FEAR); ticks awake since it
-     * last slept, stopping at 65,535; and where it last went to sleep, while
+     * last slept, stopping at 65,535, and paid back sleep_recovery a tick
+     * asleep; and where it last went to sleep, while
      * home_known is 1. */
     uint32_t mother;
     int32_t mother_slot;

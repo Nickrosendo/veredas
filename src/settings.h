@@ -549,6 +549,11 @@ typedef struct {
     int court_ticks;
     /* Fear (B8): the share of it kept from one tick to the next. */
     float fear_fade;
+    /* Sleep pays back tiredness (Creature.awake) this many ticks for every
+     * tick asleep, so a creature awake a whole day needs a night's sleep
+     * (ticks_per_day / sleep_recovery) to be rested (the day and night
+     * rhythm, after B8). */
+    int sleep_recovery;
 } Settings;
 
 Settings settings_default(void);

@@ -792,7 +792,7 @@ static void test_layout_is_as_documented(void)
         return;
     }
     CHECK(memcmp(t.bytes, "VEREDASV", 8) == 0);
-    CHECK(get_le32(t.bytes + OFF_VERSION) == 37);
+    CHECK(get_le32(t.bytes + OFF_VERSION) == 38);
     CHECK(get_le32(t.bytes + OFF_CONTENT) == 0);
     CHECK(get_le32(t.bytes + OFF_WIDTH) == 8);
     CHECK(get_le32(t.bytes + OFF_HEIGHT) == 8);
@@ -1266,8 +1266,8 @@ static void test_content_pack_named(void)
 
 /* Files from before the sea (versions 30 and 31) are refused, with the
  * version in the words (Nicolas, 2026-11-18: refuse old saves); so are those
- * from before the air, fish, the steady gene, courtship and the new senses
- * (32 to 36). */
+ * from before the air, fish, the steady gene, courtship, the new senses and
+ * the day and night rhythm (32 to 37). */
 static void test_older_versions_refused(void)
 {
     Settings set = settings_default();
@@ -1278,12 +1278,12 @@ static void test_older_versions_refused(void)
     size_t len = 0;
     CHECK(save_to_memory(&a, &mem, &len, err, sizeof(err)));
     if (mem != NULL) {
-        for (unsigned char version = 30; version <= 36; version++) {
+        for (unsigned char version = 30; version <= 37; version++) {
             mem[OFF_VERSION] = version;
             Sim b;
             CHECK(!save_from_memory(&b, mem, len, err, sizeof(err)));
             CHECK(strstr(err, "save version 3") != NULL);
-            CHECK(strstr(err, "reads only version 37") != NULL);
+            CHECK(strstr(err, "reads only version 38") != NULL);
         }
         free(mem);
     }

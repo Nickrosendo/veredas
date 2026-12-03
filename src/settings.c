@@ -338,6 +338,7 @@ Settings settings_default(void)
         .aloft_scent = 5,
         .court_ticks = 3,
         .fear_fade = 0.9f,
+        .sleep_recovery = 3,
     };
     return s;
 }
@@ -615,6 +616,7 @@ static const SettingInfo TABLE[] = {
     INT_ROW(court_ticks, 1, 255, "ticks two partners court side by side before a "
                                  "child (1: at once)"),
     FLOAT_ROW(fear_fade, 0, 1, "share of a creature's fear kept a tick"),
+    INT_ROW(sleep_recovery, 1, 65535, "ticks of tiredness a tick asleep pays back"),
 };
 
 int settings_count(void)

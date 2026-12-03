@@ -74,7 +74,9 @@ _Static_assert(sizeof(SAVE_MAGIC_OLD) == SAVE_MAGIC_LEN + 1, "old save marker le
 /* 37: four more kinds of sense (B8: mother, fear, tiredness, home), so
  * longer genomes, their state on every creature and fear_fade. Older files
  * are refused for the same reason. */
-#define SAVE_VERSION 37u
+/* 38: sleep_recovery (the day and night rhythm). Older files are refused
+ * for the same reason. */
+#define SAVE_VERSION 38u
 
 /* No value in a healthy world comes near this. Bounding them keeps sums
  * from reaching infinity, and float-to-int conversions defined. */

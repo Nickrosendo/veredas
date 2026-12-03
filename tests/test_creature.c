@@ -4677,9 +4677,15 @@ static void test_fear_tired_home(void)
     creature_sense(&w, &p, a, &s, &in);
     CHECK(near(in.v[SENSE_HOME_RIGHT], in.v[SENSE_TIRED]));
     CHECK(in.v[SENSE_HOME_LEFT] == 0.0f && in.v[SENSE_HOME_AHEAD] == 0.0f);
+    /* Asleep, it is paid back sleep_recovery ticks a tick, down to 0. */
     c->current.kind = ACT_SLEEP;
     c->hold_left = 5;
+    uint16_t before = c->awake;
     creature_upkeep(c, &s);
+    CHECK(c->awake == before - s.sleep_recovery);
+    for (int k = 0; k < s.ticks_per_day; k++) {
+        creature_upkeep(c, &s);
+    }
     CHECK(c->awake == 0);
     pool_free(&p);
     world_free(&w);

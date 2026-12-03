@@ -110,10 +110,15 @@ static const InstinctWeight INSTINCT[] = {
     /* hidden 4 (B8): afraid. 4 * fear - 2: above 0 from a fear of a half. */
     {true, 4, SENSE_FEAR, 4.0f},
     {true, 4, NET_IN, -2.0f},
-    /* hidden 5 (B8): tired. 4 * tired - 3: above 0 past three quarters of a
-     * day awake. */
+    /* hidden 5 (B8): tired, and sleepier in the dark. 4 * tired - 4 *
+     * light - 1: at noon (light 1) above 0 only past a day and a quarter
+     * awake, at midnight (light 0) past a quarter of one. SENSE_DAY_COS is
+     * the light itself (years_light). At 2.5 and -1.5 creatures slept 1.6
+     * times as much in the dark as in the light, here 2 times, with births
+     * and deaths alike (make balance, 2026-12-03). */
     {true, 5, SENSE_TIRED, 4.0f},
-    {true, 5, NET_IN, -3.0f},
+    {true, 5, SENSE_DAY_COS, -4.0f},
+    {true, 5, NET_IN, -1.0f},
     /* the outputs */
     {false, ACT_BITE, 0, 4.0f},
     {false, ACT_MOVE, 0, -2.0f},
