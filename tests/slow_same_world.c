@@ -18,6 +18,10 @@
  * 1460; for rules 11 (the new senses), 1158 growing to 1480; for rules 12
  * (day and night), 1122 growing to 1416. */
 #define SEED_4_256X144 0x1813438b73c5e18cULL
+/* None pinned yet for GitHub's machines: its CI does not run make test-slow,
+ * so no log has printed this one, on Linux or on Windows. */
+#define SEED_4_256X144_CI 0
+#define SEED_4_256X144_WINDOWS 0
 
 static void test_full_world_same_as_before(void)
 {
@@ -26,11 +30,8 @@ static void test_full_world_same_as_before(void)
     CHECK(before > 1000 && after > 1000);
     printf("seed 4 at 256x144, ticks 401-700: 0x%016llx (%d -> %d animals)\n",
            (unsigned long long)fold, before, after);
-    if (same_world_maths_as_pinned()) {
-        CHECK(fold == SEED_4_256X144);
-    } else {
-        printf("  (another maths library: not compared with the pinned value)\n");
-    }
+    same_world_compare(fold, SEED_4_256X144, SEED_4_256X144_CI,
+                       SEED_4_256X144_WINDOWS);
 }
 
 int main(void)

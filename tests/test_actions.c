@@ -123,6 +123,19 @@ static void test_save_keeps_log(void)
     run_to(&a, 200);
     run_to(&b, 200);
     CHECK(sim_checksum(&a) == sim_checksum(&b));
+    /* The gift's line (Creature.gifts) is saved too, for the carriers count:
+     * saved now, loaded, the same. */
+    CHECK(actions_carriers(&a, GENE_ARMOUR, 1.0f) > 0);
+    CHECK(save_write(&a, SAVE_FILE, err, sizeof(err)));
+    Sim c;
+    CHECK(save_read(&c, SAVE_FILE, err, sizeof(err)));
+    CHECK(actions_carriers(&c, GENE_ARMOUR, 1.0f) ==
+          actions_carriers(&a, GENE_ARMOUR, 1.0f));
+    for (int i = 0; i < a.pool.capacity; i++) {
+        CHECK(a.pool.items[i].gifts == c.pool.items[i].gifts ||
+              !a.pool.items[i].alive);
+    }
+    sim_free(&c);
     sim_free(&a);
     sim_free(&b);
     remove(SAVE_FILE);
@@ -222,6 +235,56 @@ static void test_trait_inherited(void)
     sim_free(&s);
 }
 
+/* A gift marks the line of the creature given it: its children inherit the
+ * mark, and the carriers counted are that line still carrying the value. A
+ * creature with the same gene by nature is not one of them. */
+static void test_gift_line_counted(void)
+{
+    Settings set = settings_default();
+    set.mutation_rate = 0.0f;
+    set.min_creatures = 0;
+    Sim s;
+    CHECK(sim_init(&s, &set, 9, 96, 48));
+    int given = 0, outsider = -1;
+    for (int i = 0; i < s.pool.capacity; i++) {
+        if (!s.pool.items[i].alive) {
+            continue;
+        }
+        if (given < 8) {
+            CHECK(actions_give_trait(&s, s.pool.items[i].id, GENE_LEGS, 0.8125f));
+            given++;
+        } else if (outsider < 0) {
+            outsider = i;
+        }
+    }
+    CHECK(outsider >= 0);
+    CHECK(actions_carriers(&s, GENE_LEGS, 0.8125f) == 0); /* not applied yet */
+    sim_step(&s);
+    CHECK(actions_carriers(&s, GENE_LEGS, 0.8125f) == given);
+    /* The same value by nature, not by the gift: not counted. */
+    s.pool.items[outsider].genome.g[GENE_LEGS] = 0.8125f;
+    CHECK(s.pool.items[outsider].gifts == 0);
+    CHECK(actions_carriers(&s, GENE_LEGS, 0.8125f) == given);
+    uint32_t first_child = s.pool.next_id;
+    run_to(&s, (uint64_t)(2 * set.ticks_per_year));
+    uint64_t mask = actions_gift_mask(&s, GENE_LEGS, 0.8125f, NULL);
+    CHECK(mask == (UINT64_C(1) << given) - 1u);
+    int line = 0, line_children = 0;
+    for (int i = 0; i < s.pool.capacity; i++) {
+        const Creature *c = &s.pool.items[i];
+        if (c->alive && (c->gifts & mask) != 0 &&
+            fabsf(c->genome.g[GENE_LEGS] - 0.8125f) < ACTIONS_CARRIER_TOLERANCE) {
+            line++;
+            line_children += c->id >= first_child;
+        }
+    }
+    CHECK(line_children > 0);
+    CHECK(actions_carriers(&s, GENE_LEGS, 0.8125f) == line);
+    /* Never given in this world: nobody, whatever their genes. */
+    CHECK(actions_carriers(&s, GENE_LEGS, 0.5f) == 0);
+    sim_free(&s);
+}
+
 int main(void)
 {
     test_add_keeps_order();
@@ -232,5 +295,6 @@ int main(void)
     test_trait_changes_only_that_gene();
     test_trait_refusals();
     test_trait_inherited();
+    test_gift_line_counted();
     TEST_SUMMARY();
 }

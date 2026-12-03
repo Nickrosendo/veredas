@@ -357,11 +357,13 @@ static void check_unlike(Notices *n, const Sim *s)
 /* A living carrier of the gift, for the notice to follow. */
 static uint32_t a_carrier(const Sim *s, const PlayerAction *a)
 {
+    bool untracked = false;
+    uint64_t mask = actions_gift_mask(s, a->gene, a->value, &untracked);
     for (int i = 0; i < s->pool.capacity; i++) {
         const Creature *c = &s->pool.items[i];
-        float d = c->genome.g[a->gene] - a->value;
-        if (c->alive && d < ACTIONS_CARRIER_TOLERANCE &&
-            d > -ACTIONS_CARRIER_TOLERANCE) {
+        if (c->alive &&
+            actions_carries_gift(c->genome.g[a->gene], c->gifts, a->value, mask,
+                                 untracked)) {
             return c->id;
         }
     }
@@ -428,16 +430,21 @@ static bool told(ToldList list, uint32_t lineage)
     return false;
 }
 
-/* Whether c's gene is one the player gave: within the carrier tolerance of a
- * gift of that gene. A crossing helped by a gift is not news. */
+/* Whether c's gene is one the player gave: c carries a gift of that gene
+ * (actions_carries_gift: of a line given it, and still near the value). A
+ * crossing helped by a gift is not news. */
 static bool gene_given(const Sim *s, const Creature *c, int gene)
 {
     const ActionLog *log = &s->actions;
     for (int i = 0; i < log->next; i++) {
         const PlayerAction *a = &log->items[i];
-        float d = c->genome.g[gene] - a->value;
-        if (a->kind == ACTION_TRAIT && a->gene == gene &&
-            d < ACTIONS_CARRIER_TOLERANCE && d > -ACTIONS_CARRIER_TOLERANCE) {
+        if (a->kind != ACTION_TRAIT || a->gene != gene) {
+            continue;
+        }
+        bool untracked = false;
+        uint64_t mask = actions_gift_mask(s, gene, a->value, &untracked);
+        if (actions_carries_gift(c->genome.g[gene], c->gifts, a->value, mask,
+                                 untracked)) {
             return true;
         }
     }

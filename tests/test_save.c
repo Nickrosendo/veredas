@@ -620,39 +620,40 @@ enum {
     AT_FAMILY_HUE = 9,
     AT_SEA_LINE = 13,
     AT_AIR_LINE = 14,
-    AT_UP = 15,
-    AT_X = 16,
-    AT_Y = 20,
-    AT_HEADING = 24,
-    AT_ENERGY = 25,
-    AT_HEALTH = 29,
-    AT_GROWN = 33,
-    AT_HITS_TAKEN = 37,
-    AT_RECENT_HITS = 41, /* HITS_KEPT pairs of u32: 64 bytes */
-    AT_AGE = 105,
-    AT_KIND = 109,
-    AT_HOLD = 110,
-    AT_HOLD_LEFT = 112,
-    AT_MOVE_POINTS = 114,
-    AT_MATE_WISH = 118,
-    AT_COURT_WITH = 120, /* courtship (B9): with, slot, at, ticks: 13 bytes */
-    AT_MOTHER = 133, /* B8: mother, mother_slot, fear, awake, home x, y, known: 23 bytes */
-    AT_LEVEL = 156,
-    AT_EATEN = 160,
-    AT_GUT_SEED = 164, /* seven floats: 28 bytes */
-    AT_GUT_TICKS = 192,
-    AT_SINCE_MEAL = 194,
-    AT_MEAL_X = 196,
-    AT_MEAL_Y = 200,
-    AT_MEAL_AT = 204,
-    AT_MEAL_KNOWN = 208,
-    AT_FISH_MEAL_AT = 209,
-    AT_FISH_FED = 213,
-    AT_SLEEP_TICKS = 214,
-    AT_HIBERNATING = 216,
-    AT_CALLING = 217,
-    AT_MEMORY = 218,
-    AT_MIND = 230, /* adjust then trace, MIND_LEN floats each */
+    AT_GIFTS = 15, /* u64 */
+    AT_UP = 23,
+    AT_X = 24,
+    AT_Y = 28,
+    AT_HEADING = 32,
+    AT_ENERGY = 33,
+    AT_HEALTH = 37,
+    AT_GROWN = 41,
+    AT_HITS_TAKEN = 45,
+    AT_RECENT_HITS = 49, /* HITS_KEPT pairs of u32: 64 bytes */
+    AT_AGE = 113,
+    AT_KIND = 117,
+    AT_HOLD = 118,
+    AT_HOLD_LEFT = 120,
+    AT_MOVE_POINTS = 122,
+    AT_MATE_WISH = 126,
+    AT_COURT_WITH = 128, /* courtship (B9): with, slot, at, ticks: 13 bytes */
+    AT_MOTHER = 141, /* B8: mother, mother_slot, fear, awake, home x, y, known: 23 bytes */
+    AT_LEVEL = 164,
+    AT_EATEN = 168,
+    AT_GUT_SEED = 172, /* seven floats: 28 bytes */
+    AT_GUT_TICKS = 200,
+    AT_SINCE_MEAL = 202,
+    AT_MEAL_X = 204,
+    AT_MEAL_Y = 208,
+    AT_MEAL_AT = 212,
+    AT_MEAL_KNOWN = 216,
+    AT_FISH_MEAL_AT = 217,
+    AT_FISH_FED = 221,
+    AT_SLEEP_TICKS = 222,
+    AT_HIBERNATING = 224,
+    AT_CALLING = 225,
+    AT_MEMORY = 226,
+    AT_MIND = 238, /* adjust then trace, MIND_LEN floats each */
     AT_GENOME = AT_MIND + 2 * 4 * MIND_LEN,
     /* The life story: thirteen u32 counts, max_size, flags, two region bytes
      * and region_ticks (61 bytes); then events_noted and 8 events of 13 bytes each
@@ -792,7 +793,7 @@ static void test_layout_is_as_documented(void)
         return;
     }
     CHECK(memcmp(t.bytes, "VEREDASV", 8) == 0);
-    CHECK(get_le32(t.bytes + OFF_VERSION) == 38);
+    CHECK(get_le32(t.bytes + OFF_VERSION) == 39);
     CHECK(get_le32(t.bytes + OFF_CONTENT) == 0);
     CHECK(get_le32(t.bytes + OFF_WIDTH) == 8);
     CHECK(get_le32(t.bytes + OFF_HEIGHT) == 8);
@@ -1278,12 +1279,12 @@ static void test_older_versions_refused(void)
     size_t len = 0;
     CHECK(save_to_memory(&a, &mem, &len, err, sizeof(err)));
     if (mem != NULL) {
-        for (unsigned char version = 30; version <= 37; version++) {
+        for (unsigned char version = 30; version <= 38; version++) {
             mem[OFF_VERSION] = version;
             Sim b;
             CHECK(!save_from_memory(&b, mem, len, err, sizeof(err)));
             CHECK(strstr(err, "save version 3") != NULL);
-            CHECK(strstr(err, "reads only version 38") != NULL);
+            CHECK(strstr(err, "reads only version 39") != NULL);
         }
         free(mem);
     }

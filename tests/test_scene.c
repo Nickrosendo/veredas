@@ -576,10 +576,12 @@ static void test_known_world_pixels(void)
          * same day): another world, the same drawing; compared side by side.
          * And for courtship (rules 10, the same day), and the new senses
          * (rules 11, the same day), and day and night (rules 12,
-         * 2026-12-03), the same way. */
+         * 2026-12-03), the same way. Far re-pinned again when main's every
+         * third pose at Far (the smooth window) was merged in, 2026-12-03:
+         * 52 of 57,600 pixels; compared side by side. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
             0x6b04426896c017c8u, 0x4d13d43015f27c06u,
-            0xb54feb409d744a96u, 0x9a2d64a523cfe065u,
+            0x22f950b9b31030c6u, 0x9a2d64a523cfe065u,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1640,9 +1642,10 @@ static void test_underwater_pixels(void)
      * another place; compared side by side. Again for the walking search
      * (rules 9): another world, another place; compared side by side. And
      * for courtship (rules 10), the new senses (rules 11) and day and night
-     * (rules 12), the same way. */
+     * (rules 12), the same way. Far again for main's every third pose at
+     * Far, merged 2026-12-03: 86 of 57,600 pixels; compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0xcccf6f1363a6085au, 0xb6f2ef8296a74f24u, 0x66282a6fbd38d898u,
+        0xcccf6f1363a6085au, 0xb6f2ef8296a74f24u, 0xa579b21c5ca315au,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -2949,9 +2952,11 @@ static void test_sky_pixels(void)
      * (rules 8, 2026-12-01): another world, another place; compared side by
      * side. Again for the walking search (rules 9): another world, another
      * place; compared side by side. And for courtship (rules 10) and the new
-     * senses (rules 11) and day and night (rules 12), the same way. */
+     * senses (rules 11) and day and night (rules 12), the same way. Far
+     * again for main's every third pose at Far, merged 2026-12-03: 20 of
+     * 57,600 pixels; compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0xd0d1aa46dbf4eb74u, 0x518f0878352f7b58u, 0xdc5f1bda0dba49f5u,
+        0xd0d1aa46dbf4eb74u, 0x518f0878352f7b58u, 0x56dd8c12c742c53fu,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {

@@ -1,6 +1,7 @@
 #include "actions.h"
 
 #include <math.h>   /* fabsf */
+#include <stddef.h> /* ptrdiff_t */
 #include <stdlib.h> /* realloc, free */
 
 #include "genome.h"
@@ -115,6 +116,11 @@ static void apply_trait(Sim *s, const PlayerAction *a)
         c->x = to % s->world.w;
         c->y = to / s->world.w;
     }
+    /* The gift marks its line (Creature.gifts): a is in the log at this index. */
+    ptrdiff_t entry = a - s->actions.items;
+    if (entry >= 0 && entry < ACTIONS_GIFT_LINES) {
+        c->gifts |= UINT64_C(1) << entry;
+    }
     /* A smaller or less armoured body has a lower most health: keep the
      * health it has within the new limit, as a newborn's is. */
     float most = creature_max_health(c, &s->set);
@@ -225,13 +231,50 @@ void actions_apply_due(Sim *s)
     }
 }
 
+uint64_t actions_gift_mask(const Sim *s, int gene, float value, bool *untracked)
+{
+    const ActionLog *log = &s->actions;
+    uint64_t mask = 0;
+    bool past = false;
+    /* Only entries already applied (before next) can have marked anyone. */
+    for (int i = 0; i < log->next; i++) {
+        const PlayerAction *a = &log->items[i];
+        if (a->kind != ACTION_TRAIT || a->gene != gene || a->value != value) {
+            continue;
+        }
+        if (i < ACTIONS_GIFT_LINES) {
+            mask |= UINT64_C(1) << i;
+        } else {
+            past = true;
+        }
+    }
+    if (untracked != NULL) {
+        *untracked = past;
+    }
+    return mask;
+}
+
+bool actions_carries_gift(float gene_now, uint64_t gifts, float value,
+                          uint64_t mask, bool untracked)
+{
+    float d = gene_now - value;
+    bool near = d < ACTIONS_CARRIER_TOLERANCE && d > -ACTIONS_CARRIER_TOLERANCE;
+    return near && (untracked || (gifts & mask) != 0);
+}
+
 int actions_carriers(const Sim *s, int gene, float value)
 {
+    bool untracked = false;
+    uint64_t mask = actions_gift_mask(s, gene, value, &untracked);
+    if (mask == 0 && !untracked) {
+        return 0;
+    }
     int n = 0;
     for (int i = 0; i < s->pool.capacity; i++) {
         const Creature *c = &s->pool.items[i];
         /* A bool used as a number is 0 or 1, so this counts the matches. */
-        n += c->alive && fabsf(c->genome.g[gene] - value) < ACTIONS_CARRIER_TOLERANCE;
+        n += c->alive && actions_carries_gift(c->genome.g[gene], c->gifts, value,
+                                              mask, untracked);
     }
     return n;
 }

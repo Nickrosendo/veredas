@@ -8,11 +8,14 @@
  * number, so a difference on any tick, even one that later evened out, shows.
  *
  * The pinned numbers depend on the maths library, as the seed-7 fingerprint
- * in test_sim.c does: they were made on a machine whose seed-7 fingerprint is
- * test_sim.c's SEED_7_AFTER_500, and are checked only where it is that too.
- * Elsewhere (GitHub's machines, Windows) the number is printed for reading.
- * When the rules change, both pinned numbers change with them, like the
- * seed-7 one.
+ * in test_sim.c does: the same code gives one number on the machine they were
+ * first pinned on and another on GitHub's Linux machines (gcc and clang
+ * alike), and Windows another again. So each test pins up to three numbers,
+ * one per maths library, told apart by the seed-7 fingerprint (test_sim.c's
+ * SEED_7_AFTER_500 and SEED_7_AFTER_500_CI, and GitHub's Windows one, which
+ * test_sim.c does not pin), and compares the one that fits. On a machine whose
+ * seed-7 fingerprint is none of them, the number is printed for reading. When the rules change, the pinned numbers change with
+ * them, like the seed-7 ones; GitHub's are read from a CI run's log.
  */
 #ifndef VEREDAS_SAME_WORLD_H
 #define VEREDAS_SAME_WORLD_H
@@ -23,25 +26,81 @@
 
 #include "settings.h"
 #include "sim.h"
+#include "test.h" /* CHECK */
 
-/* test_sim.c's SEED_7_AFTER_500: seed 7 at 64 by 32 after 500 steps, on the
- * machine the numbers below were pinned on. */
+/* Seed 7 at 64 by 32 after 500 steps: test_sim.c's SEED_7_AFTER_500 and
+ * SEED_7_AFTER_500_CI, on the machine the numbers were first pinned on and on
+ * GitHub's Linux machines, and on GitHub's Windows machine (MSYS2's gcc), the
+ * same in runs 46213759379 and 46257258338, rules 7. This machine's for
+ * rules 12 (the meaningful lives plan, 2026-12-03); the two GitHub numbers
+ * are still rules 7's, to read again from a run: until then GitHub's
+ * machines match none and compare nothing. */
 #define SAME_WORLD_MATHS 0x2e0a84c156a6752cULL
+#define SAME_WORLD_MATHS_CI 0xca87da38b5b4ace3ULL
+#define SAME_WORLD_MATHS_WINDOWS 0x8cd5a5d88d1dd8e4ULL
 
-/* Whether this machine's maths gives the worlds the pinned numbers came from. */
-static bool same_world_maths_as_pinned(void)
+/* Seed 4 at 96 by 54, grown 600 ticks, then 300 ticks compared: rules 7's
+ * world, 120 animals growing to 161. The number the machine the numbers were
+ * first pinned on gives (re-pinned for rules 7: health grows with the body,
+ * 2026-11-27, and dives strike harder to match, 2026-11-28); GitHub's Linux
+ * machines' (gcc and clang alike, read from run 46213759379's log, commit
+ * c39d35a); and GitHub's Windows machine's (MSYS2's gcc, the same in runs
+ * 46213759379 and 46257258338). Here, not in test_same_world.c, since
+ * 2026-11-30: test_preludethread.c compares with them too. */
+/* Re-pinned on this machine for rules 8 to 12 (the meaningful lives plan,
+ * 2026-12-01 to 03): rules 12's world, 114 animals growing to 159. The GitHub
+ * numbers below are still rules 7's. */
+#define SEED_4_96X54 0xbe640898b300c496ULL
+#define SEED_4_96X54_CI 0x785db16f1ca275c1ULL
+#define SEED_4_96X54_WINDOWS 0xf3744c33d26fed4eULL
+
+/* Which maths library this machine has, as far as the pinned numbers go. */
+typedef enum {
+    SAME_WORLD_LOCAL, /* the machine the numbers were first pinned on */
+    SAME_WORLD_CI,    /* GitHub's Linux machines */
+    SAME_WORLD_WINDOWS, /* GitHub's Windows machine */
+    SAME_WORLD_OTHER  /* neither: nothing pinned to compare with */
+} SameWorldMaths;
+
+/* Tells this machine's maths library apart by seed 7's fingerprint. */
+static SameWorldMaths same_world_maths(void)
 {
     Settings set = settings_default();
     Sim s;
     if (!sim_init(&s, &set, 7, 64, 32)) {
-        return false;
+        return SAME_WORLD_OTHER;
     }
     for (int i = 0; i < 500; i++) {
         sim_step(&s);
     }
-    bool same = sim_checksum(&s) == SAME_WORLD_MATHS;
+    uint64_t seven = sim_checksum(&s);
     sim_free(&s);
-    return same;
+    if (seven == SAME_WORLD_MATHS) {
+        return SAME_WORLD_LOCAL;
+    }
+    if (seven == SAME_WORLD_MATHS_CI) {
+        return SAME_WORLD_CI;
+    }
+    return seven == SAME_WORLD_MATHS_WINDOWS ? SAME_WORLD_WINDOWS : SAME_WORLD_OTHER;
+}
+
+/* Checks fold against the number pinned for this machine's maths: local, or
+ * ci or windows where one has been read from GitHub (0 for none yet). Where
+ * nothing is pinned for it, says so instead. Returns whether it compared. */
+static bool same_world_compare(uint64_t fold, uint64_t local, uint64_t ci,
+                               uint64_t windows)
+{
+    SameWorldMaths maths = same_world_maths();
+    uint64_t pinned = maths == SAME_WORLD_LOCAL     ? local
+                      : maths == SAME_WORLD_CI      ? ci
+                      : maths == SAME_WORLD_WINDOWS ? windows
+                                                    : 0;
+    if (pinned == 0) {
+        printf("  (no number pinned for this maths library: not compared)\n");
+        return false;
+    }
+    CHECK(fold == pinned);
+    return true;
 }
 
 /* Grows seed's world, w by h, for grow ticks, then steps it ticks more,

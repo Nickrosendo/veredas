@@ -76,7 +76,11 @@ _Static_assert(sizeof(SAVE_MAGIC_OLD) == SAVE_MAGIC_LEN + 1, "old save marker le
  * are refused for the same reason. */
 /* 38: sleep_recovery (the day and night rhythm). Older files are refused
  * for the same reason. */
-#define SAVE_VERSION 38u
+/* 35 on main, the same day as 35 to 38 here: the player's gifts on every creature's line (Creature.gifts), so a
+ * gift's carriers are its own line. Older files are refused, as before. */
+/* 39: both lines of work together (main's gifts and the meaningful lives
+ * plan's rules 8 to 12). Older files are refused for the same reason. */
+#define SAVE_VERSION 39u
 
 /* No value in a healthy world comes near this. Bounding them keeps sums
  * from reaching infinity, and float-to-int conversions defined. */
@@ -344,6 +348,7 @@ static void put_creature(Writer *w, const Creature *c)
     put_float(w, c->family_hue);
     put_bytes(w, &c->sea_line, 1);
     put_bytes(w, &c->air_line, 1);
+    put_u64(w, c->gifts);
     put_bytes(w, &c->up, 1);
     put_i32(w, c->x);
     put_i32(w, c->y);
@@ -1004,6 +1009,7 @@ static void get_creature(Reader *r, Creature *c, const Settings *set,
     c->family_hue = get_float(r, 0.0f, 1.0f);
     c->sea_line = get_byte(r) != 0 ? 1 : 0;
     c->air_line = get_byte(r) != 0 ? 1 : 0;
+    c->gifts = get_u64(r);
     c->up = get_byte(r);
     c->x = get_i32(r);
     c->y = get_i32(r);

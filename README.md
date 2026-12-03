@@ -107,6 +107,9 @@ their names under them.
 | `s` | save, if started with `--save` |
 | `q`, the window's X | quit (and save, if started with `--save`) |
 
+To play the window on a machine with no display, as an agent would for a
+playtest, see [docs/playtest.md](docs/playtest.md) (`tests/playtest.sh`).
+
 ### On Windows
 
 Download `veredas-window-windows.zip` from the
