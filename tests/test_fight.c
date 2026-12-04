@@ -82,8 +82,8 @@ static void test_cap(void)
     CHECK(near(fight_cap(4.0f, 1.0f, false, &s), 0.5f));
     CHECK(near(fight_cap(10.0f, 1.0f, false, &s), 0.5f));
     CHECK(near(fight_cap(0.5f, 1.0f, false, &s), 0.25f)); /* smaller: the floor */
-    CHECK(near(fight_cap(1.0f, 1.0f, true, &s), 0.6f));
-    CHECK(near(fight_cap(10.0f, 1.0f, true, &s), 0.6f)); /* a dive is a dive */
+    CHECK(near(fight_cap(1.0f, 1.0f, true, &s), s.fight_dive_cap));
+    CHECK(near(fight_cap(10.0f, 1.0f, true, &s), s.fight_dive_cap)); /* a dive is a dive */
     /* No size at all on either side: even, never a division by 0. */
     CHECK(near(fight_cap(0.0f, 0.0f, false, &s), 0.25f));
     CHECK(near(fight_cap(1.0f, 0.0f, false, &s), 0.5f));
@@ -578,6 +578,120 @@ static void test_territory_reused_slot_and_no_grace(void)
     world_free(&w);
 }
 
+/* ---- stoop and grapple: a flyer's fight ---- */
+
+/* two_fighters with a a flyer, up over (3, 3): its strike from there aims at
+ * whoever stands below or ahead, t at (3, 2) ahead. */
+static void flyer_over_prey(World *w, Pool *p, const Settings *s, int *a, int *t)
+{
+    two_fighters(w, p, s, a, t);
+    Creature *c = &p->items[*a];
+    c->genome.g[GENE_WINGS] = 1.0f;
+    w->occupant[world_idx(w, 3, 3)] = -1;
+    w->sky[SKY_LOW][world_idx(w, 3, 3)] = *a;
+    c->up = 1;
+}
+
+/* A dive that lands opens the fight with the talons in: the flyer keeps the
+ * dive's cap against that same animal, and only that one. */
+static void test_dive_grips(void)
+{
+    Settings s = steady_wind();
+    s.attack_steepness = 0.0f;
+    Rng r;
+    rng_seed(&r, 9);
+    World w;
+    Pool p;
+    int a, t;
+    flyer_over_prey(&w, &p, &s, &a, &t);
+    for (int k = 0; k < 50 && p.items[t].hits_taken == 0; k++) {
+        creature_act(&w, &p, a, ATTACK, &s, &r);
+    }
+    CHECK(p.items[t].hits_taken == 1);
+    CHECK(p.items[a].fight_dove == 1);
+    CHECK(p.items[t].fight_dove == 0);
+    CHECK(fight_dove_at(&p, a, t));
+    CHECK(!fight_dove_at(&p, t, a));
+    /* Another animal in t's slot is not gripped. */
+    p.items[t].id += 1000;
+    CHECK(!fight_dove_at(&p, a, t));
+    p.items[t].id -= 1000;
+    fight_end(&p.items[a]);
+    CHECK(p.items[a].fight_dove == 0);
+    pool_free(&p);
+    world_free(&w);
+}
+
+/* Talons in: the flyer, down beside its prey, does not miss and draws no
+ * random number for it; its hit keeps the dive's cap. */
+static void test_talons_do_not_miss(void)
+{
+    Settings s = steady_wind();
+    s.attack_steepness = 16.0f; /* a small attacker would all but never land */
+    Rng r;
+    rng_seed(&r, 9);
+    World w;
+    Pool p;
+    int a, t;
+    two_fighters(&w, &p, &s, &a, &t);
+    p.items[a].genome.g[GENE_WINGS] = 1.0f;
+    p.items[a].genome.g[GENE_SIZE] = 0.0f; /* the smallest body */
+    p.items[t].health = 1000.0f; /* lives through every hit */
+    fight_join(&p, a, t);
+    p.items[a].fight_dove = 1; /* as after its dive */
+    Rng before = r;
+    creature_act(&w, &p, a, ATTACK, &s, &r);
+    CHECK(p.items[t].hits_taken == 1);
+    CHECK(memcmp(&before, &r, sizeof(r)) == 0);
+    pool_free(&p);
+    world_free(&w);
+}
+
+/* The gripped animal cannot walk away: its move fails without a draw, and the
+ * fight goes on. */
+static void test_gripped_cannot_walk_away(void)
+{
+    Settings s = settings_default();
+    Rng r;
+    rng_seed(&r, 9);
+    World w;
+    Pool p;
+    int a, t;
+    two_fighters(&w, &p, &s, &a, &t);
+    p.items[a].genome.g[GENE_WINGS] = 1.0f;
+    fight_join(&p, a, t);
+    p.items[a].fight_dove = 1;
+    Rng before = r;
+    creature_act(&w, &p, t, (Action){.kind = ACT_MOVE, .hold = 1}, &s, &r);
+    CHECK(memcmp(&before, &r, sizeof(r)) == 0);
+    CHECK(p.items[t].x == 3 && p.items[t].y == 2);
+    CHECK(fight_opponent(&w, &p, t, &s) == a);
+    pool_free(&p);
+    world_free(&w);
+}
+
+/* A flyer in a fight on the ground takes off when it moves and the sky above
+ * is free, and up there the fight is over for both. */
+static void test_flyer_takes_off(void)
+{
+    Settings s = settings_default();
+    Rng r;
+    rng_seed(&r, 9);
+    World w;
+    Pool p;
+    int a, t;
+    two_fighters(&w, &p, &s, &a, &t);
+    p.items[a].genome.g[GENE_WINGS] = 1.0f;
+    p.items[a].move_points = 1.0f;
+    fight_join(&p, a, t);
+    creature_act(&w, &p, a, (Action){.kind = ACT_MOVE, .hold = 1}, &s, &r);
+    CHECK(p.items[a].up == 1);
+    CHECK(fight_opponent(&w, &p, a, &s) == -1);
+    CHECK(fight_opponent(&w, &p, t, &s) == -1);
+    pool_free(&p);
+    world_free(&w);
+}
+
 int main(void)
 {
     test_cap();
@@ -598,5 +712,9 @@ int main(void)
     test_territory_strikes_one_that_stays();
     test_territory_spares_one_that_left();
     test_territory_reused_slot_and_no_grace();
+    test_dive_grips();
+    test_talons_do_not_miss();
+    test_gripped_cannot_walk_away();
+    test_flyer_takes_off();
     TEST_SUMMARY();
 }

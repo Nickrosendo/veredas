@@ -182,6 +182,11 @@ typedef struct {
     uint32_t fight_at;
     float wind;
     uint8_t braced;
+    /* 1 when it opened this fight with a dive from the air: a flyer that
+     * stooped, came down beside its prey and fights on with its talons in.
+     * Its strikes at that opponent keep the dive's cap, and a kill in that
+     * fight is a kill from the sky. Saved and hashed (save 41). */
+    uint8_t fight_dove;
     /* The territorial drive's warning (rules 14, fight.h): the stranger it
      * threatened (an id and its slot; slot -1 for none) and the low 32 bits of
      * the tick it did. The drive strikes only if that stranger is still beside

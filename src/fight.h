@@ -4,7 +4,11 @@
  * engaged, its brain's usual actions mean something in the fight (creature_act):
  * an attack strikes the opponent, a rest braces, a move tries to break away.
  * A hit takes at most a share of the target's health (the cap), and wind,
- * spent by swings and hits, scales the odds of landing one. No new senses and
+ * spent by swings and hits, scales the odds of landing one. A flyer's move
+ * in a fight takes it up when the sky above is free, which ends the fight.
+ * Stoop and grapple: a flyer that opened a fight with a dive keeps the dive's
+ * cap against that animal on the ground and does not miss it, and the animal
+ * it grips cannot walk away (it can still brace or strike back). No new senses and
  * no new brain outputs: prices and chances only, nothing scripted.
  *
  * Only reads and small writes on creatures; creature.c does the acting.
@@ -39,6 +43,10 @@ int fight_opponent(const World *w, const Pool *p, int idx, const Settings *s);
 void fight_join(Pool *p, int a, int b);
 /* Ends c's side of a fight: no opponent. */
 void fight_end(Creature *c);
+/* Whether creature idx opened its fight with the creature in slot with a dive
+ * from the air, and still fights that same animal (the slot and its id): its
+ * talons are in, so its strikes there keep fight_dive_cap. Reads only. */
+bool fight_dove_at(const Pool *p, int idx, int slot);
 /* What c's wind leaves of its odds of landing a hit: 0.5 + 0.5 * wind, so
  * half out of breath and whole when rested. */
 float fight_hit_share(const Creature *c);

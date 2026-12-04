@@ -938,6 +938,7 @@ static uint64_t hash_creature(uint64_t hash, const Creature *c)
     hash = fnv1a(hash, &c->fight_at, sizeof(c->fight_at));
     hash = fnv1a(hash, &c->wind, sizeof(c->wind));
     hash = fnv1a(hash, &c->braced, sizeof(c->braced));
+    hash = fnv1a(hash, &c->fight_dove, sizeof(c->fight_dove));
     hash = fnv1a(hash, &c->warn_with, sizeof(c->warn_with));
     hash = fnv1a(hash, &c->warn_slot, sizeof(c->warn_slot));
     hash = fnv1a(hash, &c->warn_at, sizeof(c->warn_at));

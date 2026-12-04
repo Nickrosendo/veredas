@@ -1586,10 +1586,10 @@ static void note_hunt(Pool *p, Creature *c, const Creature *target, uint8_t kind
  * fight_cap), then cut to brace_damage if the target is braced. The cap comes
  * after weapon and armour, so they still decide how close a hit gets to it. */
 static float landed_damage(const Creature *c, const Creature *target, float a,
-                           const Settings *s)
+                           bool from_sky, const Settings *s)
 {
     float hit = hit_damage(c, target, a, s);
-    float cap = fight_cap(a, creature_size(target, s), c->up > 0, s) *
+    float cap = fight_cap(a, creature_size(target, s), from_sky, s) *
                 creature_max_health(target, s);
     if (hit > cap) {
         hit = cap;
@@ -1626,13 +1626,20 @@ static int strike(const World *w, Pool *p, int idx, int slot, const Settings *s,
     int others = creature_others_recently(target, c->id, p->now, s->gang_window);
     float chance = attack_odds(a, creature_size(target, s), s->attack_steepness,
                                others, s->gang_bonus) * share;
-    if (rng_unit(r) < chance && !dodged(target, s, r)) {
+    /* Talons in: a flyer that stooped on this animal and grips it beside it
+     * does not miss. Nothing is in doubt, so nothing is drawn; || stops at a
+     * true left side. */
+    bool gripped = fight_dove_at(p, idx, slot);
+    if (gripped || (rng_unit(r) < chance && !dodged(target, s, r))) {
         float before = target->health;
         if (dive_at_walker) {
             p->dive_hits_land++;
             p->dive_hit_share_sum += before / creature_max_health(target, s);
         }
-        target->health -= landed_damage(c, target, a, s);
+        /* From the sky: a dive now, or a flyer that stooped on this same
+         * animal and fights on beside it with its talons in. */
+        bool from_sky = c->up > 0 || fight_dove_at(p, idx, slot);
+        target->health -= landed_damage(c, target, a, from_sky, s);
         target->hurt_tick += before - target->health;
         target->wind = clamp01(target->wind - s->wind_hit_cost);
         record_hit(p, c, target, before, s); /* reads the ring before the hit */
@@ -1641,8 +1648,9 @@ static int strike(const World *w, Pool *p, int idx, int slot, const Settings *s,
             creature_sea_body(target)) {
             p->sea_kills++; /* a measure for the sea verdict, read by no rule */
         }
-        if (killed && c->up > 0) {
-            /* Measures for the hunting verdict, read by no rule. */
+        if (killed && from_sky) {
+            /* Measures for the hunting verdict, read by no rule: a kill from
+             * the sky, by the dive itself or by the talons that followed it. */
             p->dive_kills++;
             p->dive_kills_land += creature_habitat(target) == HABITAT_LAND;
             note_hunt(p, c, target, HUNT_DIVE);
@@ -2700,6 +2708,11 @@ static void break_away(World *w, Pool *p, int idx, int opponent,
 {
     Creature *c = &p->items[idx];
     Creature *o = &p->items[opponent];
+    /* Gripped: a flyer that stooped on it has its talons in, and there is
+     * no walking away from that. It can still brace or strike back. */
+    if (fight_dove_at(p, opponent, idx)) {
+        return;
+    }
     int dir = 0;
     int to = escape_cell(w, c, o, &dir);
     if (to < 0 || rng_unit(r) >= fight_escape_chance(c, o, s)) {
@@ -2748,6 +2761,15 @@ static bool act_in_fight(World *w, Pool *p, int idx, int opponent, Action a,
         c->wind = clamp01(c->wind + s->brace_wind);
         return true;
     case ACT_MOVE:
+        /* A flyer with the air above it free takes off, as any move of a
+         * flyer on the ground does (act_move): up there the fight is over
+         * (fight_opponent), and it can stoop again. Its wings are its way out;
+         * only a walker, or a flyer under a taken sky, tries to break away on
+         * foot. */
+        if (creature_flyer(c) &&
+            w->sky[SKY_LOW][world_idx(w, c->x, c->y)] < 0) {
+            return false;
+        }
         break_away(w, p, idx, opponent, s, r);
         return true;
     default:

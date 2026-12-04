@@ -353,7 +353,11 @@ Settings settings_default(void)
         .fight_hit_cap = 0.25f,
         .fight_hit_cap_big = 0.5f,
         .fight_big_ratio = 4.0f,
-        .fight_dive_cap = 0.6f,
+        /* A stoop takes most of an unhurt body but never all of it: the kill
+         * comes a moment later, from the talons on the ground (fight.h). 0.6
+         * left the prey too much to finish; dives of walkers fell from 1,468
+         * to 173 over the hunting verdict's 15 worlds (2026-12-04). */
+        .fight_dive_cap = 0.85f,
         .wind_strike_cost = 0.08f,
         .wind_hit_cost = 0.05f,
         .wind_regen = 0.04f,

@@ -73,6 +73,12 @@ void fight_join(Pool *p, int a, int b)
     }
     Creature *x = &p->items[a];
     Creature *y = &p->items[b];
+    /* Each side keeps its dive only while it fights the same animal; a's swing
+     * now is a dive if a is up in the air. Read before the links change. */
+    bool x_dove = x->up > 0 || (fight_dove_at(p, a, b) && x->fight_dove);
+    bool y_dove = fight_dove_at(p, b, a) && y->fight_dove;
+    x->fight_dove = x_dove ? 1 : 0;
+    y->fight_dove = y_dove ? 1 : 0;
     x->fight_with = y->id;
     x->fight_slot = b;
     x->fight_at = p->now;
@@ -85,6 +91,14 @@ void fight_end(Creature *c)
 {
     c->fight_with = 0;
     c->fight_slot = -1;
+    c->fight_dove = 0;
+}
+
+bool fight_dove_at(const Pool *p, int idx, int slot)
+{
+    const Creature *c = &p->items[idx];
+    return c->fight_dove && c->fight_slot == slot && slot >= 0 &&
+           c->fight_with == p->items[slot].id;
 }
 
 float fight_hit_share(const Creature *c)

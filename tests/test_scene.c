@@ -584,11 +584,12 @@ static void test_known_world_pixels(void)
          * 14, 2026-12-04): another world, the same drawing (no drawing code
          * changed since rules 13's pin); 7 to 11 % of pixels moved, all of
          * them animals; old and new written out and compared side by side.
-         * Again the same day for the territorial warning and faster healing:
+         * Again the same day for the territorial warning, faster healing and the
+         * stoop that grips:
          * another world, no drawing file changed; not compared side by side. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0x87be35573d45b6beu, 0xa199063383099c08u,
-            0x431a2277ab265881u, 0xa57dcda2a1722f25u,
+            0x5dc3aa743adb9a0fu, 0xb2e11557b398deb9u,
+            0xadc39f219811fc50u, 0x207473315c777b85u,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1654,10 +1655,11 @@ static void test_underwater_pixels(void)
      * Noticing attacks (rules 13) and longer fights (rules 14, 2026-12-04),
      * the same way: another world, so another first sea body and another
      * place; old and new written out and compared side by side. Again the
-     * same day for the territorial warning and faster healing: another world,
+     * same day for the territorial warning, faster healing and the
+         * stoop that grips: another world,
      * no drawing file changed; not compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0x7d2ec9d817861ae7u, 0x1e000e5505938266u, 0x2da6987a931893c3u,
+        0xa896d3f237bb5e9cu, 0x984f47d26439d537u, 0xddd74a07598291edu,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -2969,11 +2971,11 @@ static void test_sky_pixels(void)
      * 57,600 pixels; compared side by side. Noticing attacks (rules 13) and
      * longer fights (rules 14, 2026-12-04), the same way: another world, so
      * another first flyer, over land now; old and new written out and
-     * compared side by side. Again the same day for the territorial warning
-     * and faster healing: another world, no drawing file changed; not
+     * compared side by side. Again the same day for the territorial warning,
+     * faster healing and the stoop that grips: another world, no drawing file changed; not
      * compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0xf9d6d9d67d903f1du, 0x01d5bdc1bcee5259u, 0x20407c64b0b93e61u,
+        0x97a1a1b4a4071e2fu, 0x6a0b568e12416f2fu, 0x0f6b4e7d27ea3091u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {

@@ -651,7 +651,7 @@ fight_hit_cap_big = 0.5
 fight_big_ratio = 4
 
 # the same cap for a strike from the air (0 to 1)
-fight_dive_cap = 0.6
+fight_dive_cap = 0.85
 
 # wind an attack spends, hit or miss (0 to 1)
 wind_strike_cost = 0.08

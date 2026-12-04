@@ -104,9 +104,10 @@
  * back a little at a time and the dark makes it sleepier (rules 12); then noticing an attack
  * nearby, remembering it and warning relatives (rules 13); then longer fights:
  * hits are capped, fighters tire, brace and break away, the territorial drive
- * warns before it strikes and wounds heal faster (rules 14).
+ * warns before it strikes, wounds heal faster, and a flyer that stoops grips
+ * its prey (rules 14).
  */
-#define SEED_7_AFTER_500 0xf9f6f19a7e596b05ULL
+#define SEED_7_AFTER_500 0x74f3a83441b51de6ULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
  * (found 2026-11-19: the runner image changed, and the old code's pin failed
