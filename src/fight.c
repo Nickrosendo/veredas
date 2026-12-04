@@ -73,12 +73,20 @@ void fight_join(Pool *p, int a, int b)
     }
     Creature *x = &p->items[a];
     Creature *y = &p->items[b];
-    /* Each side keeps its dive only while it fights the same animal; a's swing
-     * now is a dive if a is up in the air. Read before the links change. */
-    bool x_dove = x->up > 0 || (fight_dove_at(p, a, b) && x->fight_dove);
-    bool y_dove = fight_dove_at(p, b, a) && y->fight_dove;
-    x->fight_dove = x_dove ? 1 : 0;
-    y->fight_dove = y_dove ? 1 : 0;
+    /* Each side keeps its grip only while it fights the same animal. a's
+     * landed hit now grips with talons if a struck from the air, with jaws if
+     * a is a sea hunter that bit a sea animal. Read before the links change;
+     * the numbers are 0 to 2, so they fit the uint8_t. */
+    int x_grip = fight_grip_at(p, a, b);
+    if (x->up > 0) {
+        x_grip = GRIP_TALONS;
+    } else if (x_grip == GRIP_NONE && creature_is_hunter(x) &&
+               creature_sea_body(x) && creature_sea_body(y)) {
+        x_grip = GRIP_JAWS;
+    }
+    int y_grip = fight_grip_at(p, b, a);
+    x->fight_grip = (uint8_t)x_grip;
+    y->fight_grip = (uint8_t)y_grip;
     x->fight_with = y->id;
     x->fight_slot = b;
     x->fight_at = p->now;
@@ -91,14 +99,15 @@ void fight_end(Creature *c)
 {
     c->fight_with = 0;
     c->fight_slot = -1;
-    c->fight_dove = 0;
+    c->fight_grip = GRIP_NONE;
 }
 
-bool fight_dove_at(const Pool *p, int idx, int slot)
+int fight_grip_at(const Pool *p, int idx, int slot)
 {
     const Creature *c = &p->items[idx];
-    return c->fight_dove && c->fight_slot == slot && slot >= 0 &&
-           c->fight_with == p->items[slot].id;
+    bool same = c->fight_slot == slot && slot >= 0 &&
+                c->fight_with == p->items[slot].id;
+    return same ? c->fight_grip : GRIP_NONE;
 }
 
 float fight_hit_share(const Creature *c)

@@ -608,16 +608,16 @@ static void test_dive_grips(void)
         creature_act(&w, &p, a, ATTACK, &s, &r);
     }
     CHECK(p.items[t].hits_taken == 1);
-    CHECK(p.items[a].fight_dove == 1);
-    CHECK(p.items[t].fight_dove == 0);
-    CHECK(fight_dove_at(&p, a, t));
-    CHECK(!fight_dove_at(&p, t, a));
+    CHECK(p.items[a].fight_grip == GRIP_TALONS);
+    CHECK(p.items[t].fight_grip == GRIP_NONE);
+    CHECK(fight_grip_at(&p, a, t) == GRIP_TALONS);
+    CHECK(fight_grip_at(&p, t, a) == GRIP_NONE);
     /* Another animal in t's slot is not gripped. */
     p.items[t].id += 1000;
-    CHECK(!fight_dove_at(&p, a, t));
+    CHECK(fight_grip_at(&p, a, t) != GRIP_TALONS);
     p.items[t].id -= 1000;
     fight_end(&p.items[a]);
-    CHECK(p.items[a].fight_dove == 0);
+    CHECK(p.items[a].fight_grip == GRIP_NONE);
     pool_free(&p);
     world_free(&w);
 }
@@ -638,7 +638,7 @@ static void test_talons_do_not_miss(void)
     p.items[a].genome.g[GENE_SIZE] = 0.0f; /* the smallest body */
     p.items[t].health = 1000.0f; /* lives through every hit */
     fight_join(&p, a, t);
-    p.items[a].fight_dove = 1; /* as after its dive */
+    p.items[a].fight_grip = GRIP_TALONS; /* as after its dive */
     Rng before = r;
     creature_act(&w, &p, a, ATTACK, &s, &r);
     CHECK(p.items[t].hits_taken == 1);
@@ -660,7 +660,7 @@ static void test_gripped_cannot_walk_away(void)
     two_fighters(&w, &p, &s, &a, &t);
     p.items[a].genome.g[GENE_WINGS] = 1.0f;
     fight_join(&p, a, t);
-    p.items[a].fight_dove = 1;
+    p.items[a].fight_grip = GRIP_TALONS;
     Rng before = r;
     creature_act(&w, &p, t, (Action){.kind = ACT_MOVE, .hold = 1}, &s, &r);
     CHECK(memcmp(&before, &r, sizeof(r)) == 0);
@@ -692,6 +692,50 @@ static void test_flyer_takes_off(void)
     world_free(&w);
 }
 
+/* A sea hunter that bites a sea animal holds it with its jaws: the held
+ * animal cannot swim away, but the hunter's bites must still land (a draw),
+ * and keep the ordinary cap. */
+static void test_jaws_hold(void)
+{
+    Settings s = steady_wind();
+    s.attack_steepness = 0.0f;
+    Rng r;
+    rng_seed(&r, 9);
+    World w;
+    Pool p;
+    int a, t;
+    two_fighters(&w, &p, &s, &a, &t);
+    for (int i = 0; i < 8 * 8; i++) {
+        w.terrain[i] = TERRAIN_WATER;
+    }
+    p.items[a].genome.g[GENE_SWIM] = 1.0f;
+    p.items[a].genome.g[GENE_MEAT] = 1.0f; /* a hunter */
+    p.items[a].genome.g[GENE_LEAF] = 0.0f;
+    p.items[t].genome.g[GENE_SWIM] = 1.0f;
+    p.items[t].health = 1000.0f;
+    for (int k = 0; k < 50 && p.items[t].hits_taken == 0; k++) {
+        creature_act(&w, &p, a, ATTACK, &s, &r);
+    }
+    CHECK(p.items[t].hits_taken == 1);
+    CHECK(fight_grip_at(&p, a, t) == GRIP_JAWS);
+    /* It cannot swim off, and no number is drawn for trying. */
+    Rng before = r;
+    creature_act(&w, &p, t, (Action){.kind = ACT_MOVE, .hold = 1}, &s, &r);
+    CHECK(memcmp(&before, &r, sizeof(r)) == 0);
+    CHECK(fight_opponent(&w, &p, t, &s) == a);
+    /* Its next bite still draws: jaws hold, they do not aim. */
+    before = r;
+    creature_act(&w, &p, a, ATTACK, &s, &r);
+    CHECK(memcmp(&before, &r, sizeof(r)) != 0);
+    /* A land hunter's bite holds nothing. */
+    fight_end(&p.items[a]);
+    p.items[a].genome.g[GENE_SWIM] = 0.0f;
+    fight_join(&p, a, t);
+    CHECK(fight_grip_at(&p, a, t) == GRIP_NONE);
+    pool_free(&p);
+    world_free(&w);
+}
+
 int main(void)
 {
     test_cap();
@@ -716,5 +760,6 @@ int main(void)
     test_talons_do_not_miss();
     test_gripped_cannot_walk_away();
     test_flyer_takes_off();
+    test_jaws_hold();
     TEST_SUMMARY();
 }

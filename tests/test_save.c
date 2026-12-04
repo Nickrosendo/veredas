@@ -1314,7 +1314,7 @@ static void test_fight_saved(void)
         f->warn_with = f->fight_with;
         f->warn_slot = f->fight_slot;
         f->warn_at = a.pool.now;
-        f->fight_dove = 1; /* and as if it had opened the fight with a dive */
+        f->fight_grip = GRIP_JAWS; /* and as if it had opened the fight with a dive */
     }
     CHECK(save_write(&a, SAVE_FILE, err, sizeof(err)));
     CHECK(save_read(&b, SAVE_FILE, err, sizeof(err)));
@@ -1329,7 +1329,7 @@ static void test_fight_saved(void)
         CHECK(d->warn_with == c->warn_with);
         CHECK(d->warn_slot == c->warn_slot);
         CHECK(d->warn_at == c->warn_at);
-        CHECK(d->fight_dove == 1);
+        CHECK(d->fight_grip == GRIP_JAWS);
         /* fight_opponent is not asked of b here: it reads the pool's clock
          * (Pool.now), which is not saved but set again at the start of every
          * tick, so a loaded world's says 0 until it steps. The ticks below

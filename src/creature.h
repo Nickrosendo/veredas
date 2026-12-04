@@ -182,11 +182,14 @@ typedef struct {
     uint32_t fight_at;
     float wind;
     uint8_t braced;
-    /* 1 when it opened this fight with a dive from the air: a flyer that
-     * stooped, came down beside its prey and fights on with its talons in.
-     * Its strikes at that opponent keep the dive's cap, and a kill in that
-     * fight is a kill from the sky. Saved and hashed (save 41). */
-    uint8_t fight_dove;
+    /* How it holds the animal it fights, a GRIP_ value (fight.h): GRIP_TALONS
+     * when it opened the fight with a dive from the air (a flyer that stooped,
+     * came down beside its prey and fights on with its talons in: its strikes
+     * keep the dive's cap, and a kill is a kill from the sky); GRIP_JAWS when
+     * it is a sea hunter that bit a sea animal (it holds on in the water);
+     * GRIP_NONE otherwise. Kept only while it fights that same animal. Saved
+     * and hashed (save 41). */
+    uint8_t fight_grip;
     /* The territorial drive's warning (rules 14, fight.h): the stranger it
      * threatened (an id and its slot; slot -1 for none) and the low 32 bits of
      * the tick it did. The drive strikes only if that stranger is still beside

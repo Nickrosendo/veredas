@@ -1628,8 +1628,9 @@ static int strike(const World *w, Pool *p, int idx, int slot, const Settings *s,
                                others, s->gang_bonus) * share;
     /* Talons in: a flyer that stooped on this animal and grips it beside it
      * does not miss. Nothing is in doubt, so nothing is drawn; || stops at a
-     * true left side. */
-    bool gripped = fight_dove_at(p, idx, slot);
+     * true left side. Jaws hold the prey in place but each bite must still
+     * land. */
+    bool gripped = fight_grip_at(p, idx, slot) == GRIP_TALONS;
     if (gripped || (rng_unit(r) < chance && !dodged(target, s, r))) {
         float before = target->health;
         if (dive_at_walker) {
@@ -1638,7 +1639,7 @@ static int strike(const World *w, Pool *p, int idx, int slot, const Settings *s,
         }
         /* From the sky: a dive now, or a flyer that stooped on this same
          * animal and fights on beside it with its talons in. */
-        bool from_sky = c->up > 0 || fight_dove_at(p, idx, slot);
+        bool from_sky = c->up > 0 || fight_grip_at(p, idx, slot) == GRIP_TALONS;
         target->health -= landed_damage(c, target, a, from_sky, s);
         target->hurt_tick += before - target->health;
         target->wind = clamp01(target->wind - s->wind_hit_cost);
@@ -2708,9 +2709,10 @@ static void break_away(World *w, Pool *p, int idx, int opponent,
 {
     Creature *c = &p->items[idx];
     Creature *o = &p->items[opponent];
-    /* Gripped: a flyer that stooped on it has its talons in, and there is
-     * no walking away from that. It can still brace or strike back. */
-    if (fight_dove_at(p, opponent, idx)) {
+    /* Held: a flyer that stooped on it has its talons in, or a sea hunter its
+     * jaws, and there is no walking or swimming away from that. It can still
+     * brace or strike back. */
+    if (fight_grip_at(p, opponent, idx) != GRIP_NONE) {
         return;
     }
     int dir = 0;

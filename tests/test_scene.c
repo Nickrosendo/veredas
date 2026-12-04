@@ -585,11 +585,12 @@ static void test_known_world_pixels(void)
          * changed since rules 13's pin); 7 to 11 % of pixels moved, all of
          * them animals; old and new written out and compared side by side.
          * Again the same day for the territorial warning, faster healing and the
-         * stoop that grips:
+         * stoop that grips and the sea
+         * hunter's jaws:
          * another world, no drawing file changed; not compared side by side. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0x5dc3aa743adb9a0fu, 0xb2e11557b398deb9u,
-            0xadc39f219811fc50u, 0x207473315c777b85u,
+            0xd26a58aa38f0b187u, 0xc82d2af0858ef989u,
+            0x8d344036add318c1u, 0x5e1978a83390d62du,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1659,7 +1660,7 @@ static void test_underwater_pixels(void)
          * stoop that grips: another world,
      * no drawing file changed; not compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0xa896d3f237bb5e9cu, 0x984f47d26439d537u, 0xddd74a07598291edu,
+        0x72f3e82817d5d0e8u, 0x28031339cbb69a8cu, 0x5a12db225a756f6au,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -2975,7 +2976,7 @@ static void test_sky_pixels(void)
      * faster healing and the stoop that grips: another world, no drawing file changed; not
      * compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0x97a1a1b4a4071e2fu, 0x6a0b568e12416f2fu, 0x0f6b4e7d27ea3091u,
+        0x3b288d44575e4accu, 0x90d6b06150d3ef73u, 0xc83dbb99a1d271e8u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {

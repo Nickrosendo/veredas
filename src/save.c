@@ -17,6 +17,7 @@
 
 #include "climate.h" /* REGION_NONE, REGION_COUNT */
 #include "content.h" /* CONTENT_NAME_MAX, content_has */
+#include "fight.h"   /* GRIP_ values */
 #include "options.h" /* OPTIONS_MAX_SIDE */
 
 /*
@@ -385,7 +386,7 @@ static void put_creature(Writer *w, const Creature *c)
     put_u32(w, c->fight_at);
     put_float(w, c->wind);
     put_bytes(w, &c->braced, 1);
-    put_bytes(w, &c->fight_dove, 1);
+    put_bytes(w, &c->fight_grip, 1);
     put_u32(w, c->warn_with);
     put_u32(w, (uint32_t)c->warn_slot);
     put_u32(w, c->warn_at);
@@ -1065,7 +1066,9 @@ static void get_creature(Reader *r, Creature *c, const Settings *set,
     c->fight_at = get_u32(r);
     c->wind = get_float(r, 0.0f, 1.0f);
     c->braced = get_byte(r) != 0 ? 1 : 0;
-    c->fight_dove = get_byte(r) != 0 ? 1 : 0;
+    /* A GRIP_ value; anything else from a damaged file holds nothing. */
+    uint8_t grip = get_byte(r);
+    c->fight_grip = grip <= GRIP_JAWS ? grip : GRIP_NONE;
     /* The territorial drive's warning, checked the same way: a slot out of
      * range has warned nobody. */
     c->warn_with = get_u32(r);

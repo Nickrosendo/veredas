@@ -8,7 +8,9 @@
  * in a fight takes it up when the sky above is free, which ends the fight.
  * Stoop and grapple: a flyer that opened a fight with a dive keeps the dive's
  * cap against that animal on the ground and does not miss it, and the animal
- * it grips cannot walk away (it can still brace or strike back). No new senses and
+ * it grips cannot walk away (it can still brace or strike back). A sea hunter
+ * that bites a sea animal holds it the same way, with its jaws, but without
+ * the dive's cap or the sure strike. No new senses and
  * no new brain outputs: prices and chances only, nothing scripted.
  *
  * Only reads and small writes on creatures; creature.c does the acting.
@@ -43,10 +45,21 @@ int fight_opponent(const World *w, const Pool *p, int idx, const Settings *s);
 void fight_join(Pool *p, int a, int b);
 /* Ends c's side of a fight: no opponent. */
 void fight_end(Creature *c);
-/* Whether creature idx opened its fight with the creature in slot with a dive
- * from the air, and still fights that same animal (the slot and its id): its
- * talons are in, so its strikes there keep fight_dive_cap. Reads only. */
-bool fight_dove_at(const Pool *p, int idx, int slot);
+/* The ways one animal can hold another in a fight (Creature.fight_grip). The
+ * held animal cannot walk or swim away from its holder (it can still brace or
+ * strike back). */
+enum {
+    GRIP_NONE = 0,
+    /* A flyer that stooped on it: its strikes keep the dive's cap and do not
+     * miss, and a kill is a kill from the sky. */
+    GRIP_TALONS = 1,
+    /* A sea hunter that bit a sea animal: it holds on in open water, where
+     * prey would otherwise swim off and heal; each bite must still land. */
+    GRIP_JAWS = 2
+};
+/* How creature idx holds the creature in slot: a GRIP_ value, GRIP_NONE
+ * unless it holds that same animal still (the slot and its id). Reads only. */
+int fight_grip_at(const Pool *p, int idx, int slot);
 /* What c's wind leaves of its odds of landing a hit: 0.5 + 0.5 * wind, so
  * half out of breath and whole when rested. */
 float fight_hit_share(const Creature *c);
