@@ -84,7 +84,8 @@ _Static_assert(sizeof(SAVE_MAGIC_OLD) == SAVE_MAGIC_LEN + 1, "old save marker le
  * senses, so longer genomes, its settings, and scatters in the life story).
  * Older files are refused for the same reason. */
 /* 41: longer fights (rules 14: each creature's opponent, the tick of their
- * last hit, its wind and its brace, and the fight's settings). Older files are
+ * last hit, its wind and its brace, the territorial drive's warning, and the
+ * fight's settings). Older files are
  * refused for the same reason. */
 #define SAVE_VERSION 41u
 
@@ -383,6 +384,9 @@ static void put_creature(Writer *w, const Creature *c)
     put_u32(w, c->fight_at);
     put_float(w, c->wind);
     put_bytes(w, &c->braced, 1);
+    put_u32(w, c->warn_with);
+    put_u32(w, (uint32_t)c->warn_slot);
+    put_u32(w, c->warn_at);
     put_u32(w, c->mother);
     put_u32(w, (uint32_t)c->mother_slot);
     put_float(w, c->fear);
@@ -1059,6 +1063,12 @@ static void get_creature(Reader *r, Creature *c, const Settings *set,
     c->fight_at = get_u32(r);
     c->wind = get_float(r, 0.0f, 1.0f);
     c->braced = get_byte(r) != 0 ? 1 : 0;
+    /* The territorial drive's warning, checked the same way: a slot out of
+     * range has warned nobody. */
+    c->warn_with = get_u32(r);
+    uint32_t warn_slot = get_u32(r);
+    c->warn_slot = warn_slot < (uint32_t)set->pool_capacity ? (int32_t)warn_slot : -1;
+    c->warn_at = get_u32(r);
     c->mother = get_u32(r);
     uint32_t mother_slot = get_u32(r);
     c->mother_slot = mother_slot < (uint32_t)set->pool_capacity ? (int32_t)mother_slot : -1;

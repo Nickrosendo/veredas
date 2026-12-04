@@ -17,7 +17,11 @@
  *
  * Prints, one line each:
  *   FIGHT    the bars: one_hit_share, median_ticks_equal, escape_share,
- *            underdog_share, wound_deaths_land
+ *            underdog_share, wound_deaths_land, walkers at the end, then
+ *            escape_share_two (escapes among fights of two landed hits or
+ *            more, the bar since Nicolas's decision of 2026-12-04) and
+ *            hunting_kills (meat-eaters' chosen kills, the bar that replaced
+ *            walkers' wound deaths the same day)
  *   HITS     deaths by wounds by hits in the last 20 ticks of life
  *   KILLERS  who dealt the deadly hit: a meat-eater hunting (a strike it chose,
  *            ground or dive), the territorial drive (a reflex, by anyone), or a
@@ -26,6 +30,7 @@
  *   AFRAID   the share of plant-eaters' ticks spent afraid (Creature.danger)
  *   STOP     the plan's stop rule: fewer than 5 meat-eaters for 1,000 ticks
  *            in a row after tick 5,000 fails the run
+ *   WARN     (rules 14 on) warnings the territorial drive gave
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -55,6 +60,7 @@ typedef struct {
     bool in_fight;
     uint32_t start;  /* tick of the fight's first hit */
     uint32_t last;   /* tick of its latest hit */
+    uint32_t fight_hits; /* landed hits in this fight so far */
 } Track;
 
 enum { KILL_HUNT, KILL_DRIVE, KILL_PLANT, KILL_UNKNOWN, KILL_KINDS };
@@ -129,6 +135,7 @@ int main(int argc, char **argv)
     }
     long by_hits[5] = {0}; /* 1, 2, 3-4, 5+, and 0 (none read) */
     long wound_deaths = 0, one_hit = 0, escapes = 0, ended_other = 0;
+    long escapes_two = 0, deaths_two = 0, warnings = 0;
     long deadly_known = 0, underdog = 0;
     long killers[KILL_KINDS] = {0}, adult_killers[KILL_KINDS] = {0};
     long adult_deaths = 0, adult_wounds = 0, unread = 0;
@@ -167,8 +174,10 @@ int main(int argc, char **argv)
                     if (!k->in_fight) {
                         k->in_fight = true;
                         k->start = hit->tick;
+                        k->fight_hits = 0;
                     }
                     k->last = hit->tick;
+                    k->fight_hits++;
                 }
             }
             if (same && !c->alive) {
@@ -191,6 +200,7 @@ int main(int argc, char **argv)
                     }
                     by_hits[n == 0 ? 4 : n == 1 ? 0 : n == 2 ? 1 : n <= 4 ? 2 : 3]++;
                     one_hit += n == 1;
+                    deaths_two += k->in_fight && k->fight_hits >= 2;
                     /* The killer: the last hitter, still in its slot this tick. */
                     int ks = e->other_id != 0 ? find_id(&s, e->other_id) : -1;
                     int kind = KILL_UNKNOWN;
@@ -230,11 +240,16 @@ int main(int argc, char **argv)
                 }
                 if (measuring && k->in_fight && now - k->last >= ESCAPE_TICKS) {
                     escapes++;
+                    escapes_two += k->fight_hits >= 2;
                     k->in_fight = false;
                 }
                 k->hits = c->hits_taken;
                 k->age = c->age;
                 meat += c->level >= LEVEL_MEAT;
+#if VEREDAS_RULES >= 14
+                /* A warning given this very tick. */
+                warnings += measuring && c->warn_slot >= 0 && c->warn_at == now;
+#endif
                 if (measuring && !creature_is_hunter(c)) {
                     eater_ticks++;
                     afraid += c->danger > 0.0f;
@@ -263,10 +278,12 @@ int main(int argc, char **argv)
     printf("RULES %d seed %ld ticks %ld to %llu\n", VEREDAS_RULES, seed, from,
            (unsigned long long)s.tick);
     printf("FIGHT seed %ld one_hit_share %.3f median_ticks_equal %.1f escape_share %.3f "
-           "underdog_share %.3f wound_deaths_land %u walkers %d\n",
+           "underdog_share %.3f wound_deaths_land %u walkers %d escape_share_two %.3f "
+           "hunting_kills %ld\n",
            seed, share(one_hit, wound_deaths), median,
            share(escapes, escapes + wound_deaths), share(underdog, deadly_known),
-           s.pool.land_wound_deaths - land_wounds_at, walkers);
+           s.pool.land_wound_deaths - land_wounds_at, walkers,
+           share(escapes_two, escapes_two + deaths_two), killers[KILL_HUNT]);
     printf("HITS wound_deaths %ld one %.3f two %.3f three_four %.3f five_up %.3f none_read %ld "
            "equal_fights %d escapes %ld ended_other %ld unread_deaths %ld\n",
            wound_deaths, share(by_hits[0], wound_deaths), share(by_hits[1], wound_deaths),
@@ -287,6 +304,7 @@ int main(int argc, char **argv)
            adult_deaths > 0 ? adult_age / (double)adult_deaths : 0.0,
            share(adult_wounds, adult_deaths));
     printf("AFRAID plant_eaters %.2f %%\n", 100.0 * share(afraid, eater_ticks));
+    printf("WARN warnings %ld\n", warnings);
     printf("STOP %s meat_eaters_min %ld longest_few_run %ld\n",
            few_longest >= STOP_LONG ? "failed" : "ok", meat_min, few_longest);
     free(tr);

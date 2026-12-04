@@ -182,6 +182,13 @@ typedef struct {
     uint32_t fight_at;
     float wind;
     uint8_t braced;
+    /* The territorial drive's warning (rules 14, fight.h): the stranger it
+     * threatened (an id and its slot; slot -1 for none) and the low 32 bits of
+     * the tick it did. The drive strikes only if that stranger is still beside
+     * it territory_grace ticks later. Saved and hashed (save 41). */
+    uint32_t warn_with;
+    int32_t warn_slot;
+    uint32_t warn_at;
     /* The meaningful lives plan (B8), all saved and hashed. Its mother (an
      * id and her slot, -1 for none: a founder or a Sandbox gift) as the
      * parent that chose to mate; its fear, 0..1 (SENSE_FEAR); ticks awake since it

@@ -583,10 +583,12 @@ static void test_known_world_pixels(void)
          * and new compared side by side. Re-pinned for longer fights (rules
          * 14, 2026-12-04): another world, the same drawing (no drawing code
          * changed since rules 13's pin); 7 to 11 % of pixels moved, all of
-         * them animals; old and new written out and compared side by side. */
+         * them animals; old and new written out and compared side by side.
+         * Again the same day for the territorial warning and faster healing:
+         * another world, no drawing file changed; not compared side by side. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0xb7dbae90377f3a1fu, 0x0ce57117b470d3afu,
-            0x6fa189e2ee416769u, 0xa6165c4475e6c135u,
+            0x5f3fea6c787c096fu, 0xe9de0f5d9a5ac503u,
+            0x47685c4d217e78d4u, 0xeef8506903b7e12du,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1651,9 +1653,11 @@ static void test_underwater_pixels(void)
      * Far, merged 2026-12-03: 86 of 57,600 pixels; compared side by side.
      * Noticing attacks (rules 13) and longer fights (rules 14, 2026-12-04),
      * the same way: another world, so another first sea body and another
-     * place; old and new written out and compared side by side. */
+     * place; old and new written out and compared side by side. Again the
+     * same day for the territorial warning and faster healing: another world,
+     * no drawing file changed; not compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0xde963c968cfa615au, 0x28e36d4309271209u, 0x0f141acf28e5be37u,
+        0x1eb3012b24376591u, 0xa4f6232021d99780u, 0xd89ca1b487e8a303u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -2965,9 +2969,11 @@ static void test_sky_pixels(void)
      * 57,600 pixels; compared side by side. Noticing attacks (rules 13) and
      * longer fights (rules 14, 2026-12-04), the same way: another world, so
      * another first flyer, over land now; old and new written out and
+     * compared side by side. Again the same day for the territorial warning
+     * and faster healing: another world, no drawing file changed; not
      * compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0x896d49b7f3ebccbau, 0xef5fc65ee24b0e38u, 0xb889b818fa1f2b74u,
+        0xa15c841ce5e8d99eu, 0xb3c19442bb498982u, 0xa4eec1a2b93826efu,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {

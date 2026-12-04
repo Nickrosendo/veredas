@@ -2,19 +2,21 @@
 # rules 13), for bar 6 of tests/fight_verdict.sh, measured by
 # build/release/fight_report --seed N --from FROM --ticks TICKS.
 # Columns: from, ticks, seed, walkers' wound deaths in the window, walkers
-# alive at the end. The verdict looks a line up by its window and seed; write
-# more with BASELINE=write bash tests/fight_verdict.sh on the old rules.
+# alive at the end, hunting kills in the window (a meat-eater's chosen strike
+# killed; the KILLERS line's "hunting"). The verdict looks a line up by its
+# window and seed; write more with BASELINE=write, on the old rules (see
+# tests/fight_verdict.sh).
 #
 # The plan's check window (ticks 6,000 to 9,000; one-hit deaths 79.8 %,
 # 81.3 %, 76.4 %, against about 80 % measured when the plan was written):
-6000 9000 1 8207 987
-6000 9000 4 4216 836
-6000 9000 7 7902 889
+6000 9000 1 8207 987 3104
+6000 9000 4 4216 836 1335
+6000 9000 7 7902 889 3424
 
 # The plan's short runs (ticks 5,000 to 20,000, seeds 1 to 5; one-hit deaths
 # 81.8, 83.6, 82.3, 86.0, 78.8 %):
-5000 20000 1 34382 2360
-5000 20000 2 17384 1578
-5000 20000 3 30437 2015
-5000 20000 4 17824 1568
-5000 20000 5 23465 2039
+5000 20000 1 34382 2360 14072
+5000 20000 2 17384 1578 6640
+5000 20000 3 30437 2015 14702
+5000 20000 4 17824 1568 5480
+5000 20000 5 23465 2039 10571

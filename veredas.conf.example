@@ -387,7 +387,7 @@ weapon_upkeep = 0.05
 health_per_size = 30
 
 # health healed per tick when fed (0 to 1e+06)
-heal_rate = 0.1
+heal_rate = 0.3
 
 # energy per point of health healed (0 to 1e+06)
 heal_cost = 1
@@ -667,3 +667,6 @@ brace_damage = 0.6
 
 # wind a tick of bracing gives back (0 to 1)
 brace_wind = 0.06
+
+# ticks a stranger warned off by the territorial drive has to leave before it is struck (0: no warning) (0 to 65535)
+territory_grace = 4

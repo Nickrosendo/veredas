@@ -180,6 +180,7 @@ int pool_spawn_as(Pool *p, World *w, int x, int y, BodyKind body)
         .mother_slot = -1,
         .court_slot = -1,
         .fight_slot = -1, /* no opponent (rules 14) */
+        .warn_slot = -1,  /* has warned nobody */
         .wind = 1.0f,     /* born rested */
     };
     /* An unsigned counter: after 2^32 - 1 it wraps to 0, which is defined
@@ -2463,11 +2464,58 @@ static int act_mate(World *w, Pool *p, int idx, const Settings *s, Rng *r)
     return child_idx;
 }
 
+/* Turns c to face the cell beside it at (x, y), if it is one of the four side
+ * cells. True when it is one, so c now faces it. */
+static bool face_side_cell(const World *w, Creature *c, int x, int y)
+{
+    int dx = wrapped_delta(c->x, x, w->w);
+    int dy = wrapped_delta(c->y, y, w->h);
+    if (dx == 0 && (dy == 1 || dy == -1)) {
+        c->heading = dy < 0 ? HEADING_NORTH : HEADING_SOUTH;
+        return true;
+    }
+    if (dy == 0 && (dx == 1 || dx == -1)) {
+        c->heading = dx > 0 ? HEADING_EAST : HEADING_WEST;
+        return true;
+    }
+    return false;
+}
+
+/* A warning the drive gave, once territory_grace ticks have passed: if the
+ * stranger is still on one of the four cells beside it, and may still be
+ * struck, the owner turns to it and strikes; if it has gone, the warning
+ * worked and nothing happens. Either way the warning is over. True when it
+ * struck, which takes up its tick. Draws a random number only for the strike
+ * itself. */
+static bool settle_warning(const World *w, Pool *p, int idx, const Settings *s,
+                           Rng *r)
+{
+    Creature *c = &p->items[idx];
+    int stranger = territory_warned(p, idx, s);
+    territory_forget(c);
+    if (stranger < 0) {
+        return false; /* dead, or the warning too old to act on */
+    }
+    uint8_t own_heading = c->heading;
+    const Creature *t = &p->items[stranger];
+    if (face_side_cell(w, c, t->x, t->y) &&
+        creature_attack_target(w, p, idx, s) == stranger) {
+        act_attack(w, p, idx, s, r, false);
+        return true;
+    }
+    c->heading = own_heading;
+    return false;
+}
+
 /* The territorial drive: an adult may turn on a stranger on one of the four cells
- * beside it, looking round from a random heading so no side is favoured. True when
- * it attacked, which takes up its tick. Whoever counts as a stranger is decided by
- * creature_attack_target, the same test an attack it chose itself would meet, so
- * close relatives are safe here too. With the drive off, this draws no random
+ * beside it, looking round from a random heading so no side is favoured.
+ * Whoever counts as a stranger is decided by creature_attack_target, the same
+ * test an attack it chose itself would meet, so close relatives are safe here
+ * too. Since rules 14 it warns first (territory_warn): the stranger is scared
+ * of it and has territory_grace ticks to leave; only one still beside it then
+ * is struck (settle_warning). While a warning is out it gives no other. With
+ * territory_grace 0 it strikes at once, as before. True when it warned or
+ * struck, which takes up its tick. With the drive off, this draws no random
  * numbers at all, so the world is the same as if it were not here. */
 static bool territorial_drive(const World *w, Pool *p, int idx, const Settings *s,
                               Rng *r)
@@ -2476,14 +2524,26 @@ static bool territorial_drive(const World *w, Pool *p, int idx, const Settings *
     if (s->territory_drive <= 0.0f || c->age < (uint32_t)s->mate_age) {
         return false;
     }
+    if (c->warn_slot >= 0) {
+        /* Unsigned: the true distance in ticks, as for fight_at. */
+        if (p->now - c->warn_at < (uint32_t)s->territory_grace) {
+            return false; /* still waiting: it does what its brain said */
+        }
+        return settle_warning(w, p, idx, s, r);
+    }
     uint8_t own_heading = c->heading;
     uint8_t start = (uint8_t)rng_below(r, HEADING_COUNT);
     for (int k = 0; k < HEADING_COUNT; k++) {
         c->heading = turned(start, k);
-        if (creature_attack_target(w, p, idx, s) >= 0) {
+        int stranger = creature_attack_target(w, p, idx, s);
+        if (stranger >= 0) {
             float chance = s->territory_drive * c->genome.g[GENE_TERRITORY];
             if (rng_unit(r) < chance) {
-                act_attack(w, p, idx, s, r, false); /* now facing it */
+                if (s->territory_grace > 0) {
+                    territory_warn(p, idx, stranger); /* now facing it */
+                } else {
+                    act_attack(w, p, idx, s, r, false); /* now facing it */
+                }
                 return true;
             }
             break;

@@ -2,6 +2,8 @@
 
 #include <stdlib.h> /* abs */
 
+#include "alarm.h" /* alarm_scare */
+
 float fight_cap(float attacker_size, float target_size, bool dive,
                 const Settings *s)
 {
@@ -106,4 +108,56 @@ float fight_escape_chance(const Creature *c, const Creature *o,
         return 0.5f; /* neither can move: even, rather than 0 / 0 */
     }
     return vv / (vv + uu);
+}
+
+void territory_warn(Pool *p, int owner, int stranger)
+{
+    Creature *o = &p->items[owner];
+    Creature *t = &p->items[stranger];
+    o->warn_with = t->id;
+    o->warn_slot = stranger;
+    o->warn_at = p->now;
+    /* 1, the clearest fear an attack can give: the owner is right beside it.
+     * alarm_scare keeps a greater fear it already has. */
+    alarm_scare(t, o->x, o->y, 1.0f);
+    creature_wake(t);
+    t->hold_left = 0; /* chooses again on its next turn, as after a hit */
+}
+
+void territory_forget(Creature *c)
+{
+    c->warn_with = 0;
+    c->warn_slot = -1;
+}
+
+int territory_warned(const Pool *p, int idx, const Settings *s)
+{
+    const Creature *c = &p->items[idx];
+    if (s->territory_grace <= 0 || c->warn_slot < 0 || c->warn_slot >= p->capacity) {
+        return -1;
+    }
+    /* Unsigned: the true distance in ticks, as for fight_at. */
+    if (p->now - c->warn_at > 2u * (uint32_t)s->territory_grace) {
+        return -1;
+    }
+    const Creature *t = &p->items[c->warn_slot];
+    if (!t->alive || t->id != c->warn_with) {
+        return -1;
+    }
+    return c->warn_slot;
+}
+
+int territory_warner(const World *w, const Pool *p, int idx, const Settings *s)
+{
+    const Creature *c = &p->items[idx];
+    for (int dy = -1; dy <= 1; dy++) {
+        for (int dx = -1; dx <= 1; dx++) {
+            /* world_idx wraps round the world's edges. */
+            int other = w->occupant[world_idx(w, c->x + dx, c->y + dy)];
+            if (other >= 0 && other != idx && territory_warned(p, other, s) == idx) {
+                return other;
+            }
+        }
+    }
+    return -1;
 }

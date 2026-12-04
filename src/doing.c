@@ -6,6 +6,7 @@
 
 #include "brain.h"     /* ACT_ */
 #include "chronicle.h" /* name_from_id */
+#include "fight.h"     /* territory_warned, territory_warner */
 #include "intent.h"
 
 /* Light below this is dark (years.h: a third of every day). The pool's light
@@ -165,6 +166,28 @@ static void hit_text(const Sim *s, const Creature *c, const IntentStep *st,
     snprintf(out, size, "%s", ran ? "running away" : "licking its wounds");
 }
 
+/* The territorial drive's warning, from either side (rules 14): "warning off
+ * X" while its own warning is out, "warned off by X" while a neighbour's is
+ * out on it. True when it wrote one. A fight or a hit says more, so the
+ * caller asks this only outside them. */
+static bool warning_text(const Sim *s, int idx, char *out, size_t size)
+{
+    char name[16];
+    int warned = territory_warned(&s->pool, idx, &s->set);
+    if (warned >= 0) {
+        name_from_id(s->pool.items[warned].id, name, sizeof(name));
+        snprintf(out, size, "warning off %s", name);
+        return true;
+    }
+    int by = territory_warner(&s->world, &s->pool, idx, &s->set);
+    if (by >= 0) {
+        name_from_id(s->pool.items[by].id, name, sizeof(name));
+        snprintf(out, size, "warned off by %s", name);
+        return true;
+    }
+    return false;
+}
+
 void doing_text(const Sim *s, const Creature *c, char *out, size_t size)
 {
     int idx = (int)(c - s->pool.items);
@@ -184,6 +207,10 @@ void doing_text(const Sim *s, const Creature *c, char *out, size_t size)
         }
         n = 1;
         goal = (int)intent_classify(s, c, st, n);
+    }
+    if (goal != GOAL_FIGHT && goal != GOAL_HIT && goal != GOAL_SLEEP &&
+        warning_text(s, idx, out, size)) {
+        return;
     }
     const char *text = "resting";
     switch (goal) {

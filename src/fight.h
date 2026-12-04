@@ -47,4 +47,20 @@ float fight_hit_share(const Creature *c);
 float fight_escape_chance(const Creature *c, const Creature *o,
                           const Settings *s);
 
+/* The territorial drive's warning. territory_warn: creature owner threatens
+ * the creature in slot stranger. The stranger is scared of the owner's cell
+ * as by the clearest attack it could notice (alarm_scare, so its danger
+ * senses point it away), woken, and its held action ends so its brain
+ * chooses again; the owner remembers whom it warned and when. */
+void territory_warn(Pool *p, int owner, int stranger);
+/* Ends c's warning: it has warned nobody. */
+void territory_forget(Creature *c);
+/* The slot of the stranger creature idx is warning off, or -1: a warning
+ * given at most 2 * territory_grace ticks ago, to an animal still alive in
+ * the slot it had (same id). For the words on the card; reads only. */
+int territory_warned(const Pool *p, int idx, const Settings *s);
+/* The slot of an animal on one of the eight cells around creature idx that is
+ * warning it off (territory_warned says idx), or -1. Reads only. */
+int territory_warner(const World *w, const Pool *p, int idx, const Settings *s);
+
 #endif

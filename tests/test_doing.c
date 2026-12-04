@@ -9,6 +9,7 @@
 #include "brain_script.h"
 #include "chronicle.h"
 #include "doing.h"
+#include "fight.h" /* territory_warn, territory_forget */
 #include "sim.h"
 
 /* A 16x16 world of bare soil, nobody in it, and peace never holding: any
@@ -155,6 +156,32 @@ static void test_rest(void)
 
 /* Every line, with the longest name, fits DOING_LEN; a small buffer is cut,
  * never overrun, and ends with '\0'. */
+/* The territorial drive's warning, from both sides (rules 14). */
+static void test_warning(void)
+{
+    Sim sim;
+    make_sim(&sim);
+    Creature *owner = spawn_at(&sim, 4, 4);
+    Creature *stranger = spawn_at(&sim, 4, 3);
+    int a = (int)(owner - sim.pool.items);
+    int t = (int)(stranger - sim.pool.items);
+    char name[16];
+    char want[DOING_LEN];
+    territory_warn(&sim.pool, a, t);
+    name_from_id(stranger->id, name, sizeof(name));
+    snprintf(want, sizeof(want), "warning off %s", name);
+    CHECK(says(&sim, owner, want));
+    name_from_id(owner->id, name, sizeof(name));
+    snprintf(want, sizeof(want), "warned off by %s", name);
+    CHECK(says(&sim, stranger, want));
+    /* Over: neither side says it any more. */
+    territory_forget(owner);
+    char out[DOING_LEN];
+    doing_text(&sim, stranger, out, sizeof(out));
+    CHECK(strstr(out, "warned off") == NULL);
+    sim_free(&sim);
+}
+
 static void test_fits(void)
 {
     Sim sim;
@@ -177,6 +204,7 @@ int main(void)
     test_attack();
     test_eat_mate_move();
     test_rest();
+    test_warning();
     test_fits();
     TEST_SUMMARY();
 }

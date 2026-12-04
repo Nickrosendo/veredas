@@ -639,24 +639,25 @@ enum {
     AT_MATE_WISH = 126,
     AT_COURT_WITH = 128, /* courtship (B9): with, slot, at, ticks: 13 bytes */
     AT_FIGHT_WITH = 141, /* rules 14: with, slot, at, wind, braced: 17 bytes */
-    AT_MOTHER = 158, /* B8: mother, mother_slot, fear, awake, home x, y, known: 23 bytes */
-    AT_DANGER = 181, /* danger, its x and y: 12 bytes */
-    AT_LEVEL = 193,
-    AT_EATEN = 197,
-    AT_GUT_SEED = 201, /* seven floats: 28 bytes */
-    AT_GUT_TICKS = 229,
-    AT_SINCE_MEAL = 231,
-    AT_MEAL_X = 233,
-    AT_MEAL_Y = 237,
-    AT_MEAL_AT = 241,
-    AT_MEAL_KNOWN = 245,
-    AT_FISH_MEAL_AT = 246,
-    AT_FISH_FED = 250,
-    AT_SLEEP_TICKS = 251,
-    AT_HIBERNATING = 253,
-    AT_CALLING = 254,
-    AT_MEMORY = 255,
-    AT_MIND = 267, /* adjust then trace, MIND_LEN floats each */
+    AT_WARN_WITH = 158, /* rules 14: the drive's warning: with, slot, at: 12 bytes */
+    AT_MOTHER = 170, /* B8: mother, mother_slot, fear, awake, home x, y, known: 23 bytes */
+    AT_DANGER = 193, /* danger, its x and y: 12 bytes */
+    AT_LEVEL = 205,
+    AT_EATEN = 209,
+    AT_GUT_SEED = 213, /* seven floats: 28 bytes */
+    AT_GUT_TICKS = 241,
+    AT_SINCE_MEAL = 243,
+    AT_MEAL_X = 245,
+    AT_MEAL_Y = 249,
+    AT_MEAL_AT = 253,
+    AT_MEAL_KNOWN = 257,
+    AT_FISH_MEAL_AT = 258,
+    AT_FISH_FED = 262,
+    AT_SLEEP_TICKS = 263,
+    AT_HIBERNATING = 265,
+    AT_CALLING = 266,
+    AT_MEMORY = 267,
+    AT_MIND = 279, /* adjust then trace, MIND_LEN floats each */
     AT_GENOME = AT_MIND + 2 * 4 * MIND_LEN,
     /* The life story: fourteen u32 counts, max_size, flags, two region bytes
      * and region_ticks (65 bytes); then events_noted and 8 events of 13 bytes each
@@ -1308,6 +1309,11 @@ static void test_fight_saved(void)
         CHECK(c->fight_with == a.pool.items[other].id);
         /* A brace lasts only until its next turn, so one is set by hand. */
         a.pool.items[fighter].braced = 1;
+        /* And a territorial warning, at its opponent, the same way. */
+        Creature *f = &a.pool.items[fighter];
+        f->warn_with = f->fight_with;
+        f->warn_slot = f->fight_slot;
+        f->warn_at = a.pool.now;
     }
     CHECK(save_write(&a, SAVE_FILE, err, sizeof(err)));
     CHECK(save_read(&b, SAVE_FILE, err, sizeof(err)));
@@ -1319,6 +1325,9 @@ static void test_fight_saved(void)
         CHECK(d->fight_at == c->fight_at);
         CHECK(d->wind == c->wind);
         CHECK(d->braced == 1);
+        CHECK(d->warn_with == c->warn_with);
+        CHECK(d->warn_slot == c->warn_slot);
+        CHECK(d->warn_at == c->warn_at);
         /* fight_opponent is not asked of b here: it reads the pool's clock
          * (Pool.now), which is not saved but set again at the start of every
          * tick, so a loaded world's says 0 until it steps. The ticks below

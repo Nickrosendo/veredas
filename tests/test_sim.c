@@ -103,9 +103,10 @@
  * genomes (rules 11, B8); then a day and night rhythm: sleep pays tiredness
  * back a little at a time and the dark makes it sleepier (rules 12); then noticing an attack
  * nearby, remembering it and warning relatives (rules 13); then longer fights:
- * hits are capped, fighters tire, brace and break away (rules 14).
+ * hits are capped, fighters tire, brace and break away, the territorial drive
+ * warns before it strikes and wounds heal faster (rules 14).
  */
-#define SEED_7_AFTER_500 0xb7db89c0773a37b4ULL
+#define SEED_7_AFTER_500 0x100714e9bff50f50ULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
  * (found 2026-11-19: the runner image changed, and the old code's pin failed

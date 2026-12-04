@@ -444,6 +444,140 @@ static void test_no_cap_no_change(void)
     world_free(&w);
 }
 
+/* ---- the territorial drive warns before it strikes ---- */
+
+static const Action REST = {.kind = ACT_REST, .hold = 1};
+
+/* two_fighters, with a an adult holding a full territory gene and a certain
+ * drive: t, a stranger right ahead, is always noticed. */
+static void owner_and_stranger(World *w, Pool *p, Settings *s, int *a, int *t)
+{
+    s->territory_drive = 1.0f;
+    two_fighters(w, p, s, a, t);
+    p->items[*a].age = (uint32_t)s->mate_age;
+    p->items[*a].genome.g[GENE_TERRITORY] = 1.0f;
+}
+
+/* The first time the drive fires it only threatens: no swing, no health lost,
+ * and the stranger is scared of the owner's cell as by the clearest attack,
+ * woken to choose again. Both sides can be read for the card. */
+static void test_territory_warns_first(void)
+{
+    Settings s = settings_default();
+    Rng r;
+    rng_seed(&r, 4);
+    World w;
+    Pool p;
+    int a, t;
+    owner_and_stranger(&w, &p, &s, &a, &t);
+    p.items[t].hold_left = 9;
+    float energy = p.items[a].energy;
+    float health = p.items[t].health;
+    creature_act(&w, &p, a, REST, &s, &r);
+    CHECK(p.items[a].energy == energy); /* a threat is not a swing */
+    CHECK(p.items[t].health == health);
+    CHECK(p.items[t].hits_taken == 0);
+    CHECK(p.items[t].danger == 1.0f);
+    CHECK(p.items[t].danger_x == 3 && p.items[t].danger_y == 3);
+    CHECK(p.items[t].hold_left == 0);
+    CHECK(p.items[a].warn_slot == t && p.items[a].warn_with == p.items[t].id);
+    CHECK(territory_warned(&p, a, &s) == t);
+    CHECK(territory_warner(&w, &p, t, &s) == a);
+    CHECK(territory_warner(&w, &p, a, &s) == -1);
+    pool_free(&p);
+    world_free(&w);
+}
+
+/* A stranger still beside it when the grace is over is struck, then and not
+ * before; the warning is over either way. */
+static void test_territory_strikes_one_that_stays(void)
+{
+    Settings s = settings_default();
+    Rng r;
+    rng_seed(&r, 4);
+    World w;
+    Pool p;
+    int a, t;
+    owner_and_stranger(&w, &p, &s, &a, &t);
+    creature_act(&w, &p, a, REST, &s, &r); /* the warning, at tick 0 */
+    p.items[a].heading = HEADING_EAST;     /* looking away meanwhile */
+    float energy = p.items[a].energy;
+    for (int k = 1; k < s.territory_grace; k++) {
+        p.now = (uint32_t)k;
+        creature_act(&w, &p, a, REST, &s, &r);
+        CHECK(p.items[a].energy == energy); /* waiting: no swing */
+    }
+    p.now = (uint32_t)s.territory_grace;
+    creature_act(&w, &p, a, REST, &s, &r);
+    CHECK(near(energy - p.items[a].energy, s.attack_cost)); /* it swung */
+    CHECK(p.items[a].heading == HEADING_NORTH);             /* at t */
+    CHECK(p.items[a].warn_slot == -1);
+    pool_free(&p);
+    world_free(&w);
+}
+
+/* A stranger that left in time is not struck, and settling the warning draws
+ * no random number. */
+static void test_territory_spares_one_that_left(void)
+{
+    Settings s = settings_default();
+    Rng r;
+    rng_seed(&r, 4);
+    World w;
+    Pool p;
+    int a, t;
+    owner_and_stranger(&w, &p, &s, &a, &t);
+    creature_act(&w, &p, a, REST, &s, &r);
+    /* It goes two cells north. */
+    w.occupant[world_idx(&w, 3, 2)] = -1;
+    p.items[t].y = 0;
+    w.occupant[world_idx(&w, 3, 0)] = t;
+    p.now = (uint32_t)s.territory_grace;
+    float energy = p.items[a].energy;
+    Rng before = r;
+    creature_act(&w, &p, a, REST, &s, &r);
+    CHECK(memcmp(&before, &r, sizeof(r)) == 0);
+    CHECK(p.items[a].energy == energy);
+    CHECK(p.items[t].hits_taken == 0);
+    CHECK(p.items[a].warn_slot == -1);
+    CHECK(territory_warner(&w, &p, t, &s) == -1);
+    pool_free(&p);
+    world_free(&w);
+}
+
+/* A warning to an animal that died, its slot taken by a newborn, is nobody's:
+ * the newborn is never struck for it. And a grace of 0 strikes at once. */
+static void test_territory_reused_slot_and_no_grace(void)
+{
+    Settings s = settings_default();
+    Rng r;
+    rng_seed(&r, 4);
+    World w;
+    Pool p;
+    int a, t;
+    owner_and_stranger(&w, &p, &s, &a, &t);
+    creature_act(&w, &p, a, REST, &s, &r);
+    p.items[t].id += 1000; /* as if it died and a newborn took the slot */
+    CHECK(territory_warned(&p, a, &s) == -1);
+    p.now = (uint32_t)s.territory_grace;
+    float energy = p.items[a].energy;
+    creature_act(&w, &p, a, REST, &s, &r);
+    CHECK(p.items[a].energy == energy);
+    CHECK(p.items[t].hits_taken == 0);
+    pool_free(&p);
+    world_free(&w);
+
+    s.territory_grace = 0;
+    owner_and_stranger(&w, &p, &s, &a, &t);
+    energy = p.items[a].energy;
+    creature_act(&w, &p, a, REST, &s, &r);
+    CHECK(near(energy - p.items[a].energy, s.attack_cost));
+    CHECK(p.items[a].warn_slot == -1);
+    CHECK(territory_warned(&p, a, &s) == -1);
+    pool_free(&p);
+    world_free(&w);
+}
+
 int main(void)
 {
     test_cap();
@@ -460,5 +594,9 @@ int main(void)
     test_break_away();
     test_wind_returns();
     test_no_cap_no_change();
+    test_territory_warns_first();
+    test_territory_strikes_one_that_stays();
+    test_territory_spares_one_that_left();
+    test_territory_reused_slot_and_no_grace();
     TEST_SUMMARY();
 }

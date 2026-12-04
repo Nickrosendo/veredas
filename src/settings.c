@@ -214,7 +214,10 @@ Settings settings_default(void)
         .armour_upkeep = 0.05f,
         .weapon_upkeep = 0.05f,
         .health_per_size = 30.0f,
-        .heal_rate = 0.1f,
+        /* 0.1 until rules 14: then a capped hit on a body of size 1 (7.5
+         * health) took 75 ticks to heal, and the wounded who got away died to
+         * a single blow later (the longer fights study, 2026-12-04). */
+        .heal_rate = 0.3f,
         .heal_cost = 1.0f,
         .starve_damage = 0.5f,
         /* Off: measured on seeds 1 to 5 it made worlds die without reducing how much
@@ -354,6 +357,9 @@ Settings settings_default(void)
         .wind_regen = 0.04f,
         .brace_damage = 0.6f,
         .brace_wind = 0.06f,
+        /* Turning round takes up to two ticks and a step one more; the fourth
+         * tick is for a slow body whose move points are not yet full. */
+        .territory_grace = 4,
         .sleep_recovery = 3,
     };
     return s;
@@ -657,6 +663,8 @@ static const SettingInfo TABLE[] = {
     FLOAT_ROW(brace_damage, 0, 1, "share of a hit's damage taken while braced "
                                   "(resting in a fight)"),
     FLOAT_ROW(brace_wind, 0, 1, "wind a tick of bracing gives back"),
+    INT_ROW(territory_grace, 0, 65535, "ticks a stranger warned off by the territorial "
+                                       "drive has to leave before it is struck (0: no warning)"),
 };
 
 int settings_count(void)

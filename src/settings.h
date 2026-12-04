@@ -584,6 +584,11 @@ typedef struct {
     float wind_regen;
     float brace_damage;
     float brace_wind;
+    /* The territorial drive warns before it strikes (rules 14): it first
+     * threatens the stranger, who is scared of the owner as by an attack it
+     * noticed, and strikes only if the stranger is still on a cell beside it
+     * territory_grace ticks later. 0: it strikes at once, as before. */
+    int territory_grace;
 } Settings;
 
 Settings settings_default(void);

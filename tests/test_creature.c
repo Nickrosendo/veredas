@@ -4212,7 +4212,10 @@ static void test_territory_attacks_a_stranger_beside_it(void)
     p.items[t].y = 3;
     w.occupant[world_idx(&w, 4, 3)] = t;
     float health = p.items[t].health;
+    /* The clock moves on: since rules 14 the drive first warns, and strikes
+     * only once territory_grace ticks have passed with the stranger still there. */
     for (int k = 0; k < 20; k++) {
+        p.now = (uint32_t)k;
         creature_act(&w, &p, a, (Action){.kind = ACT_REST, .hold = 1}, &s, &r);
     }
     CHECK(p.items[t].health < health);
