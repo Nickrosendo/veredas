@@ -122,9 +122,9 @@
  * the walking search, courtship, the new senses and the day and night
  * rhythm, 2026-12-01 to 03) read from GitHub run 47125495872's log, gcc and
  * clang alike (rules 8 to 11 were never read on GitHub).
- * Rules 13's (2026-12-04) is still to read from a GitHub run: until then this
- * is rules 12's, which no world matches. */
-#define SEED_7_AFTER_500_CI 0x1fd7100a8023370fULL
+ * For rules 13 (noticing attacks, 2026-12-04) read from GitHub run
+ * 47306902228's log, gcc and clang alike. */
+#define SEED_7_AFTER_500_CI 0xc17dd76bd4eef6f8ULL
 
 /* One creature in a bare 16x16 world with the scripted brain, resting for a
  * tick, calling or not. Returns the energy it has left. */
