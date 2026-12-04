@@ -143,11 +143,12 @@ enum {
     SENSE_HOME_RIGHT,
     /* An attack it noticed, or was warned of, and still remembers
      * (Creature.danger, the notice and run design). Which way the place lies:
-     * 1 on the one of left, ahead and right it lies most towards, and none of them when it lies behind (farther behind than to
+     * 2 on the one of left, ahead and right it lies most towards, and none of them when it lies behind (farther behind than to
      * the side): then it is facing away. How near:
-     * 1 / (1 + cells / 16), so never 0 while it remembers. How strong its
+     * 2 / (1 + cells / 32), so never 0 while it remembers. How strong its
      * fear is decides how long that is. */
-    /* All four below 0 instead for a meat-eater (by its genes): to it an attack
+    /* Up to 2, louder than the other senses, to be felt over a founder's random
+     * weights. All four below 0 instead for a meat-eater (by its genes): to it an attack
      * is somebody's meal, not a danger, and one brain recipe serves both. */
     SENSE_DANGER_LEFT,
     SENSE_DANGER_AHEAD,

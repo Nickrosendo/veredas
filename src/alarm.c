@@ -10,7 +10,13 @@
  * crumb, not exactly 0. */
 #define DANGER_MIN 1e-4f
 /* Cells at which an attack remembered reads half as near (SENSE_DANGER_NEAR). */
-#define DANGER_NEAR_HALF 16.0f
+#define DANGER_NEAR_HALF 32.0f
+/* What the senses read at most. Not 1, as other senses: a founder's other
+ * weights are random, and through 78 of them the rest of what it senses pushes a
+ * hidden value up or down by about 1.7 (worked out from weight_start_spread).
+ * Against weights that stop at 4, a sense of 1 was drowned in 3 of 10 animals
+ * (2026-12-04); a fright is louder than a view. */
+#define DANGER_LOUD 2.0f
 /* view_clarity is 0 from this many sights on (creature.c's VIEW_REACH): where
  * the search may stop because nothing farther can be noticed. */
 #define CLARITY_ENDS 2.5f
@@ -207,7 +213,7 @@ void alarm_sense(const World *w, const Creature *c, float danger, int x, int y,
     if (danger <= 0.0f) {
         return;
     }
-    float sign = creature_is_hunter(c) ? -1.0f : 1.0f;
+    float loud = creature_is_hunter(c) ? -DANGER_LOUD : DANGER_LOUD;
     int dx = wrapped_delta(c->x, x, w->w);
     int dy = wrapped_delta(c->y, y, w->h);
     int right = (c->heading + 1) % HEADING_COUNT;
@@ -218,15 +224,15 @@ void alarm_sense(const World *w, const Creature *c, float danger, int x, int y,
      * turns until it feels no side is facing away, and turning once from a
      * place behind it to one side would only bring it round again. */
     if (forward > 0 && forward >= side_size) {
-        out->v[SENSE_DANGER_AHEAD] = sign;
+        out->v[SENSE_DANGER_AHEAD] = loud;
     } else if (forward < 0 && -forward >= side_size) {
         /* behind */
     } else if (side > 0) {
-        out->v[SENSE_DANGER_RIGHT] = sign;
+        out->v[SENSE_DANGER_RIGHT] = loud;
     } else if (side < 0) {
-        out->v[SENSE_DANGER_LEFT] = sign;
+        out->v[SENSE_DANGER_LEFT] = loud;
     }
     int forward_size = forward < 0 ? -forward : forward;
     int cells = forward_size > side_size ? forward_size : side_size;
-    out->v[SENSE_DANGER_NEAR] = sign / (1.0f + (float)cells / DANGER_NEAR_HALF);
+    out->v[SENSE_DANGER_NEAR] = loud / (1.0f + (float)cells / DANGER_NEAR_HALF);
 }

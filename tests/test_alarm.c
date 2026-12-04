@@ -311,9 +311,9 @@ static void test_senses(void)
         Senses in;
         creature_sense(&w, &p, a, &s, &in);
         for (int v = SENSE_DANGER_LEFT; v <= SENSE_DANGER_RIGHT; v++) {
-            CHECK(in.v[v] == (v == PLACES[k].sense ? 1.0f : 0.0f));
+            CHECK(in.v[v] == (v == PLACES[k].sense ? 2.0f : 0.0f));
         }
-        CHECK(near(in.v[SENSE_DANGER_NEAR], 1.0f / (1.0f + 4.0f / 16.0f)));
+        CHECK(near(in.v[SENSE_DANGER_NEAR], 2.0f / (1.0f + 4.0f / 32.0f)));
     }
     /* To a meat-eater it reads below 0. */
     c->genome.g[GENE_MEAT] = 1.0f;
@@ -322,8 +322,8 @@ static void test_senses(void)
     c->danger_y = 26;
     Senses hunter;
     creature_sense(&w, &p, a, &s, &hunter);
-    CHECK(hunter.v[SENSE_DANGER_AHEAD] == -1.0f);
-    CHECK(near(hunter.v[SENSE_DANGER_NEAR], -1.0f / (1.0f + 4.0f / 16.0f)));
+    CHECK(hunter.v[SENSE_DANGER_AHEAD] == -2.0f);
+    CHECK(near(hunter.v[SENSE_DANGER_NEAR], -2.0f / (1.0f + 4.0f / 32.0f)));
     /* Not afraid: nothing. */
     c->danger = 0.0f;
     Senses in;
@@ -455,9 +455,9 @@ static void test_instinct_runs(void)
                 Senses in = {0};
                 in.v[SENSE_HUNGER] = (float)hungry;
                 in.v[SENSE_REACH_FOOD] = (float)food;
-                in.v[SENSE_DANGER_NEAR] = 0.8f;
+                in.v[SENSE_DANGER_NEAR] = 1.6f;
                 if (k < 3) {
-                    in.v[SENSE_DANGER_LEFT + k] = 1.0f;
+                    in.v[SENSE_DANGER_LEFT + k] = 2.0f;
                 }
                 chances_of(&in, ch, &call);
                 if (k == 0) {
