@@ -145,9 +145,9 @@ static const InstinctWeight INSTINCT[] = {
     {false, ACT_BITE, 7, -4.0f},
     {false, ACT_BITE, NET_HIDDEN, -3.85f},
     {false, ACT_SLEEP, 7, -2.0f},
-    {false, ACT_MOVE, 7, 2.5f},
-    {false, ACT_MOVE, 6, -3.0f},
-    {false, ACT_MOVE, 8, -3.0f},
+    {false, ACT_MOVE, 7, 4.0f},
+    {false, ACT_MOVE, 6, -4.0f},
+    {false, ACT_MOVE, 8, -4.0f},
     {false, ACT_TURN_LEFT, 8, 4.0f},
     {false, ACT_TURN_RIGHT, 6, 4.0f},
     {false, ACT_TURN_RIGHT, NET_HIDDEN, 3.85f},
@@ -161,9 +161,9 @@ static const InstinctWeight INSTINCT[] = {
      * spot (a quarter of all choices on seed 1), circling where there was
      * nothing to find. */
     {false, ACT_MOVE, 3, 1.25f},
-    /* 2.25 for the search above, 1.5 for fear below (B8), and 0.96 * (2.5 - 6)
+    /* 2.25 for the search above, 1.5 for fear below (B8), and 0.96 * (4 - 8)
      * for hidden 6 to 8: one row each weight, so the biases are one. */
-    {false, ACT_MOVE, NET_HIDDEN, 0.4f},
+    {false, ACT_MOVE, NET_HIDDEN, -0.1f},
     {false, ACT_TURN_LEFT, 1, 3.0f},
     {false, ACT_TURN_LEFT, NET_HIDDEN, 3.35f}, /* -0.5, and 3.85 for hidden 8 */
     {false, ACT_TURN_RIGHT, 1, -3.0f},
