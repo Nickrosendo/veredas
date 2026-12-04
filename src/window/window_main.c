@@ -1749,6 +1749,7 @@ static void tell_events(App *a, const Creature *c)
                      (e->kind == LIFE_CHILD && why == LOOK_YOUNG) ||
                      (e->kind == LIFE_GIANT && why == LOOK_GIANT) ||
                      (e->kind == LIFE_WOUNDED && why == LOOK_WOUND) ||
+                     (e->kind == LIFE_SCATTERED && why == LOOK_SCATTER) ||
                      (e->kind == LIFE_KIN_LOST && why == LOOK_KIN_LOST));
     if (foreseen) {
         size_t used = strlen(line);

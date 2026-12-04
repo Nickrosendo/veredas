@@ -101,9 +101,10 @@
  * (rules 10, B9); then nine more senses (a young one's mother, fear,
  * tiredness and the way home) with their instincts and state, so longer
  * genomes (rules 11, B8); then a day and night rhythm: sleep pays tiredness
- * back a little at a time and the dark makes it sleepier (rules 12).
+ * back a little at a time and the dark makes it sleepier (rules 12); then noticing an attack
+ * nearby, remembering it and warning relatives (rules 13).
  */
-#define SEED_7_AFTER_500 0x2e0a84c156a6752cULL
+#define SEED_7_AFTER_500 0x91a51f630511c510ULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
  * (found 2026-11-19: the runner image changed, and the old code's pin failed
@@ -120,7 +121,9 @@
  * clang alike. For rules 12 (the meaningful lives plan: the steady gene,
  * the walking search, courtship, the new senses and the day and night
  * rhythm, 2026-12-01 to 03) read from GitHub run 47125495872's log, gcc and
- * clang alike (rules 8 to 11 were never read on GitHub). */
+ * clang alike (rules 8 to 11 were never read on GitHub).
+ * Rules 13's (2026-12-04) is still to read from a GitHub run: until then this
+ * is rules 12's, which no world matches. */
 #define SEED_7_AFTER_500_CI 0x1fd7100a8023370fULL
 
 /* One creature in a bare 16x16 world with the scripted brain, resting for a
@@ -193,7 +196,7 @@ static void test_same_seed_same_checksum(void)
      * value above changes how worlds unfold, so old world codes would replay
      * wrong: raise VEREDAS_RULES (sim.h) in the same commit, and this number with
      * it. Checked on every platform, since it is the rule, not the maths. */
-    CHECK(VEREDAS_RULES == 12);
+    CHECK(VEREDAS_RULES == 13);
     sim_free(&a);
     sim_free(&b);
 }

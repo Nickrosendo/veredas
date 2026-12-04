@@ -35,6 +35,8 @@ enum {
     LIFE_SLEPT,       /* woke from a deep sleep of SLEEP_NOTED ticks or more; value: its ticks */
     LIFE_TACTIC,      /* its family's tactic was confirmed; other: the family's
                        * lineage; value: tactics_pack's tactic and two counts */
+    LIFE_SCATTERED,   /* a group scattered from an attack, it the most scared of
+                       * them; other: the attacker; value: how many (alarm.h) */
     LIFE_COUNT
 };
 

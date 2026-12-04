@@ -638,29 +638,30 @@ enum {
     AT_MATE_WISH = 126,
     AT_COURT_WITH = 128, /* courtship (B9): with, slot, at, ticks: 13 bytes */
     AT_MOTHER = 141, /* B8: mother, mother_slot, fear, awake, home x, y, known: 23 bytes */
-    AT_LEVEL = 164,
-    AT_EATEN = 168,
-    AT_GUT_SEED = 172, /* seven floats: 28 bytes */
-    AT_GUT_TICKS = 200,
-    AT_SINCE_MEAL = 202,
-    AT_MEAL_X = 204,
-    AT_MEAL_Y = 208,
-    AT_MEAL_AT = 212,
-    AT_MEAL_KNOWN = 216,
-    AT_FISH_MEAL_AT = 217,
-    AT_FISH_FED = 221,
-    AT_SLEEP_TICKS = 222,
-    AT_HIBERNATING = 224,
-    AT_CALLING = 225,
-    AT_MEMORY = 226,
-    AT_MIND = 238, /* adjust then trace, MIND_LEN floats each */
+    AT_DANGER = 164, /* danger, its x and y: 12 bytes */
+    AT_LEVEL = 176,
+    AT_EATEN = 180,
+    AT_GUT_SEED = 184, /* seven floats: 28 bytes */
+    AT_GUT_TICKS = 212,
+    AT_SINCE_MEAL = 214,
+    AT_MEAL_X = 216,
+    AT_MEAL_Y = 220,
+    AT_MEAL_AT = 224,
+    AT_MEAL_KNOWN = 228,
+    AT_FISH_MEAL_AT = 229,
+    AT_FISH_FED = 233,
+    AT_SLEEP_TICKS = 234,
+    AT_HIBERNATING = 236,
+    AT_CALLING = 237,
+    AT_MEMORY = 238,
+    AT_MIND = 250, /* adjust then trace, MIND_LEN floats each */
     AT_GENOME = AT_MIND + 2 * 4 * MIND_LEN,
-    /* The life story: thirteen u32 counts, max_size, flags, two region bytes
-     * and region_ticks (61 bytes); then events_noted and 8 events of 13 bytes each
+    /* The life story: fourteen u32 counts, max_size, flags, two region bytes
+     * and region_ticks (65 bytes); then events_noted and 8 events of 13 bytes each
      * (tick, kind, other_id, value: the struct's 3 padding bytes are not written). */
     AT_TALLY = AT_GENOME + 4 * GENOME_LEN,
-    TALLY_BYTES = 13 * 4 + 4 + 1 + 2 + 2,
-    AT_TALLY_HOME = AT_TALLY + 13 * 4 + 4 + 1,
+    TALLY_BYTES = 14 * 4 + 4 + 1 + 2 + 2,
+    AT_TALLY_HOME = AT_TALLY + 14 * 4 + 4 + 1,
     AT_EVENTS_NOTED = AT_TALLY + TALLY_BYTES,
     EVENT_BYTES = 4 + 1 + 4 + 4,
     AT_EVENTS = AT_EVENTS_NOTED + 4,
@@ -793,7 +794,7 @@ static void test_layout_is_as_documented(void)
         return;
     }
     CHECK(memcmp(t.bytes, "VEREDASV", 8) == 0);
-    CHECK(get_le32(t.bytes + OFF_VERSION) == 39);
+    CHECK(get_le32(t.bytes + OFF_VERSION) == 40);
     CHECK(get_le32(t.bytes + OFF_CONTENT) == 0);
     CHECK(get_le32(t.bytes + OFF_WIDTH) == 8);
     CHECK(get_le32(t.bytes + OFF_HEIGHT) == 8);
@@ -1025,7 +1026,8 @@ static void test_refuses_impossible_creature(void)
     /* Its story: an event's kind picks its text, and a region its name. */
     refuses_byte(&t, c + AT_EVENTS + 4, LIFE_COUNT, "event");
     refuses_byte(&t, c + AT_TALLY_HOME, REGION_COUNT, "region");
-    refuses_u32(&t, c + AT_TALLY + 13 * 4, BITS_NAN, "out of range");
+    refuses_u32(&t, c + AT_TALLY + 14 * 4, BITS_NAN, "out of range");
+    refuses_u32(&t, c + AT_DANGER, BITS_NAN, "out of range"); /* fear of an attack */
     /* The table's first entry: its used byte, and its first event's kind. */
     size_t entry = t.free_slot + OFF_SIZE_FREE_SLOT;
     refuses_byte(&t, entry, 2, "chronicle");
@@ -1267,8 +1269,8 @@ static void test_content_pack_named(void)
 
 /* Files from before the sea (versions 30 and 31) are refused, with the
  * version in the words (Nicolas, 2026-11-18: refuse old saves); so are those
- * from before the air, fish, the steady gene, courtship, the new senses and
- * the day and night rhythm (32 to 37). */
+ * from before the air, fish, the steady gene, courtship, the new senses, the
+ * day and night rhythm and noticing (32 to 39). */
 static void test_older_versions_refused(void)
 {
     Settings set = settings_default();
@@ -1279,12 +1281,12 @@ static void test_older_versions_refused(void)
     size_t len = 0;
     CHECK(save_to_memory(&a, &mem, &len, err, sizeof(err)));
     if (mem != NULL) {
-        for (unsigned char version = 30; version <= 38; version++) {
+        for (unsigned char version = 30; version <= 39; version++) {
             mem[OFF_VERSION] = version;
             Sim b;
             CHECK(!save_from_memory(&b, mem, len, err, sizeof(err)));
             CHECK(strstr(err, "save version 3") != NULL);
-            CHECK(strstr(err, "reads only version 39") != NULL);
+            CHECK(strstr(err, "reads only version 40") != NULL);
         }
         free(mem);
     }

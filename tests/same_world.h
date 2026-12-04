@@ -35,7 +35,7 @@
  * rules 12 (the meaningful lives plan, 2026-12-03), and GitHub's two read
  * for rules 12 from run 47125495872's log (Linux gcc and clang alike,
  * Windows MSYS2's gcc). */
-#define SAME_WORLD_MATHS 0x2e0a84c156a6752cULL
+#define SAME_WORLD_MATHS 0x91a51f630511c510ULL
 #define SAME_WORLD_MATHS_CI 0x1fd7100a8023370fULL
 #define SAME_WORLD_MATHS_WINDOWS 0xa11d6f31d760febfULL
 
@@ -51,9 +51,13 @@
  * 2026-12-01 to 03): rules 12's world, 114 animals growing to 159; GitHub's
  * Linux (gcc and clang alike) and Windows numbers for it read from run
  * 47125495872's log. */
-#define SEED_4_96X54 0xbe640898b300c496ULL
+#define SEED_4_96X54 0xfbe49c95bfa2a9cbULL
 #define SEED_4_96X54_CI 0x07a69818184932b3ULL
 #define SEED_4_96X54_WINDOWS 0x4699fc4c501343fdULL
+
+/* Re-pinned on this machine for rules 13 (noticing attacks, 2026-12-04): 97
+ * animals growing to 147. GitHub's numbers above, here and for seed 7, are
+ * still rules 12's, which nothing matches, until a run's log gives the new. */
 
 /* Which maths library this machine has, as far as the pinned numbers go. */
 typedef enum {

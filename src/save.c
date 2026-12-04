@@ -80,7 +80,10 @@ _Static_assert(sizeof(SAVE_MAGIC_OLD) == SAVE_MAGIC_LEN + 1, "old save marker le
  * gift's carriers are its own line. Older files are refused, as before. */
 /* 39: both lines of work together (main's gifts and the meaningful lives
  * plan's rules 8 to 12). Older files are refused for the same reason. */
-#define SAVE_VERSION 39u
+/* 40: noticing an attack (the danger each creature remembers, its four
+ * senses, so longer genomes, its settings, and scatters in the life story).
+ * Older files are refused for the same reason. */
+#define SAVE_VERSION 40u
 
 /* No value in a healthy world comes near this. Bounding them keeps sums
  * from reaching infinity, and float-to-int conversions defined. */
@@ -307,6 +310,7 @@ static void put_tally(Writer *w, const LifeTally *t)
     put_u32(w, t->dive_kills);
     put_u32(w, t->sea_kills);
     put_u32(w, t->fish_meals);
+    put_u32(w, t->scatters);
     put_float(w, t->max_size);
     put_bytes(w, &t->flags, 1);
     /* int8_t to unsigned char: -1 becomes 255, and get_tally turns it back. */
@@ -378,6 +382,9 @@ static void put_creature(Writer *w, const Creature *c)
     put_u32(w, (uint32_t)c->home_x);
     put_u32(w, (uint32_t)c->home_y);
     put_bytes(w, &c->home_known, 1);
+    put_float(w, c->danger);
+    put_u32(w, (uint32_t)c->danger_x);
+    put_u32(w, (uint32_t)c->danger_y);
     put_float(w, c->level);
     put_float(w, c->eaten);
     put_plant(w, &c->gut_seed);
@@ -870,6 +877,7 @@ static void get_tally(Reader *r, LifeTally *t)
     t->dive_kills = get_u32(r);
     t->sea_kills = get_u32(r);
     t->fish_meals = get_u32(r);
+    t->scatters = get_u32(r);
     t->max_size = get_float(r, 0.0f, FLOAT_LIMIT);
     t->flags = get_byte(r);
     t->home_region = get_region(r);
@@ -1050,6 +1058,16 @@ static void get_creature(Reader *r, Creature *c, const Settings *set,
     } else {
         c->home_x = c->home_y = 0;
         c->home_known = 0;
+    }
+    c->danger = get_float(r, 0.0f, 1.0f);
+    uint32_t danger_x = get_u32(r);
+    uint32_t danger_y = get_u32(r);
+    if (danger_x < (uint32_t)w->w && danger_y < (uint32_t)w->h) {
+        c->danger_x = (int32_t)danger_x;
+        c->danger_y = (int32_t)danger_y;
+    } else {
+        c->danger = 0.0f; /* no such place: afraid of nothing */
+        c->danger_x = c->danger_y = 0;
     }
     c->level = get_float(r, 0.0f, FLOAT_LIMIT);
     c->eaten = get_float(r, 0.0f, FLOAT_LIMIT);

@@ -102,6 +102,9 @@ typedef struct {
      * struck from the air, kills of a sea animal by a sea animal, and meals
      * of fish. */
     uint32_t dive_kills, sea_kills, fish_meals;
+    /* Groups it was in that scattered from an attack, it being the most
+     * scared (SCATTER_MIN, alarm.h). */
+    uint32_t scatters;
     float max_size;
     uint8_t flags;       /* TALLY_ bits */
     /* Regions, as REGION_ values (climate.h), which include -1, so a signed
@@ -180,6 +183,12 @@ typedef struct {
     uint16_t awake;
     int32_t home_x, home_y;
     uint8_t home_known;
+    /* An attack it noticed (alarm.h): how afraid it still is, 0..1, falling
+     * evenly to 0 (SENSE_DANGER_), and where the attack was, which means
+     * nothing at 0. Kept apart from fear: fear is a hit of its own or a hunter
+     * it sees. Saved and hashed. */
+    float danger;
+    int32_t danger_x, danger_y;
     /* Food-chain level: 1 + the energy-weighted average level of what it
      * has eaten (plants are level 1, so a pure plant-eater is at 2). eaten
      * is the energy those meals gave, the weight of the average. Until
@@ -248,11 +257,14 @@ typedef struct {
 
 /* One creature that called on the last tick: its slot, its id then (if the
  * slot holds someone else by now, the ids differ and the call is not heard),
- * and where it stood. */
+ * where it stood, and its fear as the tick began, so a warning does not depend
+ * on who acts first. */
 typedef struct {
     int32_t idx;
     uint32_t id;
     int x, y;
+    float danger; /* what it was afraid of as it called (Creature.danger) */
+    int danger_x, danger_y;
 } Caller;
 
 /* The side of the squares calls are sorted into. */
@@ -531,6 +543,9 @@ float creature_region_cost(const World *w, const Creature *c, const Settings *s)
 /* Whether a living leaf tree grown to shading size (plant_gives_shade) stands
  * on the creature's cell or any of the eight around it. */
 bool creature_in_shade(const World *w, const Creature *c, const Settings *s);
+/* A sleeper wakes: it rests with nothing left to hold, so its brain chooses
+ * on its next turn. Nothing happens to one already awake. */
+void creature_wake(Creature *c);
 /* Whether the creature is asleep, napping or hibernating: its current action
  * is ACT_SLEEP. */
 bool creature_asleep(const Creature *c);

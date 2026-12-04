@@ -67,6 +67,9 @@ typedef struct {
 /* The same for the hunter value. */
 #define HUNTER_IN(v) (SENSE_VIEWS + (v) * VIEW_VALUES + VIEW_HUNTER)
 
+/* The output that calls: it comes after the actions' and the memory's. */
+#define CALL_OUT (ACT_COUNT + MEMORY_VALUES)
+
 static const InstinctWeight INSTINCT[] = {
     /* hidden 0: food within a bite */
     {true, 0, SENSE_REACH_FOOD, 4.0f},
@@ -119,8 +122,40 @@ static const InstinctWeight INSTINCT[] = {
     {true, 5, SENSE_TIRED, 4.0f},
     {true, 5, SENSE_DAY_COS, -4.0f},
     {true, 5, NET_IN, -1.0f},
-    /* the outputs */
+    /* hidden 6 and 8 (the notice and run design): an attack it noticed lies to
+     * the left, so turn right; or to the right or ahead, so turn left. Values
+     * of their own, not hidden 1, where a plant on the same side outpulls
+     * them. 4 * 2 - 4 with it, -4 without: as far
+     * either side of 0 as weights of 4 allow, so that founders, whose other
+     * weights are random, mostly still tell the two apart. A meat-eater feels
+     * -2, so -8 - 4, which to these is as calm as 0: it starts with no urge. The
+     * recipe is the same for everyone: left out of hunter founders, it was
+     * missing from a quarter of plant-eaters after 10 years (2026-12-04),
+     * their children being as often plant-eaters. */
+    {true, 6, SENSE_DANGER_LEFT, 4.0f},
+    {true, 6, NET_IN, -4.0f},
+    {true, 8, SENSE_DANGER_RIGHT, 4.0f},
+    {true, 8, SENSE_DANGER_AHEAD, 4.0f},
+    {true, 8, NET_IN, -4.0f},
+    /* hidden 7: afraid of an attack, wherever it lies. */
+    {true, 7, SENSE_DANGER_NEAR, 4.0f},
+    {true, 7, NET_IN, -4.0f},
+    /* the outputs. What hidden 6 to 8 add is written w * hidden + w: calm,
+     * they are tanh(-4), almost -1, so a calm creature is pushed nowhere.
+     * The w parts are in the outputs' biases. */
     {false, ACT_BITE, 0, 4.0f},
+    /* Afraid of an attack: not eating, not asleep, walking on; with the place
+     * not yet behind it, not walking on but turning; and calling. */
+    {false, ACT_BITE, 7, -4.0f},
+    {false, ACT_BITE, NET_HIDDEN, -4.0f},
+    {false, ACT_SLEEP, 7, -2.0f},
+    {false, ACT_MOVE, 7, 4.0f},
+    {false, ACT_MOVE, 6, -4.0f},
+    {false, ACT_MOVE, 8, -4.0f},
+    {false, ACT_TURN_LEFT, 8, 4.0f},
+    {false, ACT_TURN_RIGHT, 6, 4.0f},
+    {false, ACT_TURN_RIGHT, NET_HIDDEN, 4.0f},
+    {false, CALL_OUT, 7, 3.0f},
     {false, ACT_MOVE, 0, -2.0f},
     {false, ACT_MOVE, 2, 3.0f},
     /* Searching walks (the meaningful lives plan, B7): 1.25 * hidden 3 +
@@ -130,28 +165,28 @@ static const InstinctWeight INSTINCT[] = {
      * spot (a quarter of all choices on seed 1), circling where there was
      * nothing to find. */
     {false, ACT_MOVE, 3, 1.25f},
-    /* 2.25 for the search above and 1.5 for fear below (B8): one row each
-     * weight, so the two biases are one. */
-    {false, ACT_MOVE, NET_HIDDEN, 3.75f},
+    /* 2.25 for the search above, 1.5 for fear below (B8), and (4 - 8)
+     * for hidden 6 to 8: one row each weight, so the biases are one. */
+    {false, ACT_MOVE, NET_HIDDEN, -0.25f},
     {false, ACT_TURN_LEFT, 1, 3.0f},
-    {false, ACT_TURN_LEFT, NET_HIDDEN, -0.5f},
+    {false, ACT_TURN_LEFT, NET_HIDDEN, 3.5f}, /* -0.5, and 4 for hidden 8 */
     {false, ACT_TURN_RIGHT, 1, -3.0f},
     /* A little turning while searching, so the walk bends now and then:
-     * 0.5 * hidden 3 is -0.5 at its floor, the same as turning left's bias, so
+     * 0.5 * hidden 3 is -0.5 at its floor, the same as turning left's -0.5, so
      * a creature not searching turns either way alike. */
     {false, ACT_TURN_RIGHT, 3, 0.5f},
     /* Afraid, it keeps moving and does not stop to eat or rest: each written
      * w * hidden + w, so a calm creature (hidden 4 at -1) is not pushed at
      * all. Moving's bias is in its row above; biting's -1 cancels the +1 it
-     * had, so it has no bias row, and -1 * hidden 4 gives it back its +1
-     * while calm. */
+     * had, and -1 * hidden 4 gives it back its +1 while calm (the bias it
+     * has above is hidden 7's). */
     {false, ACT_MOVE, 4, 1.5f},
     {false, ACT_BITE, 4, -1.0f},
     {false, ACT_REST, 4, -1.0f},
     {false, ACT_REST, NET_HIDDEN, -1.0f},
-    /* Tired, it sleeps: 2 * hidden 5 + 2, nothing when rested. */
+    /* Tired, it sleeps: 2 * hidden 5 + 2, nothing when rested. The + 2 and
+     * hidden 7's - 2 above cancel, so there is no bias row. */
     {false, ACT_SLEEP, 5, 2.0f},
-    {false, ACT_SLEEP, NET_HIDDEN, 2.0f},
 };
 
 /* sizeof an array divided by the size of one element: how many it holds. It

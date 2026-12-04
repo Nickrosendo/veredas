@@ -61,7 +61,7 @@ enum {
  * views: view k's value j is at SENSE_VIEWS + k * VIEW_VALUES + j. After the
  * views come the drives, then the memory values, the last ones between -1 and 1.
  * The neural network has one input per sense, so its NET_IN must equal
- * SENSE_COUNT (74). An enum value may be set from earlier ones, and the next
+ * SENSE_COUNT (78). An enum value may be set from earlier ones, and the next
  * goes on counting from there. */
 enum {
     SENSE_ENERGY,
@@ -141,6 +141,19 @@ enum {
     SENSE_HOME_LEFT,
     SENSE_HOME_AHEAD,
     SENSE_HOME_RIGHT,
+    /* An attack it noticed, or was warned of, and still remembers
+     * (Creature.danger, the notice and run design). Which way the place lies:
+     * 2 on the one of left, ahead and right it lies most towards, and none of them when it lies behind (farther behind than to
+     * the side): then it is facing away. How near:
+     * 2 / (1 + cells / 32), so never 0 while it remembers. How strong its
+     * fear is decides how long that is. */
+    /* Up to 2, louder than the other senses, to be felt over a founder's random
+     * weights. All four below 0 instead for a meat-eater (by its genes): to it an attack
+     * is somebody's meal, not a danger, and one brain recipe serves both. */
+    SENSE_DANGER_LEFT,
+    SENSE_DANGER_AHEAD,
+    SENSE_DANGER_RIGHT,
+    SENSE_DANGER_NEAR,
     SENSE_MEMORY,
     SENSE_COUNT = SENSE_MEMORY + MEMORY_VALUES
 };
@@ -175,6 +188,11 @@ typedef struct {
      * that action (brain_net.c, the meaningful lives plan, B6). Written by the
      * Sim beside draw. */
     uint8_t held;
+    /* Nor this: the fear a relative's call passed on to it this tick, 0 for
+     * none, and of which place. In the SENSE_DANGER_ senses already when it is
+     * more than its own; the Sim keeps it (take_turn, alarm.h). */
+    float warned;
+    int warned_x, warned_y;
 } Senses;
 
 /* Senses that can be held at 0 for every brain, as blind_senses' bits: to test

@@ -4,6 +4,7 @@
 #include <stdlib.h> /* malloc, free */
 #include <string.h> /* memcpy */
 
+#include "alarm.h"
 #include "chronicle.h"
 #include "climate.h"
 #include "flora.h"
@@ -283,7 +284,8 @@ static void list_callers(Sim *s)
         const Creature *c = &s->pool.items[i];
         if (c->alive && c->calling) {
             int b = call_square(s, c);
-            s->callers[s->call_fill[b]] = (Caller){i, c->id, c->x, c->y};
+            s->callers[s->call_fill[b]] = (Caller){
+                i, c->id, c->x, c->y, c->danger, c->danger_x, c->danger_y};
             s->call_fill[b]++;
         }
     }
@@ -452,6 +454,8 @@ static void take_turn(Sim *s, int idx)
         in.held = (uint8_t)(c->current.kind + 1);
         /* The fear its senses found (a hunter in view) is kept (B8). */
         c->fear = in.v[SENSE_FEAR];
+        /* So is a warning heard, when it scares it more than it was. */
+        alarm_scare(c, in.warned_x, in.warned_y, in.warned);
         bool ready =
             s->brain.decide(&s->brain, c->id, &c->genome, &c->mind, &in, &a);
         /* The brain is not trusted: an unknown kind counts as resting,
@@ -936,6 +940,9 @@ static uint64_t hash_creature(uint64_t hash, const Creature *c)
     hash = fnv1a(hash, &c->home_x, sizeof(c->home_x));
     hash = fnv1a(hash, &c->home_y, sizeof(c->home_y));
     hash = fnv1a(hash, &c->home_known, sizeof(c->home_known));
+    hash = fnv1a(hash, &c->danger, sizeof(c->danger));
+    hash = fnv1a(hash, &c->danger_x, sizeof(c->danger_x));
+    hash = fnv1a(hash, &c->danger_y, sizeof(c->danger_y));
     hash = fnv1a(hash, &c->fish_meal_at, sizeof(c->fish_meal_at));
     hash = fnv1a(hash, &c->fish_fed, sizeof(c->fish_fed));
     hash = fnv1a(hash, &c->sleep_ticks, sizeof(c->sleep_ticks));
@@ -1030,6 +1037,7 @@ static uint64_t hash_tally(uint64_t hash, const LifeTally *t)
     hash = fnv1a(hash, &t->dive_kills, sizeof(t->dive_kills));
     hash = fnv1a(hash, &t->sea_kills, sizeof(t->sea_kills));
     hash = fnv1a(hash, &t->fish_meals, sizeof(t->fish_meals));
+    hash = fnv1a(hash, &t->scatters, sizeof(t->scatters));
     hash = fnv1a(hash, &t->max_size, sizeof(t->max_size));
     hash = fnv1a(hash, &t->flags, sizeof(t->flags));
     hash = fnv1a(hash, &t->home_region, sizeof(t->home_region));

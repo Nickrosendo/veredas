@@ -1487,7 +1487,7 @@ static int add_caller(World *w, Pool *p, int x, int y, int hearer, bool relative
         genome_random(&p->items[idx].genome, r, s);
     }
     p->items[idx].calling = 1;
-    callers[p->n_callers] = (Caller){idx, p->items[idx].id, x, y};
+    callers[p->n_callers] = (Caller){.idx = idx, .id = p->items[idx].id, .x = x, .y = y};
     p->n_callers++;
     return idx;
 }
