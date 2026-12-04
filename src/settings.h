@@ -554,6 +554,17 @@ typedef struct {
      * (ticks_per_day / sleep_recovery) to be rested (the day and night
      * rhythm, after B8). */
     int sleep_recovery;
+    /* Noticing an attack (the notice and run design, alarm.h). Straight
+     * behind, an attack is noticed by sight notice_behind times as well as in
+     * front or to the side. A hit, and a kill, are heard about half as clearly
+     * (view_clarity) hit_loudness and kill_loudness cells away as beside, and
+     * fade smoothly past that: no setting is a range. The greatest fear lasts
+     * danger_ticks, a lesser one its share of them. A relative's call passes
+     * on warn_share of the caller's own fear. */
+    float notice_behind;
+    float hit_loudness, kill_loudness;
+    int danger_ticks;
+    float warn_share;
 } Settings;
 
 Settings settings_default(void);

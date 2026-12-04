@@ -142,4 +142,17 @@ bool world_walkable_for(const World *w, int cell, bool sea);
  * too for a flyer (only flyers can stand on rock: safe roosts). */
 bool world_ground_for(const World *w, int cell, bool sea, bool flyer);
 
+/* The shorter way from a to b on a ring of n cells: the map wraps at its edges,
+ * so a creature at x = 1 hears one at x = n - 1 two cells away. */
+static inline int wrapped_delta(int a, int b, int n)
+{
+    int d = b - a;
+    if (d > n / 2) {
+        d -= n;
+    } else if (d < -n / 2) {
+        d += n;
+    }
+    return d;
+}
+
 #endif

@@ -338,6 +338,11 @@ Settings settings_default(void)
         .aloft_scent = 5,
         .court_ticks = 3,
         .fear_fade = 0.9f,
+        .notice_behind = 0.15f,
+        .hit_loudness = 2.0f,
+        .kill_loudness = 4.0f,
+        .danger_ticks = 12,
+        .warn_share = 0.5f,
         .sleep_recovery = 3,
     };
     return s;
@@ -617,6 +622,15 @@ static const SettingInfo TABLE[] = {
                                  "child (1: at once)"),
     FLOAT_ROW(fear_fade, 0, 1, "share of a creature's fear kept a tick"),
     INT_ROW(sleep_recovery, 1, 65535, "ticks of tiredness a tick asleep pays back"),
+    FLOAT_ROW(notice_behind, 0, 1, "how well an attack straight behind is "
+                                   "noticed by sight, as a share of in front"),
+    FLOAT_ROW(hit_loudness, 0.01, 64, "cells at which a hit is heard about half "
+                                      "as clearly as beside"),
+    FLOAT_ROW(kill_loudness, 0.01, 64, "the same for a kill"),
+    INT_ROW(danger_ticks, 1, 65535, "ticks the greatest fear of an attack "
+                                    "noticed lasts"),
+    FLOAT_ROW(warn_share, 0, 1, "share of a caller's fear a relative's call "
+                                "passes on"),
 };
 
 int settings_count(void)

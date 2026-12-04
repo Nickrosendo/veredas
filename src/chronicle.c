@@ -97,6 +97,9 @@ static void tally_event(LifeTally *t, LifeEvent *e)
     case LIFE_KIN_LOST:
         t->kin_lost++;
         break;
+    case LIFE_SCATTERED:
+        t->scatters++;
+        break;
     case LIFE_MOVED:
         t->moves++;
         break;
@@ -382,6 +385,10 @@ static void event_words(const LifeEvent *e, const LifeTally *t,
     case LIFE_KIN_LOST:
         snprintf(out, len, "a relative, %s, died nearby", other);
         break;
+    case LIFE_SCATTERED:
+        snprintf(out, len, "scattered with %d others from an attack by %s",
+                 (int)e->value - 1, other);
+        break;
     case LIFE_MOVED:
         snprintf(out, len, "moved into %s", region_words(e->value));
         break;
@@ -500,6 +507,9 @@ void chronicle_short_line(const LifeEvent *e, int ticks_per_year, char *out,
     case LIFE_KIN_LOST:
         snprintf(words, sizeof(words), "kin %s died", other);
         break;
+    case LIFE_SCATTERED:
+        snprintf(words, sizeof(words), "fled %s", other);
+        break;
     case LIFE_MOVED:
         snprintf(words, sizeof(words), "moved: %s", region_short(e->value));
         break;
@@ -570,6 +580,10 @@ bool chronicle_caption(const LifeEvent *e, const char *name, char *out,
         break;
     case LIFE_KIN_LOST:
         snprintf(out, len, "%s lost %s, kin, close by", name, other);
+        break;
+    case LIFE_SCATTERED:
+        snprintf(out, len, "%s and %d others scatter from %s", name,
+                 (int)e->value - 1, other);
         break;
     case LIFE_MOVED:
         snprintf(out, len, "%s settled in %s", name, region_words(e->value));

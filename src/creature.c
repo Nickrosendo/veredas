@@ -4,6 +4,7 @@
 #include <stdlib.h> /* malloc, free */
 #include <string.h> /* memset */
 
+#include "alarm.h" /* alarm_attack, alarm_sense, alarm_fade */
 #include "bigmem.h" /* bigmem_alloc */
 #include "chronicle.h" /* chronicle_note, LIFE_ kinds */
 #include "climate.h" /* climate_region, climate_region_hue */
@@ -1022,25 +1023,14 @@ static void sense_neighbours(const World *w, const Pool *p, const Creature *c,
     out->v[SENSE_KIN_HIT] = kin_hit_near(w, p, c, s) ? 1.0f : 0.0f;
 }
 
-/* The shorter way from a to b on a ring of n cells: the map wraps at its edges,
- * so a creature at x = 1 hears one at x = n - 1 two cells away. */
-static int wrapped_delta(int a, int b, int n)
-{
-    int d = b - a;
-    if (d > n / 2) {
-        d -= n;
-    } else if (d < -n / 2) {
-        d += n;
-    }
-    return d;
-}
-
 /* The calls c hears: the loudest relative's, the side it comes from, and the
  * loudest stranger's (SENSE_CALL_, brain.h). */
 /* Running loudest calls, as hear_calls finds them. */
 typedef struct {
     float kin_loud, kin_side, stranger_loud;
     uint32_t kin_id; /* who made the loudest relative's call */
+    float danger;    /* the most scared relative's fear, and of where */
+    int danger_x, danger_y;
 } Heard;
 
 /* One call, against the loudest heard so far. */
@@ -1059,6 +1049,19 @@ static void hear_one(const World *w, const Pool *p, const Creature *c,
     int d = ax > ay ? ax : ay;
     if (d < 1 || d > s->call_reach) {
         return;
+    }
+    /* A warning: the most scared relative's, whoever is loudest. Of two
+     * equally scared any will do only if they fear the same place, so the
+     * lower place decides, not the order the calls are looked at in. */
+    if (call->danger > 0.0f &&
+        (call->danger > h->danger ||
+         (call->danger == h->danger &&
+          (call->danger_y < h->danger_y ||
+           (call->danger_y == h->danger_y && call->danger_x < h->danger_x)))) &&
+        pool_kinship(p, c, who) >= s->kin_sense) {
+        h->danger = call->danger;
+        h->danger_x = call->danger_x;
+        h->danger_y = call->danger_y;
     }
     float loud = 1.0f - (float)(d - 1) / (float)s->call_reach;
     /* The cheap test first: kinship compares whole genomes, and a call quieter
@@ -1109,7 +1112,7 @@ static int squares_in_reach(int v, int reach, int n, int count, int *out)
 static void hear_calls(const World *w, const Pool *p, const Creature *c,
                        const Settings *s, Senses *out)
 {
-    Heard h = {0.0f, 0.0f, 0.0f, UINT32_MAX};
+    Heard h = {0.0f, 0.0f, 0.0f, UINT32_MAX, 0.0f, 0, 0};
     if (p->call_start == NULL) {
         for (int k = 0; k < p->n_callers; k++) {
             hear_one(w, p, c, s, &p->callers[k], &h);
@@ -1131,6 +1134,9 @@ static void hear_calls(const World *w, const Pool *p, const Creature *c,
     out->v[SENSE_CALL_KIN] = h.kin_loud;
     out->v[SENSE_CALL_KIN_SIDE] = h.kin_side;
     out->v[SENSE_CALL_STRANGER] = h.stranger_loud;
+    out->warned = h.danger * s->warn_share;
+    out->warned_x = h.danger_x;
+    out->warned_y = h.danger_y;
 }
 
 /* Which way (tx, ty) lies from c: value on the first (left), second (ahead)
@@ -1262,6 +1268,7 @@ static void blind(int mask, Senses *out)
         out->v[SENSE_CALL_KIN] = 0.0f;
         out->v[SENSE_CALL_KIN_SIDE] = 0.0f;
         out->v[SENSE_CALL_STRANGER] = 0.0f;
+        out->warned = 0.0f;
     }
 }
 
@@ -1273,6 +1280,14 @@ void creature_sense(const World *w, const Pool *p, int idx,
 {
     sense_all(w, p, idx, s, out);
     blind(s->blind_senses, out);
+    /* After the blinding, which can take a warning heard away. The Sim keeps
+     * a warning that scares it more than it was (take_turn). */
+    const Creature *c = &p->items[idx];
+    if (out->warned > c->danger) {
+        alarm_sense(w, c, out->warned, out->warned_x, out->warned_y, out);
+    } else {
+        alarm_sense(w, c, c->danger, c->danger_x, c->danger_y, out);
+    }
 }
 
 /* Every sense, before any blinding. */
@@ -1534,7 +1549,7 @@ static bool dodged(const Creature *target, const Settings *s, Rng *r)
 /* A bitten sleeper wakes: it rests with nothing left to hold, so its brain
  * chooses again on its next turn, this tick or the next. A creature already
  * awake is left doing what it was doing, so a second hit changes nothing. */
-static void wake(Creature *c)
+void creature_wake(Creature *c)
 {
     if (creature_asleep(c)) {
         c->current.kind = ACT_REST;
@@ -1612,7 +1627,8 @@ static int act_attack(const World *w, Pool *p, int idx, const Settings *s,
                              s);
         }
         note_hit(target, c->id, p->now);
-        wake(target);
+        creature_wake(target);
+        alarm_attack(w, p, idx, slot, killed, s, r);
     }
     return slot;
 }
@@ -2666,6 +2682,7 @@ bool creature_upkeep(Creature *c, const Settings *s)
     }
     /* B8: fear fades, and the time awake counts up until it sleeps. */
     c->fear *= s->fear_fade;
+    c->danger = alarm_fade(c->danger, s);
     if (creature_asleep(c)) {
         /* Paid back a little at a time: a short nap leaves it still tired. */
         uint16_t back = (uint16_t)s->sleep_recovery;

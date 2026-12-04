@@ -193,7 +193,7 @@ static void test_same_seed_same_checksum(void)
      * value above changes how worlds unfold, so old world codes would replay
      * wrong: raise VEREDAS_RULES (sim.h) in the same commit, and this number with
      * it. Checked on every platform, since it is the rule, not the maths. */
-    CHECK(VEREDAS_RULES == 12);
+    CHECK(VEREDAS_RULES == 13);
     sim_free(&a);
     sim_free(&b);
 }
