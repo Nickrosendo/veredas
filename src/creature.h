@@ -175,8 +175,8 @@ typedef struct {
      * slot -1 for nobody, since 0 is a real id), as for court_with, and the low 32 bits of the
      * tick of the last hit landed between them; its wind, 0..1, which swings
      * and hits spend and rest out of a fight gives back; and 1 while it is
-     * braced (it rested in a fight), until its next turn. Not saved or hashed
-     * yet. */
+     * braced (it rested in a fight), until its next turn. All saved
+     * and hashed (save 41). */
     uint32_t fight_with;
     int32_t fight_slot;
     uint32_t fight_at;

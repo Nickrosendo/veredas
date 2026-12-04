@@ -102,9 +102,10 @@
  * tiredness and the way home) with their instincts and state, so longer
  * genomes (rules 11, B8); then a day and night rhythm: sleep pays tiredness
  * back a little at a time and the dark makes it sleepier (rules 12); then noticing an attack
- * nearby, remembering it and warning relatives (rules 13).
+ * nearby, remembering it and warning relatives (rules 13); then longer fights:
+ * hits are capped, fighters tire, brace and break away (rules 14).
  */
-#define SEED_7_AFTER_500 0x91a51f630511c510ULL
+#define SEED_7_AFTER_500 0xb7db89c0773a37b4ULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
  * (found 2026-11-19: the runner image changed, and the old code's pin failed
@@ -123,7 +124,9 @@
  * rhythm, 2026-12-01 to 03) read from GitHub run 47125495872's log, gcc and
  * clang alike (rules 8 to 11 were never read on GitHub).
  * For rules 13 (noticing attacks, 2026-12-04) read from GitHub run
- * 47306902228's log, gcc and clang alike. */
+ * 47306902228's log, gcc and clang alike.
+ * Rules 14's (longer fights, 2026-12-04) is still to read from a GitHub run:
+ * until then this is rules 13's, which no world matches. */
 #define SEED_7_AFTER_500_CI 0xc17dd76bd4eef6f8ULL
 
 /* One creature in a bare 16x16 world with the scripted brain, resting for a
@@ -196,7 +199,7 @@ static void test_same_seed_same_checksum(void)
      * value above changes how worlds unfold, so old world codes would replay
      * wrong: raise VEREDAS_RULES (sim.h) in the same commit, and this number with
      * it. Checked on every platform, since it is the rule, not the maths. */
-    CHECK(VEREDAS_RULES == 13);
+    CHECK(VEREDAS_RULES == 14);
     sim_free(&a);
     sim_free(&b);
 }

@@ -17,6 +17,7 @@
 #include "chronicle.h"
 #include "climate.h"
 #include "content.h"
+#include "fight.h" /* fight_opponent (rules 14) */
 #include "genome.h"
 #include "rng.h"
 #include "save.h"
@@ -637,24 +638,25 @@ enum {
     AT_MOVE_POINTS = 122,
     AT_MATE_WISH = 126,
     AT_COURT_WITH = 128, /* courtship (B9): with, slot, at, ticks: 13 bytes */
-    AT_MOTHER = 141, /* B8: mother, mother_slot, fear, awake, home x, y, known: 23 bytes */
-    AT_DANGER = 164, /* danger, its x and y: 12 bytes */
-    AT_LEVEL = 176,
-    AT_EATEN = 180,
-    AT_GUT_SEED = 184, /* seven floats: 28 bytes */
-    AT_GUT_TICKS = 212,
-    AT_SINCE_MEAL = 214,
-    AT_MEAL_X = 216,
-    AT_MEAL_Y = 220,
-    AT_MEAL_AT = 224,
-    AT_MEAL_KNOWN = 228,
-    AT_FISH_MEAL_AT = 229,
-    AT_FISH_FED = 233,
-    AT_SLEEP_TICKS = 234,
-    AT_HIBERNATING = 236,
-    AT_CALLING = 237,
-    AT_MEMORY = 238,
-    AT_MIND = 250, /* adjust then trace, MIND_LEN floats each */
+    AT_FIGHT_WITH = 141, /* rules 14: with, slot, at, wind, braced: 17 bytes */
+    AT_MOTHER = 158, /* B8: mother, mother_slot, fear, awake, home x, y, known: 23 bytes */
+    AT_DANGER = 181, /* danger, its x and y: 12 bytes */
+    AT_LEVEL = 193,
+    AT_EATEN = 197,
+    AT_GUT_SEED = 201, /* seven floats: 28 bytes */
+    AT_GUT_TICKS = 229,
+    AT_SINCE_MEAL = 231,
+    AT_MEAL_X = 233,
+    AT_MEAL_Y = 237,
+    AT_MEAL_AT = 241,
+    AT_MEAL_KNOWN = 245,
+    AT_FISH_MEAL_AT = 246,
+    AT_FISH_FED = 250,
+    AT_SLEEP_TICKS = 251,
+    AT_HIBERNATING = 253,
+    AT_CALLING = 254,
+    AT_MEMORY = 255,
+    AT_MIND = 267, /* adjust then trace, MIND_LEN floats each */
     AT_GENOME = AT_MIND + 2 * 4 * MIND_LEN,
     /* The life story: fourteen u32 counts, max_size, flags, two region bytes
      * and region_ticks (65 bytes); then events_noted and 8 events of 13 bytes each
@@ -794,7 +796,7 @@ static void test_layout_is_as_documented(void)
         return;
     }
     CHECK(memcmp(t.bytes, "VEREDASV", 8) == 0);
-    CHECK(get_le32(t.bytes + OFF_VERSION) == 40);
+    CHECK(get_le32(t.bytes + OFF_VERSION) == 41);
     CHECK(get_le32(t.bytes + OFF_CONTENT) == 0);
     CHECK(get_le32(t.bytes + OFF_WIDTH) == 8);
     CHECK(get_le32(t.bytes + OFF_HEIGHT) == 8);
@@ -1028,6 +1030,9 @@ static void test_refuses_impossible_creature(void)
     refuses_byte(&t, c + AT_TALLY_HOME, REGION_COUNT, "region");
     refuses_u32(&t, c + AT_TALLY + 14 * 4, BITS_NAN, "out of range");
     refuses_u32(&t, c + AT_DANGER, BITS_NAN, "out of range"); /* fear of an attack */
+    /* Wind lives in 0..1 (rules 14). */
+    refuses_u32(&t, c + AT_FIGHT_WITH + 12, BITS_NAN, "out of range");
+    refuses_u32(&t, c + AT_FIGHT_WITH + 12, 0x40000000u /* 2.0 */, "out of range");
     /* The table's first entry: its used byte, and its first event's kind. */
     size_t entry = t.free_slot + OFF_SIZE_FREE_SLOT;
     refuses_byte(&t, entry, 2, "chronicle");
@@ -1267,10 +1272,74 @@ static void test_content_pack_named(void)
     sim_free(&a);
 }
 
+/* The slot of the first living creature engaged in a fight (fight.h), or -1. */
+static int first_fighter(const Sim *s)
+{
+    for (int i = 0; i < s->pool.capacity; i++) {
+        if (s->pool.items[i].alive &&
+            fight_opponent(&s->world, &s->pool, i, &s->set) >= 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* A world saved in the middle of a fight (rules 14) goes on the same: the two
+ * opponents, the tick of their last hit, every animal's wind and a brace all
+ * travel. Without them a loaded fighter would stand free and rested, and the
+ * fight would go another way. */
+static void test_fight_saved(void)
+{
+    Settings set = settings_default();
+    Sim a, b;
+    char err[256] = "";
+    CHECK(sim_init(&a, &set, 7, 64, 32));
+    /* On, until two are engaged: which tick that is depends on the rules. */
+    while (a.tick < 6000 && first_fighter(&a) < 0) {
+        sim_step(&a);
+    }
+    int fighter = first_fighter(&a);
+    CHECK(fighter >= 0);
+    if (fighter >= 0) {
+        const Creature *c = &a.pool.items[fighter];
+        int other = fight_opponent(&a.world, &a.pool, fighter, &a.set);
+        CHECK(other >= 0 && a.pool.items[other].alive);
+        CHECK(c->fight_slot == other);
+        CHECK(c->fight_with == a.pool.items[other].id);
+        /* A brace lasts only until its next turn, so one is set by hand. */
+        a.pool.items[fighter].braced = 1;
+    }
+    CHECK(save_write(&a, SAVE_FILE, err, sizeof(err)));
+    CHECK(save_read(&b, SAVE_FILE, err, sizeof(err)));
+    if (fighter >= 0) {
+        const Creature *c = &a.pool.items[fighter];
+        const Creature *d = &b.pool.items[fighter];
+        CHECK(d->fight_with == c->fight_with);
+        CHECK(d->fight_slot == c->fight_slot);
+        CHECK(d->fight_at == c->fight_at);
+        CHECK(d->wind == c->wind);
+        CHECK(d->braced == 1);
+        /* fight_opponent is not asked of b here: it reads the pool's clock
+         * (Pool.now), which is not saved but set again at the start of every
+         * tick, so a loaded world's says 0 until it steps. The ticks below
+         * show the fight going on the same. */
+    }
+    CHECK(sim_checksum(&a) == sim_checksum(&b));
+    for (int i = 0; i < 500; i++) {
+        sim_step(&a);
+        sim_step(&b);
+    }
+    CHECK(sim_checksum(&a) == sim_checksum(&b));
+    sim_free(&a);
+    sim_free(&b);
+    remove(SAVE_FILE);
+}
+
 /* Files from before the sea (versions 30 and 31) are refused, with the
  * version in the words (Nicolas, 2026-11-18: refuse old saves); so are those
  * from before the air, fish, the steady gene, courtship, the new senses, the
- * day and night rhythm and noticing (32 to 39). */
+ * day and night rhythm and noticing (32 to 39); and 0.5.0's own, from before
+ * longer fights (40). */
 static void test_older_versions_refused(void)
 {
     Settings set = settings_default();
@@ -1281,12 +1350,15 @@ static void test_older_versions_refused(void)
     size_t len = 0;
     CHECK(save_to_memory(&a, &mem, &len, err, sizeof(err)));
     if (mem != NULL) {
-        for (unsigned char version = 30; version <= 39; version++) {
+        for (unsigned char version = 30; version <= 40; version++) {
             mem[OFF_VERSION] = version;
             Sim b;
             CHECK(!save_from_memory(&b, mem, len, err, sizeof(err)));
-            CHECK(strstr(err, "save version 3") != NULL);
-            CHECK(strstr(err, "reads only version 40") != NULL);
+            /* The words name the file's own version: "save version 40". */
+            char named[32];
+            snprintf(named, sizeof(named), "save version %u", (unsigned)version);
+            CHECK(strstr(err, named) != NULL);
+            CHECK(strstr(err, "reads only version 41") != NULL);
         }
         free(mem);
     }
@@ -1304,6 +1376,7 @@ int main(void)
     test_wrong_magic_and_version();
     test_snow_saved();
     test_mate_wish_survives_save();
+    test_fight_saved();
     test_cut_short();
     test_extra_bytes();
     test_missing_file_and_bad_path();

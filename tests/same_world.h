@@ -32,10 +32,10 @@
  * SEED_7_AFTER_500_CI, on the machine the numbers were first pinned on and on
  * GitHub's Linux machines, and on GitHub's Windows machine (MSYS2's gcc), the
  * same in runs 46213759379 and 46257258338, rules 7. This machine's for
- * rules 13 (noticing attacks, 2026-12-04), and GitHub's two read for rules 13
- * from run 47306902228's log (Linux gcc and clang alike, Windows MSYS2's
- * gcc). */
-#define SAME_WORLD_MATHS 0x91a51f630511c510ULL
+ * rules 14 (longer fights, 2026-12-04); GitHub's two are still rules 13's,
+ * read from run 47306902228's log (Linux gcc and clang alike, Windows MSYS2's
+ * gcc), until a GitHub run's log gives rules 14's. */
+#define SAME_WORLD_MATHS 0xb7db89c0773a37b4ULL
 #define SAME_WORLD_MATHS_CI 0xc17dd76bd4eef6f8ULL
 #define SAME_WORLD_MATHS_WINDOWS 0x4df1aecc01c42be0ULL
 
@@ -51,14 +51,17 @@
  * 2026-12-01 to 03): rules 12's world, 114 animals growing to 159; GitHub's
  * Linux (gcc and clang alike) and Windows numbers for it read from run
  * 47125495872's log. */
-#define SEED_4_96X54 0xfbe49c95bfa2a9cbULL
+#define SEED_4_96X54 0xcc6aef4b0cc24d73ULL
 #define SEED_4_96X54_CI 0xdc121deb0ce9668aULL
 #define SEED_4_96X54_WINDOWS 0xc7b5d2f8e606a472ULL
 
 /* Re-pinned on this machine for rules 13 (noticing attacks, 2026-12-04): 97
- * animals growing to 147. GitHub's numbers above, here and for seed 7, read
- * for rules 13 from run 47306902228's log (Linux gcc and clang alike,
- * Windows MSYS2's gcc). */
+ * animals growing to 147; GitHub's numbers for it read from run
+ * 47306902228's log (Linux gcc and clang alike, Windows MSYS2's gcc).
+ * Re-pinned on this machine for rules 14 (longer fights, 2026-12-04): 135
+ * animals growing to 166, and SAME_WORLD_MATHS with test_sim's seed 7.
+ * GitHub's numbers above, here and for seed 7, are still rules 13's, which
+ * nothing matches, until a run's log gives the new. */
 
 /* Which maths library this machine has, as far as the pinned numbers go. */
 typedef enum {
