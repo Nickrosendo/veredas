@@ -578,10 +578,12 @@ static void test_known_world_pixels(void)
          * (rules 11, the same day), and day and night (rules 12,
          * 2026-12-03), the same way. Far re-pinned again when main's every
          * third pose at Far (the smooth window) was merged in, 2026-12-03:
-         * 52 of 57,600 pixels; compared side by side. */
+         * 52 of 57,600 pixels; compared side by side. Re-pinned for noticing
+         * attacks (rules 13, 2026-12-04): another world, the same drawing; old
+         * and new compared side by side. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0x6b04426896c017c8u, 0x4d13d43015f27c06u,
-            0x22f950b9b31030c6u, 0x9a2d64a523cfe065u,
+            0xa085350001a8e1f7u, 0xc7c125b6c4726245u,
+            0x5caebf6049238163u, 0x26f4f8e354fd3c55u,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1645,7 +1647,7 @@ static void test_underwater_pixels(void)
      * (rules 12), the same way. Far again for main's every third pose at
      * Far, merged 2026-12-03: 86 of 57,600 pixels; compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0xcccf6f1363a6085au, 0xb6f2ef8296a74f24u, 0xa579b21c5ca315au,
+        0x9d880daf70dbb81bu, 0x1c09109391c7c9efu, 0xf7b1ec699a48fe7u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -2956,7 +2958,7 @@ static void test_sky_pixels(void)
      * again for main's every third pose at Far, merged 2026-12-03: 20 of
      * 57,600 pixels; compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0xd0d1aa46dbf4eb74u, 0x518f0878352f7b58u, 0x56dd8c12c742c53fu,
+        0x830fab4db39b2fbcu, 0xbf6659700f439ec8u, 0xb256cccc22dfca22u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {

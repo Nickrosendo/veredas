@@ -16,8 +16,9 @@
  * another world, 1156 animals growing to 1505; for rules 9 (the walking
  * search), 1132 growing to 1469; for rules 10 (courtship), 1138 growing to
  * 1460; for rules 11 (the new senses), 1158 growing to 1480; for rules 12
- * (day and night), 1122 growing to 1416. */
-#define SEED_4_256X144 0x1813438b73c5e18cULL
+ * (day and night), 1122 growing to 1416; for rules 13 (noticing attacks),
+ * 1074 growing to 1391. */
+#define SEED_4_256X144 0xcfa29e832f8202c4ULL
 /* None pinned yet for GitHub's machines: its CI does not run make test-slow,
  * so no log has printed this one, on Linux or on Windows. */
 #define SEED_4_256X144_CI 0

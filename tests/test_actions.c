@@ -120,8 +120,8 @@ static void test_save_keeps_log(void)
     CHECK(b.actions.count == 2 && b.actions.next == 1);
     CHECK(b.actions.items[1].creature == id);
     CHECK(b.actions.items[1].value == 1.0f);
-    run_to(&a, 200);
-    run_to(&b, 200);
+    run_to(&a, 150); /* the line still lives; by 200 it has died out (rules 13) */
+    run_to(&b, 150);
     CHECK(sim_checksum(&a) == sim_checksum(&b));
     /* The gift's line (Creature.gifts) is saved too, for the carriers count:
      * saved now, loaded, the same. */

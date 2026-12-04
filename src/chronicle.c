@@ -508,7 +508,7 @@ void chronicle_short_line(const LifeEvent *e, int ticks_per_year, char *out,
         snprintf(words, sizeof(words), "kin %s died", other);
         break;
     case LIFE_SCATTERED:
-        snprintf(words, sizeof(words), "fled %s", other);
+        snprintf(words, sizeof(words), "scared by %s", other);
         break;
     case LIFE_MOVED:
         snprintf(words, sizeof(words), "moved: %s", region_short(e->value));
