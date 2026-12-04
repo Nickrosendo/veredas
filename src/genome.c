@@ -92,10 +92,6 @@ static const InstinctWeight INSTINCT[] = {
     {true, 1, HUNTER_IN(VIEW_LEFT), -3.0f},
     {true, 1, HUNTER_IN(VIEW_RIGHT), 3.0f},
     {true, 1, HUNTER_IN(VIEW_AHEAD), 2.0f},
-    /* Away from an attack it noticed, the same way. */
-    {true, 1, SENSE_DANGER_LEFT, -4.0f},
-    {true, 1, SENSE_DANGER_RIGHT, 4.0f},
-    {true, 1, SENSE_DANGER_AHEAD, 3.0f},
     /* hidden 2: the way ahead is good */
     {true, 2, PLANT_IN(VIEW_AHEAD), 4.0f},
     {true, 2, SENSE_PLACE_AHEAD, 2.0f},
@@ -103,7 +99,6 @@ static const InstinctWeight INSTINCT[] = {
     {true, 2, SENSE_MOTHER_AHEAD, 4.0f}, /* B8: on towards her, or home */
     {true, 2, SENSE_HOME_AHEAD, 1.5f},
     {true, 2, HUNTER_IN(VIEW_AHEAD), -4.0f}, /* never on towards a hunter */
-    {true, 2, SENSE_DANGER_AHEAD, -4.0f},
     {true, 2, NET_IN, -0.5f},
     /* hidden 3: hungry with nothing in sight or in mind */
     {true, 3, SENSE_HUNGER, 3.0f},
@@ -127,29 +122,35 @@ static const InstinctWeight INSTINCT[] = {
     {true, 5, SENSE_TIRED, 4.0f},
     {true, 5, SENSE_DAY_COS, -4.0f},
     {true, 5, NET_IN, -1.0f},
-    /* hidden 6 (the notice and run design): a danger in front or to a side, so
-     * turn rather than walk. 4 * fear - 1: above 0 from a fear of a quarter. */
+    /* hidden 6 and 8 (the notice and run design): an attack it noticed lies to
+     * the left, so turn right; or to the right or ahead, so turn left. Values
+     * of their own, not hidden 1, where a plant on the same side outpulls
+     * them. 4 - 2 with it, -2 without: as far
+     * either side of 0 as weights of 4 allow, so that founders, whose other
+     * weights are random, mostly still tell the two apart. */
     {true, 6, SENSE_DANGER_LEFT, 4.0f},
-    {true, 6, SENSE_DANGER_AHEAD, 4.0f},
-    {true, 6, SENSE_DANGER_RIGHT, 4.0f},
-    {true, 6, NET_IN, -1.0f},
+    {true, 6, NET_IN, -2.0f},
+    {true, 8, SENSE_DANGER_RIGHT, 4.0f},
+    {true, 8, SENSE_DANGER_AHEAD, 4.0f},
+    {true, 8, NET_IN, -2.0f},
     /* hidden 7: afraid of an attack, wherever it lies. */
     {true, 7, SENSE_DANGER_NEAR, 4.0f},
-    {true, 7, NET_IN, -1.0f},
-    /* the outputs. What hidden 6 and 7 add is written w * hidden + 0.76 * w:
-     * calm, they are tanh(-1) = -0.76, so a calm creature is pushed nowhere.
-     * The 0.76 * w parts are in the outputs' biases. */
+    {true, 7, NET_IN, -2.0f},
+    /* the outputs. What hidden 6 to 8 add is written w * hidden + 0.96 * w:
+     * calm, they are tanh(-2) = -0.96, so a calm creature is pushed nowhere.
+     * The 0.96 * w parts are in the outputs' biases. */
     {false, ACT_BITE, 0, 4.0f},
     /* Afraid of an attack: not eating, not asleep, walking on; with the place
      * not yet behind it, not walking on but turning; and calling. */
     {false, ACT_BITE, 7, -4.0f},
-    {false, ACT_BITE, NET_HIDDEN, -3.05f},
+    {false, ACT_BITE, NET_HIDDEN, -3.85f},
     {false, ACT_SLEEP, 7, -2.0f},
     {false, ACT_MOVE, 7, 2.5f},
-    {false, ACT_MOVE, 6, -4.0f},
-    {false, ACT_TURN_LEFT, 6, 1.5f},
-    {false, ACT_TURN_RIGHT, 6, 1.5f},
-    {false, ACT_TURN_RIGHT, NET_HIDDEN, 1.15f},
+    {false, ACT_MOVE, 6, -3.0f},
+    {false, ACT_MOVE, 8, -3.0f},
+    {false, ACT_TURN_LEFT, 8, 4.0f},
+    {false, ACT_TURN_RIGHT, 6, 4.0f},
+    {false, ACT_TURN_RIGHT, NET_HIDDEN, 3.85f},
     {false, CALL_OUT, 7, 3.0f},
     {false, ACT_MOVE, 0, -2.0f},
     {false, ACT_MOVE, 2, 3.0f},
@@ -160,11 +161,11 @@ static const InstinctWeight INSTINCT[] = {
      * spot (a quarter of all choices on seed 1), circling where there was
      * nothing to find. */
     {false, ACT_MOVE, 3, 1.25f},
-    /* 2.25 for the search above, 1.5 for fear below (B8), and 0.76 * (2.5 - 4)
-     * for hidden 7 and 6: one row each weight, so the biases are one. */
-    {false, ACT_MOVE, NET_HIDDEN, 2.6f},
+    /* 2.25 for the search above, 1.5 for fear below (B8), and 0.96 * (2.5 - 6)
+     * for hidden 6 to 8: one row each weight, so the biases are one. */
+    {false, ACT_MOVE, NET_HIDDEN, 0.4f},
     {false, ACT_TURN_LEFT, 1, 3.0f},
-    {false, ACT_TURN_LEFT, NET_HIDDEN, 0.65f}, /* -0.5, and 1.15 for hidden 6 */
+    {false, ACT_TURN_LEFT, NET_HIDDEN, 3.35f}, /* -0.5, and 3.85 for hidden 8 */
     {false, ACT_TURN_RIGHT, 1, -3.0f},
     /* A little turning while searching, so the walk bends now and then:
      * 0.5 * hidden 3 is -0.5 at its floor, the same as turning left's -0.5, so
@@ -181,7 +182,7 @@ static const InstinctWeight INSTINCT[] = {
     {false, ACT_REST, NET_HIDDEN, -1.0f},
     /* Tired, it sleeps: 2 * hidden 5 + 2, nothing when rested. */
     {false, ACT_SLEEP, 5, 2.0f},
-    {false, ACT_SLEEP, NET_HIDDEN, 0.5f}, /* 2, and -1.5 for hidden 7 */
+    {false, ACT_SLEEP, NET_HIDDEN, 0.1f}, /* 2, and -1.9 for hidden 7 */
 };
 
 /* sizeof an array divided by the size of one element: how many it holds. It

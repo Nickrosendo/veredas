@@ -80,6 +80,30 @@ static int count_moved(const IntentStep *st, int n, int within)
     return k;
 }
 
+/* How far apart two cells are in steps, the map wrapped. */
+static int steps_between(const Sim *s, int ax, int ay, int bx, int by)
+{
+    int dx = ring_gap(ax, bx, s->world.w);
+    int dy = ring_gap(ay, by, s->world.h);
+    return dx > dy ? dx : dy;
+}
+
+/* Afraid of an attack it noticed and getting away: it moved in the last 4
+ * ticks and is farther from the place than it was then. What it did, not only
+ * what it feels: a scared creature that stays or walks on towards the place is
+ * not fleeing. */
+static bool is_fleeing(const Sim *s, const Creature *c, const IntentStep *st,
+                       int n)
+{
+    if (c->danger <= 0.0f || st[0].kind == ACT_REST || st[0].kind == ACT_BITE) {
+        return false;
+    }
+    int back = n - 1 < 4 ? n - 1 : 4;
+    return back > 0 && steps_between(s, st[0].x, st[0].y, c->danger_x, c->danger_y) >
+                           steps_between(s, st[back].x, st[back].y, c->danger_x,
+                                         c->danger_y);
+}
+
 /* Hungry: energy below half of what mating needs, the measure the doing
  * line's "not hungry" uses. */
 static bool is_hungry(const Sim *s, const Creature *c)
@@ -107,6 +131,9 @@ Goal intent_classify(const Sim *s, const Creature *c, const IntentStep *st,
         if ((uint32_t)((uint32_t)s->tick - last->tick) <= 6) {
             return GOAL_HIT;
         }
+    }
+    if (is_fleeing(s, c, st, n)) {
+        return GOAL_FLEE;
     }
     if (count_flag(st, n, 6, IN_ATE) > 0 &&
         (now->kind == ACT_BITE || count_moved(st, n, 4) <= 1)) {
@@ -176,11 +203,12 @@ static uint8_t food_of(const Sim *s, int idx)
 }
 
 /* Whether goal g shows at once rather than after settling: sleep, a fight, a
- * hit, and a meal (a creature that ate is eating, and the pauses between its
+ * hit, running from an attack, and a meal (a creature that ate is eating, and the pauses between its
  * bites are what the settling holds it through). */
 static bool urgent(int g)
 {
-    return g == GOAL_SLEEP || g == GOAL_FIGHT || g == GOAL_HIT || g == GOAL_EAT;
+    return g == GOAL_SLEEP || g == GOAL_FIGHT || g == GOAL_HIT ||
+           g == GOAL_FLEE || g == GOAL_EAT;
 }
 
 IntentStep intent_step_now(const Sim *s, int idx)

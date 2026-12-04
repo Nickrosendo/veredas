@@ -100,6 +100,8 @@ void lookahead_sync_all(Lookahead *l, const Sim *shown)
 #define WORTH_CHILD 2.0f        /* each young */
 #define WORTH_MOVE 1.0f         /* each new land settled in */
 #define WORTH_WOUND 5.0f        /* each heavy wound: a fight that nearly ended it */
+#define WORTH_SCATTER 4.0f      /* each group scattering round it, up to three */
+#define SCATTER_MOST 3.0f
 #define WORTH_KIN_LOST 2.0f     /* each family member that dies, up to three */
 #define KIN_LOST_MOST 3.0f      /* a die-off would otherwise make every
                                  * member of a big family the best pick */
@@ -142,6 +144,7 @@ static const char *const REASON_TEXT[LOOK_REASON_COUNT] = {
     "about to lose family",
     "a dive coming",
     "a hunt at sea coming",
+    "a herd about to scatter",
 };
 
 /* The kind of each reason, in the order of LookReason. */
@@ -160,6 +163,7 @@ static const int REASON_KIND[LOOK_REASON_COUNT] = {
     LOOK_KIND_FAMILY, /* kin lost */
     LOOK_KIND_HUNT,   /* dive */
     LOOK_KIND_HUNT,   /* sea hunt */
+    LOOK_KIND_FIGHT,  /* scatter */
 };
 
 /* Checked by the compiler: a reason added to the enum without a text or a
@@ -229,6 +233,9 @@ float lookahead_score(const LifeTally *now, uint32_t age_now,
     add_part(WORTH_SEA_KILL * more(now->sea_kills, later->sea_kills) +
                  WORTH_FISH * (fish < FISH_MOST ? fish : FISH_MOST),
              LOOK_SEA_HUNT, &score, &biggest, why);
+    float scatters = more(now->scatters, later->scatters);
+    add_part(WORTH_SCATTER * (scatters < SCATTER_MOST ? scatters : SCATTER_MOST),
+             LOOK_SCATTER, &score, &biggest, why);
     float lost = more(now->kin_lost, later->kin_lost);
     add_part(WORTH_KIN_LOST * (lost < KIN_LOST_MOST ? lost : KIN_LOST_MOST),
              LOOK_KIN_LOST, &score, &biggest, why);
@@ -290,6 +297,8 @@ static int reason_event(int why)
         return LIFE_WOUNDED;
     case LOOK_KIN_LOST:
         return LIFE_KIN_LOST;
+    case LOOK_SCATTER:
+        return LIFE_SCATTERED;
     default:
         return -1;
     }

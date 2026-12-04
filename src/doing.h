@@ -23,7 +23,8 @@
 /* Writes the line for c, a living creature in s, into out (size bytes,
  * always ended with '\0'). The first case that fits wins: asleep (hibernating,
  * for the night, napping); a fight this tick or lately ("hunting X",
- * "fighting X"); hit lately ("running from X", "attacked by X"); a meal lately
+ * "fighting X"); hit lately ("running from X", "attacked by X"); getting away from an attack
+ * it noticed ("fleeing an attack"); a meal lately
  * ("grazing", "eating fruit", "feeding on a carcass", ...); after a mate;
  * moving ("walking to food" while closing on a remembered meal, "searching for
  * food" when hungry, "travelling", "wandering"); turning ("looking around");

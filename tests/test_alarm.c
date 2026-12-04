@@ -141,7 +141,8 @@ static void test_who_notices(void)
     CHECK(scared == 1);
     float seen = alarm_sight(&w, &p.items[by], 30, 29, 1.0f, &s);
     float heard = alarm_sound(&p.items[by], sqrtf(13.0f), false, &s);
-    CHECK(near(p.items[by].danger, seen) || near(p.items[by].danger, heard));
+    CHECK(near(p.items[by].danger, sqrtf(seen)) ||
+          near(p.items[by].danger, sqrtf(heard)));
     CHECK(p.items[by].danger_x == 30 && p.items[by].danger_y == 29);
     /* Neither the attacker nor the one attacked. */
     CHECK(p.items[a].danger == 0.0f && p.items[t].danger == 0.0f);
@@ -310,9 +311,9 @@ static void test_senses(void)
         Senses in;
         creature_sense(&w, &p, a, &s, &in);
         for (int v = SENSE_DANGER_LEFT; v <= SENSE_DANGER_RIGHT; v++) {
-            CHECK(in.v[v] == (v == PLACES[k].sense ? 0.8f : 0.0f));
+            CHECK(in.v[v] == (v == PLACES[k].sense ? 1.0f : 0.0f));
         }
-        CHECK(near(in.v[SENSE_DANGER_NEAR], 0.8f / (1.0f + 4.0f / 16.0f)));
+        CHECK(near(in.v[SENSE_DANGER_NEAR], 1.0f / (1.0f + 4.0f / 16.0f)));
     }
     /* Not afraid: nothing. */
     c->danger = 0.0f;
@@ -445,9 +446,9 @@ static void test_instinct_runs(void)
                 Senses in = {0};
                 in.v[SENSE_HUNGER] = (float)hungry;
                 in.v[SENSE_REACH_FOOD] = (float)food;
-                in.v[SENSE_DANGER_NEAR] = 0.6f;
+                in.v[SENSE_DANGER_NEAR] = 0.8f;
                 if (k < 3) {
-                    in.v[SENSE_DANGER_LEFT + k] = 0.6f;
+                    in.v[SENSE_DANGER_LEFT + k] = 1.0f;
                 }
                 chances_of(false, &in, ch, &call);
                 if (k == 0) {

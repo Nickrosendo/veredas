@@ -57,6 +57,7 @@ typedef enum {
     GOAL_SLEEP,
     GOAL_FIGHT,   /* struck lately: hunting or fighting */
     GOAL_HIT,     /* struck by someone lately, not striking back */
+    GOAL_FLEE,    /* afraid of an attack it noticed, getting away from it */
     GOAL_EAT,     /* a meal lately and still at it */
     GOAL_MATE,    /* wishing to mate, or trying lately */
     GOAL_TO_FOOD, /* moving, closing on the meal place it remembers */

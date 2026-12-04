@@ -113,11 +113,15 @@ static float noticed(const World *w, const Pool *p, const Creature *c,
     if (pool_kinship(p, c, k->attacker) >= s->kin_sense) {
         return 0.0f;
     }
-    float how = happens(seen, r) ? seen : 0.0f;
-    if (heard > how && happens(heard, r)) {
-        how = heard;
+    float clear = happens(seen, r) ? seen : 0.0f;
+    if (heard > clear && happens(heard, r)) {
+        clear = heard;
     }
-    return how;
+    /* The square root: still 1 for the clearest, and 0 for nothing, smoothly
+     * between, but something half made out scares more than half. Noticed at a
+     * clarity of 0.3, the middle case, a fear of 0.3 was gone in 4 ticks, 2 of
+     * them spent turning round. */
+    return sqrtf(clear);
 }
 
 /* Who was scared by one attack, as the search goes on. */
@@ -213,15 +217,15 @@ void alarm_sense(const World *w, const Creature *c, float danger, int x, int y,
      * turns until it feels no side is facing away, and turning once from a
      * place behind it to one side would only bring it round again. */
     if (forward > 0 && forward >= side_size) {
-        out->v[SENSE_DANGER_AHEAD] = danger;
+        out->v[SENSE_DANGER_AHEAD] = 1.0f;
     } else if (forward < 0 && -forward >= side_size) {
         /* behind */
     } else if (side > 0) {
-        out->v[SENSE_DANGER_RIGHT] = danger;
+        out->v[SENSE_DANGER_RIGHT] = 1.0f;
     } else if (side < 0) {
-        out->v[SENSE_DANGER_LEFT] = danger;
+        out->v[SENSE_DANGER_LEFT] = 1.0f;
     }
     int forward_size = forward < 0 ? -forward : forward;
     int cells = forward_size > side_size ? forward_size : side_size;
-    out->v[SENSE_DANGER_NEAR] = danger / (1.0f + (float)cells / DANGER_NEAR_HALF);
+    out->v[SENSE_DANGER_NEAR] = 1.0f / (1.0f + (float)cells / DANGER_NEAR_HALF);
 }

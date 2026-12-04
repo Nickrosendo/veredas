@@ -88,6 +88,7 @@ typedef enum {
     LOOK_KIN_LOST, /* family members about to die */
     LOOK_DIVE,     /* a kill struck from the air coming */
     LOOK_SEA_HUNT, /* a kill at sea, or fish meals, coming */
+    LOOK_SCATTER,  /* a group scattering from an attack, it among them */
     LOOK_REASON_COUNT
 } LookReason;
 
@@ -96,7 +97,7 @@ typedef enum {
 typedef enum {
     LOOK_KIND_QUIET,
     LOOK_KIND_HUNT,   /* first kill, more kills, a hunter killed, a dive, a sea hunt */
-    LOOK_KIND_FIGHT,  /* a fight, a heavy wound */
+    LOOK_KIND_FIGHT,  /* a fight, a heavy wound, a herd scattering */
     LOOK_KIND_FAMILY, /* young, kin lost */
     LOOK_KIND_BODY,   /* growing giant, the largest alive */
     LOOK_KIND_LIFE,   /* the oldest alive, setting out for new land */

@@ -28,7 +28,8 @@ int alarm_area(const World *w, const Creature *c);
 /* How clearly c sees an attack at (x, y) now, 0 to 1, the chance that it
  * notices it by sight and how much that scares it: view_clarity at its own
  * creature_view_sight, less and less the farther behind it the place lies,
- * down to notice_behind of it straight behind. 0 asleep. */
+ * down to notice_behind of it straight behind. 0 asleep. The fear is its
+ * square root. */
 float alarm_sight(const World *w, const Creature *c, int x, int y, float light,
                   const Settings *s);
 /* The same for hearing it from d cells away, alike for every animal: a kill
@@ -49,7 +50,7 @@ int alarm_attack(const World *w, Pool *p, int attacker, int target, bool killed,
 /* What danger is left after one more tick, from 1 to 0 in danger_ticks. */
 float alarm_fade(float danger, const Settings *s);
 
-/* The SENSE_DANGER_ senses for a danger of this strength at (x, y). */
+/* The SENSE_DANGER_ senses for a danger remembered at (x, y); none at 0. */
 void alarm_sense(const World *w, const Creature *c, float danger, int x, int y,
                  Senses *out);
 

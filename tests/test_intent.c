@@ -144,6 +144,41 @@ static void test_settling(void)
     sim_free(&sim);
 }
 
+/* Afraid of an attack and getting away from it: at once, and only then. One
+ * that walks towards it, or stays, is not fleeing. */
+static void test_fleeing(void)
+{
+    Sim sim;
+    make_sim(&sim);
+    int a = spawn_at(&sim, 5, 5);
+    Creature *c = &sim.pool.items[a];
+    c->energy = 1000.0f;
+    for (int i = 0; i < 8; i++) {
+        tick(&sim, a, ACT_REST, 5, 5);
+    }
+    c->danger = 0.5f;
+    c->danger_x = 3;
+    c->danger_y = 5;
+    tick(&sim, a, ACT_REST, 5, 5); /* afraid, but staying */
+    CHECK(goal(&sim, a) == GOAL_REST);
+    tick(&sim, a, ACT_TURN_RIGHT, 5, 5);
+    tick(&sim, a, ACT_MOVE, 6, 5);
+    CHECK(goal(&sim, a) == GOAL_FLEE);
+    CHECK(says(&sim, a, "fleeing an attack"));
+    /* Its fear gone, it settles into what it does next. */
+    c->danger = 0.0f;
+    for (int i = 0; i < INTENT_SETTLE + 4; i++) {
+        tick(&sim, a, ACT_REST, 6, 5);
+    }
+    CHECK(goal(&sim, a) == GOAL_REST);
+    /* Towards it: not fleeing. */
+    c->danger = 0.5f;
+    c->danger_x = 14;
+    tick(&sim, a, ACT_MOVE, 7, 5);
+    CHECK(goal(&sim, a) != GOAL_FLEE);
+    sim_free(&sim);
+}
+
 /* A meal keeps the line on eating through the pauses between bites, and names
  * the food: here a carcass all round. */
 static void test_eating_holds(void)
@@ -214,6 +249,7 @@ int main(void)
     CHECK(brain_register(&BRAIN_SCRIPT));
     test_walk_to_food_holds();
     test_settling();
+    test_fleeing();
     test_eating_holds();
     test_history_is_its_own();
     test_world_unchanged();

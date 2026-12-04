@@ -202,6 +202,9 @@ void doing_text(const Sim *s, const Creature *c, char *out, size_t size)
     case GOAL_HIT:
         hit_text(s, c, st, n, out, size);
         return;
+    case GOAL_FLEE:
+        text = "fleeing an attack";
+        break;
     case GOAL_EAT:
         text = eating_text(s, c, st, n);
         break;

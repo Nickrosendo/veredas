@@ -143,10 +143,10 @@ enum {
     SENSE_HOME_RIGHT,
     /* An attack it noticed, or was warned of, and still remembers
      * (Creature.danger, the notice and run design). Which way the place lies:
-     * how afraid it is on the one of left, ahead and right it lies most
-     * towards, and none of them when it lies behind (farther behind than to
-     * the side): then it is facing away. How near: its fear times
-     * 1 / (1 + cells / 16), so never 0 while it is afraid. */
+     * 1 on the one of left, ahead and right it lies most towards, and none of them when it lies behind (farther behind than to
+     * the side): then it is facing away. How near:
+     * 1 / (1 + cells / 16), so never 0 while it remembers. How strong its
+     * fear is decides how long that is. */
     SENSE_DANGER_LEFT,
     SENSE_DANGER_AHEAD,
     SENSE_DANGER_RIGHT,

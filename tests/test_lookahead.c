@@ -260,6 +260,26 @@ static void test_score_dive_and_sea_hunt(void)
     CHECK(lookahead_kind(LOOK_SEA_HUNT) == LOOK_KIND_HUNT);
 }
 
+/* A group about to scatter is a watch, worth more than young or one fight and
+ * less than a kill; a panicking herd does not outrank everything. */
+static void test_score_scatter(void)
+{
+    LifeTally now = {0};
+    LifeTally one = now, many = now, kill = now, fight = now;
+    one.scatters = 1;
+    many.scatters = 50;
+    kill.kills = 1;
+    fight.fights = 1;
+    int why = -1;
+    float s_one = lookahead_score(&now, 100, &one, 250, &why);
+    CHECK(why == LOOK_SCATTER);
+    CHECK(strcmp(lookahead_reason_text(why), "a herd about to scatter") == 0);
+    CHECK(lookahead_kind(why) == LOOK_KIND_FIGHT);
+    CHECK(s_one > lookahead_score(&now, 100, &fight, 250, &why));
+    CHECK(lookahead_score(&now, 100, &many, 250, &why) <
+          lookahead_score(&now, 100, &kill, 250, &why));
+}
+
 /* Inside the hunt kind a coming dive or hunt at sea outranks a coming land
  * kill of a hunter (the livelier hunting design, section 11): one of each,
  * from a life with no kills yet (each side gets the first kill's worth) and
@@ -549,6 +569,7 @@ static void test_known_family_wins_a_tie(void)
 int main(void)
 {
     test_score_dive_and_sea_hunt();
+    test_score_scatter();
     test_dive_and_sea_beat_hunter_kill();
     test_watching_is_free();
     test_copy_is_the_future();
