@@ -1027,6 +1027,7 @@ static void test_refuses_impossible_creature(void)
     refuses_byte(&t, c + AT_EVENTS + 4, LIFE_COUNT, "event");
     refuses_byte(&t, c + AT_TALLY_HOME, REGION_COUNT, "region");
     refuses_u32(&t, c + AT_TALLY + 14 * 4, BITS_NAN, "out of range");
+    refuses_u32(&t, c + AT_DANGER, BITS_NAN, "out of range"); /* fear of an attack */
     /* The table's first entry: its used byte, and its first event's kind. */
     size_t entry = t.free_slot + OFF_SIZE_FREE_SLOT;
     refuses_byte(&t, entry, 2, "chronicle");
