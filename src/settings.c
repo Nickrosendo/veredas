@@ -216,8 +216,10 @@ Settings settings_default(void)
         .health_per_size = 30.0f,
         /* 0.1 until rules 14: then a capped hit on a body of size 1 (7.5
          * health) took 75 ticks to heal, and the wounded who got away died to
-         * a single blow later (the longer fights study, 2026-12-04). */
-        .heal_rate = 0.3f,
+         * a single blow later. 0.3 brought deaths by one hit from 35 to 17 %,
+         * 0.5 to 14 %, under the 15 % bar (the longer fights study,
+         * 2026-12-04): such a hit now heals in 15 ticks. */
+        .heal_rate = 0.5f,
         .heal_cost = 1.0f,
         .starve_damage = 0.5f,
         /* Off: measured on seeds 1 to 5 it made worlds die without reducing how much

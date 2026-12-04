@@ -35,7 +35,7 @@
  * rules 14 (longer fights, 2026-12-04); GitHub's two are still rules 13's,
  * read from run 47306902228's log (Linux gcc and clang alike, Windows MSYS2's
  * gcc), until a GitHub run's log gives rules 14's. */
-#define SAME_WORLD_MATHS 0x100714e9bff50f50ULL
+#define SAME_WORLD_MATHS 0xf9f6f19a7e596b05ULL
 #define SAME_WORLD_MATHS_CI 0xc17dd76bd4eef6f8ULL
 #define SAME_WORLD_MATHS_WINDOWS 0x4df1aecc01c42be0ULL
 
@@ -51,13 +51,13 @@
  * 2026-12-01 to 03): rules 12's world, 114 animals growing to 159; GitHub's
  * Linux (gcc and clang alike) and Windows numbers for it read from run
  * 47125495872's log. */
-#define SEED_4_96X54 0x72d335dc5f569b83ULL
+#define SEED_4_96X54 0x0e0ea78f0699836bULL
 #define SEED_4_96X54_CI 0xdc121deb0ce9668aULL
 #define SEED_4_96X54_WINDOWS 0xc7b5d2f8e606a472ULL
 
 /* Re-pinned on this machine for rules 14 (longer fights, with the territorial
- * drive's warning and faster healing, 2026-12-04): 139 animals growing to
- * 167. GitHub's numbers above are still rules 13's (run 47306902228's log),
+ * drive's warning and faster healing, 2026-12-04): 147 animals growing to
+ * 172. GitHub's numbers above are still rules 13's (run 47306902228's log),
  * until a GitHub run's log gives rules 14's. */
 
 /* Which maths library this machine has, as far as the pinned numbers go. */

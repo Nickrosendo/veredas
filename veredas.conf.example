@@ -387,7 +387,7 @@ weapon_upkeep = 0.05
 health_per_size = 30
 
 # health healed per tick when fed (0 to 1e+06)
-heal_rate = 0.3
+heal_rate = 0.5
 
 # energy per point of health healed (0 to 1e+06)
 heal_cost = 1

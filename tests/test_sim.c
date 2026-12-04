@@ -106,7 +106,7 @@
  * hits are capped, fighters tire, brace and break away, the territorial drive
  * warns before it strikes and wounds heal faster (rules 14).
  */
-#define SEED_7_AFTER_500 0x100714e9bff50f50ULL
+#define SEED_7_AFTER_500 0xf9f6f19a7e596b05ULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
  * (found 2026-11-19: the runner image changed, and the old code's pin failed

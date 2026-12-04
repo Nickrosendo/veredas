@@ -587,8 +587,8 @@ static void test_known_world_pixels(void)
          * Again the same day for the territorial warning and faster healing:
          * another world, no drawing file changed; not compared side by side. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0x5f3fea6c787c096fu, 0xe9de0f5d9a5ac503u,
-            0x47685c4d217e78d4u, 0xeef8506903b7e12du,
+            0x87be35573d45b6beu, 0xa199063383099c08u,
+            0x431a2277ab265881u, 0xa57dcda2a1722f25u,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1657,7 +1657,7 @@ static void test_underwater_pixels(void)
      * same day for the territorial warning and faster healing: another world,
      * no drawing file changed; not compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0x1eb3012b24376591u, 0xa4f6232021d99780u, 0xd89ca1b487e8a303u,
+        0x7d2ec9d817861ae7u, 0x1e000e5505938266u, 0x2da6987a931893c3u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -2973,7 +2973,7 @@ static void test_sky_pixels(void)
      * and faster healing: another world, no drawing file changed; not
      * compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0xa15c841ce5e8d99eu, 0xb3c19442bb498982u, 0xa4eec1a2b93826efu,
+        0xf9d6d9d67d903f1du, 0x01d5bdc1bcee5259u, 0x20407c64b0b93e61u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
