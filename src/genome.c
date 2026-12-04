@@ -127,7 +127,11 @@ static const InstinctWeight INSTINCT[] = {
      * of their own, not hidden 1, where a plant on the same side outpulls
      * them. 4 - 2 with it, -2 without: as far
      * either side of 0 as weights of 4 allow, so that founders, whose other
-     * weights are random, mostly still tell the two apart. */
+     * weights are random, mostly still tell the two apart. A meat-eater feels
+     * -1, -4 - 2, which to these is as calm as 0: it starts with no urge. The
+     * recipe is the same for everyone: left out of hunter founders, it was
+     * missing from a quarter of plant-eaters after 10 years (2026-12-04),
+     * their children being as often plant-eaters. */
     {true, 6, SENSE_DANGER_LEFT, 4.0f},
     {true, 6, NET_IN, -2.0f},
     {true, 8, SENSE_DANGER_RIGHT, 4.0f},
@@ -209,23 +213,9 @@ int genome_instinct(int *index, float *value, int max)
     return n;
 }
 
-/* A row out of one of the danger senses. */
-static bool reads_danger(const InstinctWeight *w)
-{
-    return w->into_hidden && w->from >= SENSE_DANGER_LEFT &&
-           w->from <= SENSE_DANGER_NEAR;
-}
-
 void genome_add_instinct(Genome *g, const Settings *s)
 {
-    /* As creature_is_hunter, which needs a Creature. */
-    float leaf = g->g[GENE_LEAF], fruit = g->g[GENE_FRUIT];
-    bool hunter = g->g[GENE_MEAT] > (leaf > fruit ? leaf : fruit);
     for (int k = 0; k < INSTINCT_COUNT; k++) {
-        /* A hunter founder feels an attack too, but has no urge to run. */
-        if (hunter && reads_danger(&INSTINCT[k])) {
-            continue;
-        }
         int at = instinct_index(&INSTINCT[k]);
         g->g[at] = clamp(g->g[at] + INSTINCT[k].value, -s->weight_limit,
                          s->weight_limit);

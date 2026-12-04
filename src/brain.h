@@ -147,6 +147,8 @@ enum {
      * the side): then it is facing away. How near:
      * 1 / (1 + cells / 16), so never 0 while it remembers. How strong its
      * fear is decides how long that is. */
+    /* All four below 0 instead for a meat-eater (by its genes): to it an attack
+     * is somebody's meal, not a danger, and one brain recipe serves both. */
     SENSE_DANGER_LEFT,
     SENSE_DANGER_AHEAD,
     SENSE_DANGER_RIGHT,

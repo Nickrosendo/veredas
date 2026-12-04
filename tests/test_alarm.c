@@ -315,6 +315,15 @@ static void test_senses(void)
         }
         CHECK(near(in.v[SENSE_DANGER_NEAR], 1.0f / (1.0f + 4.0f / 16.0f)));
     }
+    /* To a meat-eater it reads below 0. */
+    c->genome.g[GENE_MEAT] = 1.0f;
+    c->genome.g[GENE_LEAF] = 0.0f;
+    c->danger_x = 30;
+    c->danger_y = 26;
+    Senses hunter;
+    creature_sense(&w, &p, a, &s, &hunter);
+    CHECK(hunter.v[SENSE_DANGER_AHEAD] == -1.0f);
+    CHECK(near(hunter.v[SENSE_DANGER_NEAR], -1.0f / (1.0f + 4.0f / 16.0f)));
     /* Not afraid: nothing. */
     c->danger = 0.0f;
     Senses in;
@@ -419,14 +428,14 @@ static void test_scatter_event(void)
 
 /* A scared founder's brain, every other weight 0: it turns from a danger in
  * front or to the side, walks on from one behind it, hungry or beside food,
- * and calls. Calm, it does not call. A hunter founder has no such urge. */
-static void chances_of(bool hunter, const Senses *in, float chances[ACT_COUNT],
+ * and calls. Calm, or a hunter, it does neither. */
+static void chances_of(const Senses *in, float chances[ACT_COUNT],
                        float *call)
 {
     Settings set = settings_default();
     Genome g = {0};
     g.g[GENE_SURE] = 1.0f;
-    g.g[hunter ? GENE_MEAT : GENE_LEAF] = 1.0f;
+    g.g[GENE_LEAF] = 1.0f;
     genome_add_instinct(&g, &set);
     brain_net_chances(&g, NULL, in, chances);
     Brain b;
@@ -450,7 +459,7 @@ static void test_instinct_runs(void)
                 if (k < 3) {
                     in.v[SENSE_DANGER_LEFT + k] = 1.0f;
                 }
-                chances_of(false, &in, ch, &call);
+                chances_of(&in, ch, &call);
                 if (k == 0) {
                     CHECK(ch[ACT_TURN_RIGHT] > 0.6f); /* left: turn right */
                 } else if (k == 1) {
@@ -461,16 +470,20 @@ static void test_instinct_runs(void)
                     CHECK(ch[ACT_MOVE] > 0.6f); /* behind: walk on */
                 }
                 CHECK(call > 0.5f);
-                /* The same senses give a hunter founder exactly what no
-                 * danger would. */
-                float calm_ch[ACT_COUNT], calm_call;
-                chances_of(true, &in, ch, &call);
+                /* A hunter's senses of it read below 0: to the same recipe
+                 * that is calm. */
+                Senses calm = in;
                 for (int v = SENSE_DANGER_LEFT; v <= SENSE_DANGER_NEAR; v++) {
-                    in.v[v] = 0.0f;
+                    in.v[v] = -in.v[v];
+                    calm.v[v] = 0.0f;
                 }
-                chances_of(true, &in, calm_ch, &calm_call);
-                CHECK(ch[ACT_MOVE] == calm_ch[ACT_MOVE] && call == calm_call);
-                CHECK(calm_call < 0.5f);
+                float calm_ch[ACT_COUNT], calm_call;
+                chances_of(&in, ch, &call);
+                chances_of(&calm, calm_ch, &calm_call);
+                for (int o = 0; o < ACT_COUNT; o++) {
+                    CHECK(fabsf(ch[o] - calm_ch[o]) < 0.15f);
+                }
+                CHECK(call < 0.0f && calm_call < 0.0f);
             }
         }
     }

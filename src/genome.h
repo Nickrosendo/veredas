@@ -126,8 +126,6 @@ float genome_body_likeness(const Genome *a, const Genome *b);
  * INSTINCT_MAX is room enough for the whole recipe. */
 #define INSTINCT_MAX 96
 /* Adds the recipe to g's weights, each kept within plus or minus weight_limit.
- * A hunter's genes (meat digested best) leave out what the danger senses weigh,
- * so a hunter founder has no urge to run from an attack it notices.
  * Draws no random numbers. */
 void genome_add_instinct(Genome *g, const Settings *s);
 /* Writes the recipe, at most max entries: where each weight sits in Genome.g

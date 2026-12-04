@@ -207,6 +207,7 @@ void alarm_sense(const World *w, const Creature *c, float danger, int x, int y,
     if (danger <= 0.0f) {
         return;
     }
+    float sign = creature_is_hunter(c) ? -1.0f : 1.0f;
     int dx = wrapped_delta(c->x, x, w->w);
     int dy = wrapped_delta(c->y, y, w->h);
     int right = (c->heading + 1) % HEADING_COUNT;
@@ -217,15 +218,15 @@ void alarm_sense(const World *w, const Creature *c, float danger, int x, int y,
      * turns until it feels no side is facing away, and turning once from a
      * place behind it to one side would only bring it round again. */
     if (forward > 0 && forward >= side_size) {
-        out->v[SENSE_DANGER_AHEAD] = 1.0f;
+        out->v[SENSE_DANGER_AHEAD] = sign;
     } else if (forward < 0 && -forward >= side_size) {
         /* behind */
     } else if (side > 0) {
-        out->v[SENSE_DANGER_RIGHT] = 1.0f;
+        out->v[SENSE_DANGER_RIGHT] = sign;
     } else if (side < 0) {
-        out->v[SENSE_DANGER_LEFT] = 1.0f;
+        out->v[SENSE_DANGER_LEFT] = sign;
     }
     int forward_size = forward < 0 ? -forward : forward;
     int cells = forward_size > side_size ? forward_size : side_size;
-    out->v[SENSE_DANGER_NEAR] = 1.0f / (1.0f + (float)cells / DANGER_NEAR_HALF);
+    out->v[SENSE_DANGER_NEAR] = sign / (1.0f + (float)cells / DANGER_NEAR_HALF);
 }
