@@ -565,6 +565,25 @@ typedef struct {
     float hit_loudness, kill_loudness;
     int danger_ticks;
     float warn_share;
+    /* The fight state (rules 14, fight.h). A landed hit joins the two; the
+     * fight ends with fight_quiet ticks between them without one. A hit takes at
+     * most fight_hit_cap of the target's unhurt health from one its size or
+     * smaller, rising in a straight line to fight_hit_cap_big from one
+     * fight_big_ratio times its size, fight_dive_cap from a dive. Wind, 0..1:
+     * a swing spends wind_strike_cost, a hit taken wind_hit_cost, and
+     * wind_regen comes back a tick out of a fight; it scales the odds of
+     * hitting from half to whole. Resting in a fight braces: brace_wind wind
+     * back, and hits until its next turn do brace_damage of their damage. */
+    int fight_quiet;
+    float fight_hit_cap;
+    float fight_hit_cap_big;
+    float fight_big_ratio;
+    float fight_dive_cap;
+    float wind_strike_cost;
+    float wind_hit_cost;
+    float wind_regen;
+    float brace_damage;
+    float brace_wind;
 } Settings;
 
 Settings settings_default(void);

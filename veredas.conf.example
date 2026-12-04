@@ -637,3 +637,33 @@ danger_ticks = 12
 
 # share of a caller's fear a relative's call passes on (0 to 1)
 warn_share = 0.5
+
+# ticks without a landed hit after which two fighters are no longer engaged (0 to 65535)
+fight_quiet = 6
+
+# most of the target's unhurt health one hit takes, from one its size or smaller (0 to 1)
+fight_hit_cap = 0.25
+
+# the same from one fight_big_ratio times its size or more (0 to 1)
+fight_hit_cap_big = 0.5
+
+# size ratio, attacker to target, at which the cap reaches fight_hit_cap_big (1 to 1e+06)
+fight_big_ratio = 4
+
+# the same cap for a strike from the air (0 to 1)
+fight_dive_cap = 0.6
+
+# wind an attack spends, hit or miss (0 to 1)
+wind_strike_cost = 0.08
+
+# wind a hit taken spends (0 to 1)
+wind_hit_cost = 0.05
+
+# wind that comes back a tick out of a fight (0 to 1)
+wind_regen = 0.04
+
+# share of a hit's damage taken while braced (resting in a fight) (0 to 1)
+brace_damage = 0.6
+
+# wind a tick of bracing gives back (0 to 1)
+brace_wind = 0.06

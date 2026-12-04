@@ -171,6 +171,17 @@ typedef struct {
     int32_t court_slot;
     uint32_t court_at;
     uint8_t court_ticks;
+    /* The fight state (rules 14, fight.h): its opponent (an id and its slot;
+     * slot -1 for nobody, since 0 is a real id), as for court_with, and the low 32 bits of the
+     * tick of the last hit landed between them; its wind, 0..1, which swings
+     * and hits spend and rest out of a fight gives back; and 1 while it is
+     * braced (it rested in a fight), until its next turn. Not saved or hashed
+     * yet. */
+    uint32_t fight_with;
+    int32_t fight_slot;
+    uint32_t fight_at;
+    float wind;
+    uint8_t braced;
     /* The meaningful lives plan (B8), all saved and hashed. Its mother (an
      * id and her slot, -1 for none: a founder or a Sandbox gift) as the
      * parent that chose to mate; its fear, 0..1 (SENSE_FEAR); ticks awake since it
@@ -497,7 +508,14 @@ int creature_attack_target(const World *w, const Pool *p, int idx,
  * ACT_SLEEP: nothing at all, not the season's drive nor the territorial one; a
  * seed it carries still drops in time, and move points still build up. A sleeper
  * is no partner for anyone. A hit that lands on a sleeper wakes it: it rests
- * with hold_left 0, so its brain chooses on its next turn. */
+ * with hold_left 0, so its brain chooses on its next turn.
+ *
+ * Fights (rules 14, fight.h): a landed hit joins the two and ends whatever
+ * action the target holds (hold_left 0). Engaged on the ground, ACT_ATTACK (or
+ * a hunter's ACT_BITE with bite_strikes) strikes the opponent wherever it
+ * stands beside it, ACT_REST braces and ACT_MOVE tries to break away; neither
+ * drive acts. Every swing spends wind_strike_cost wind, a hit taken
+ * wind_hit_cost, and out of a fight wind_regen comes back each turn. */
 int creature_act(World *w, Pool *p, int idx, Action a, const Settings *s,
                  Rng *r);
 /* Starts a family: its own id is the name, and its own colour the family's. */

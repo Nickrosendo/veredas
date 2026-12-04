@@ -1,13 +1,14 @@
 #include "creature.h"
 
 #include <math.h>   /* powf, floorf, ceilf, lroundf, sqrtf */
-#include <stdlib.h> /* malloc, free */
+#include <stdlib.h> /* malloc, free, abs */
 #include <string.h> /* memset */
 
 #include "alarm.h" /* alarm_attack, alarm_sense, alarm_fade */
 #include "bigmem.h" /* bigmem_alloc */
 #include "chronicle.h" /* chronicle_note, LIFE_ kinds */
 #include "climate.h" /* climate_region, climate_region_hue */
+#include "fight.h" /* fight_cap, fight_join, fight_opponent, ... (rules 14) */
 #include "flora.h"
 #include "plankton.h" /* carrion_add, CARRION_MIN, plant_gives_shade */
 #include "rounding.h" /* round_half_away */
@@ -178,6 +179,8 @@ int pool_spawn_as(Pool *p, World *w, int x, int y, BodyKind body)
         /* No mother, nobody courted: slots, and 0 is a real slot (B8, B9). */
         .mother_slot = -1,
         .court_slot = -1,
+        .fight_slot = -1, /* no opponent (rules 14) */
+        .wind = 1.0f,     /* born rested */
     };
     /* An unsigned counter: after 2^32 - 1 it wraps to 0, which is defined
      * in C (unlike signed overflow). At 1,000 births a second that takes
@@ -1577,18 +1580,40 @@ static void note_hunt(Pool *p, Creature *c, const Creature *target, uint8_t kind
     }
 }
 
-/* An attack on whatever stands ahead. It costs the same hit, miss or swing at
- * nothing. The target is only hurt: if its health reaches 0 it stops acting, and
- * the end-of-tick accounting kills it and leaves its body as carrion, so the
- * attacker gains nothing directly. chosen: the brain chose it (ACT_ATTACK), as
- * against the territory drive; only chosen hits are told to the tactic watch,
- * which must never take a reflex for a tactic. */
-static int act_attack(const World *w, Pool *p, int idx, const Settings *s,
-                      Rng *r, bool chosen)
+/* What one landed hit by c (size a) takes from the target, all told: what
+ * hit_damage gives, held to the cap (a share of the target's unhurt health,
+ * fight_cap), then cut to brace_damage if the target is braced. The cap comes
+ * after weapon and armour, so they still decide how close a hit gets to it. */
+static float landed_damage(const Creature *c, const Creature *target, float a,
+                           const Settings *s)
+{
+    float hit = hit_damage(c, target, a, s);
+    float cap = fight_cap(a, creature_size(target, s), c->up > 0, s) *
+                creature_max_health(target, s);
+    if (hit > cap) {
+        hit = cap;
+    }
+    if (target->braced) {
+        hit *= s->brace_damage;
+    }
+    return hit;
+}
+
+/* A swing by creature idx at the creature in slot (-1: at nothing). It costs
+ * the same energy and wind, hit or miss or swing at nothing. The target is only
+ * hurt: if its health reaches 0 it stops acting, and the end-of-tick accounting
+ * kills it and leaves its body as carrion, so the attacker gains nothing
+ * directly. chosen: the brain chose it (ACT_ATTACK), as against the territory
+ * drive; only chosen hits are told to the tactic watch, which must never take a
+ * reflex for a tactic. Returns slot. */
+static int strike(const World *w, Pool *p, int idx, int slot, const Settings *s,
+                  Rng *r, bool chosen)
 {
     Creature *c = &p->items[idx];
     c->energy -= s->attack_cost;
-    int slot = creature_attack_target(w, p, idx, s);
+    /* The odds come from the wind it swings with, before the swing spends any. */
+    float share = fight_hit_share(c);
+    c->wind = clamp01(c->wind - s->wind_strike_cost);
     p->dive_swings += c->up > 0; /* measures for the hunting verdict, read by no rule */
     if (slot < 0) {
         return -1;
@@ -1599,15 +1624,16 @@ static int act_attack(const World *w, Pool *p, int idx, const Settings *s,
     float a = creature_size(c, s);
     int others = creature_others_recently(target, c->id, p->now, s->gang_window);
     float chance = attack_odds(a, creature_size(target, s), s->attack_steepness,
-                               others, s->gang_bonus);
+                               others, s->gang_bonus) * share;
     if (rng_unit(r) < chance && !dodged(target, s, r)) {
         float before = target->health;
         if (dive_at_walker) {
             p->dive_hits_land++;
             p->dive_hit_share_sum += before / creature_max_health(target, s);
         }
-        target->health -= hit_damage(c, target, a, s);
+        target->health -= landed_damage(c, target, a, s);
         target->hurt_tick += before - target->health;
+        target->wind = clamp01(target->wind - s->wind_hit_cost);
         record_hit(p, c, target, before, s); /* reads the ring before the hit */
         bool killed = before > 0.0f && target->health <= 0.0f;
         if (killed && creature_is_hunter(c) && creature_sea_body(c) &&
@@ -1628,9 +1654,22 @@ static int act_attack(const World *w, Pool *p, int idx, const Settings *s,
         }
         note_hit(target, c->id, p->now);
         creature_wake(target);
+        /* Whatever it was holding ends too, so its brain chooses again on its
+         * next turn: otherwise an animal in the middle of a long action (a walk
+         * held for 30 ticks, say) could never answer a fight at all. */
+        target->hold_left = 0;
+        fight_join(p, idx, slot); /* the newest to hit it is its opponent */
         alarm_attack(w, p, idx, slot, killed, s, r);
     }
     return slot;
+}
+
+/* An attack on whatever stands ahead (creature_attack_target). */
+static int act_attack(const World *w, Pool *p, int idx, const Settings *s,
+                      Rng *r, bool chosen)
+{
+    int slot = creature_attack_target(w, p, idx, s);
+    return strike(w, p, idx, slot, s, r, chosen);
 }
 
 /* How much one bite of carrion on cell i would take. A larger mouth takes more. */
@@ -2544,10 +2583,132 @@ static bool act_in_air(World *w, Pool *p, int idx, Action a, const Settings *s,
     }
 }
 
+/* An engaged creature's attack: at its opponent, wherever it stands beside it.
+ * One on a side cell is turned to, as a strike ahead would face it; one on a
+ * diagonal is struck where it stands, without a turn (no heading points there).
+ * The peace rules still apply: the swing is paid for, and strikes nobody. */
+static void strike_opponent(const World *w, Pool *p, int idx, int opponent,
+                            const Settings *s, Rng *r)
+{
+    Creature *c = &p->items[idx];
+    const Creature *o = &p->items[opponent];
+    int dx = wrapped_delta(c->x, o->x, w->w);
+    int dy = wrapped_delta(c->y, o->y, w->h);
+    if (dx == 0) {
+        c->heading = dy < 0 ? HEADING_NORTH : HEADING_SOUTH;
+    } else if (dy == 0) {
+        c->heading = dx > 0 ? HEADING_EAST : HEADING_WEST;
+    }
+    int target = may_strike(p, c, idx, opponent, s) ? opponent : -1;
+    strike(w, p, idx, target, s, r, true);
+}
+
+/* The first cell beside c it could step onto that is out of the opponent's
+ * reach (two or more cells from it, the world wrapped), looking round
+ * clockwise from c's heading, so the same scene always gives the same cell.
+ * -1 for none. *dir is set to the cell's place in AROUND_X/AROUND_Y. */
+static int escape_cell(const World *w, const Creature *c, const Creature *o,
+                       int *dir)
+{
+    int start = 2 * c->heading; /* AROUND_ runs at twice HEADING_'s steps */
+    for (int k = 0; k < 8; k++) {
+        int d = (start + k) % 8;
+        int cell = world_idx(w, c->x + AROUND_X[d], c->y + AROUND_Y[d]);
+        if (!can_enter(w, c, cell)) {
+            continue;
+        }
+        int dx = abs(wrapped_delta(cell % w->w, o->x, w->w));
+        int dy = abs(wrapped_delta(cell / w->w, o->y, w->h));
+        if ((dx > dy ? dx : dy) >= 2) {
+            *dir = d;
+            return cell;
+        }
+    }
+    return -1;
+}
+
+/* An engaged creature's move: it tries to break away, with chance
+ * fight_escape_chance. With nowhere to go nothing is in doubt, so it fails
+ * without a draw. Otherwise one draw: a success steps it onto escape_cell's
+ * cell, facing that way, and ends the fight on its side and, if the opponent
+ * was fighting it, on the opponent's; a failure spends the tick where it is.
+ * A break-away needs no move points: the fight, not its speed's slow build-up
+ * of points, is what holds it, and the chance already weighs its speed. A
+ * success costs what a step there costs. */
+static void break_away(World *w, Pool *p, int idx, int opponent,
+                       const Settings *s, Rng *r)
+{
+    Creature *c = &p->items[idx];
+    Creature *o = &p->items[opponent];
+    int dir = 0;
+    int to = escape_cell(w, c, o, &dir);
+    if (to < 0 || rng_unit(r) >= fight_escape_chance(c, o, s)) {
+        return; /* || stops at a true left side: no cell, no draw */
+    }
+    c->energy -= s->move_cost + creature_step_extra(w, c, to, s);
+    int32_t *grid = creature_grid(w, c);
+    grid[world_idx(w, c->x, c->y)] = -1;
+    grid[to] = idx;
+    c->x = to % w->w;
+    c->y = to / w->w;
+    /* A diagonal step faces the heading just before it, clockwise: dir / 2
+     * drops the half (int division cuts the fraction off), so north-east
+     * faces north. 0..3 fits a uint8_t. */
+    c->heading = (uint8_t)(dir / 2);
+    /* Both, the slot and the id: one with no fight has slot -1, and an id
+     * alone could match by chance (fight_with 0 against the first founder). */
+    if (o->fight_slot == idx && o->fight_with == c->id) {
+        fight_end(o);
+    }
+    fight_end(c);
+}
+
+/* What action a means to a creature engaged with the one in slot opponent:
+ * an attack (or a hunter's bite, with bite_strikes) strikes the opponent, a
+ * rest braces, a move tries to break away. True when the tick was used up
+ * here; false for any other action, which goes on as usual. */
+static bool act_in_fight(World *w, Pool *p, int idx, int opponent, Action a,
+                         const Settings *s, Rng *r)
+{
+    Creature *c = &p->items[idx];
+    switch (a.kind) {
+    case ACT_BITE:
+        if (!s->bite_strikes || !creature_is_hunter(c)) {
+            return false; /* a plain bite: it eats, if there is food */
+        }
+        strike_opponent(w, p, idx, opponent, s, r);
+        return true;
+    case ACT_ATTACK:
+        strike_opponent(w, p, idx, opponent, s, r);
+        return true;
+    case ACT_REST:
+        /* Bracing: until its next turn hits do brace_damage of their damage,
+         * and it gets back some wind, the only wind it gets in a fight. */
+        c->braced = 1;
+        c->wind = clamp01(c->wind + s->brace_wind);
+        return true;
+    case ACT_MOVE:
+        break_away(w, p, idx, opponent, s, r);
+        return true;
+    default:
+        return false;
+    }
+}
+
 int creature_act(World *w, Pool *p, int idx, Action a, const Settings *s,
                  Rng *r)
 {
     Creature *c = &p->items[idx];
+    /* A brace lasts until its own next turn: this one. */
+    c->braced = 0;
+    /* Whether it is in a fight, read once at the start of its turn. A link
+     * that no longer holds (the opponent dead, gone, up in the air, or the
+     * fight gone quiet) is cleared here. Out of a fight its wind comes back. */
+    int opponent = fight_opponent(w, p, idx, s);
+    if (opponent < 0) {
+        fight_end(c);
+        c->wind = clamp01(c->wind + s->wind_regen);
+    }
     carry_seed(w, c, s);
     /* Move points build up every tick, whatever the action, but never
      * past 1: a creature cannot save up for a burst of moves. */
@@ -2567,8 +2728,11 @@ int creature_act(World *w, Pool *p, int idx, Action a, const Settings *s,
         return -1;
     }
     /* The two drives below act only on the ground: up in the air there is
-     * nobody beside it to mate with or to drive off. */
-    bool down = c->up == 0;
+     * nobody beside it to mate with or to drive off. Nor in a fight: they would
+     * take the tick its brain gave to the fight. fight_opponent says -1 for a
+     * creature up, so engaged means on the ground. */
+    bool engaged = opponent >= 0;
+    bool down = c->up == 0 && !engaged;
     /* The season's drive: no choice needed. ACT_MATE below would only try a
      * second time in one tick, so it is left to the switch. */
     /* Not while busy (B9): a creature eating or fighting is not turned to
@@ -2581,6 +2745,9 @@ int creature_act(World *w, Pool *p, int idx, Action a, const Settings *s,
     }
     /* A creature that has chosen to mate is not turned from it by this. */
     if (down && a.kind != ACT_MATE && territorial_drive(w, p, idx, s, r)) {
+        return -1;
+    }
+    if (engaged && act_in_fight(w, p, idx, opponent, a, s, r)) {
         return -1;
     }
     switch (a.kind) {

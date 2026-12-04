@@ -343,6 +343,17 @@ Settings settings_default(void)
         .kill_loudness = 4.0f,
         .danger_ticks = 12,
         .warn_share = 0.5f,
+        /* The longer fights plan: a fight of equals takes four hits or more. */
+        .fight_quiet = 6,
+        .fight_hit_cap = 0.25f,
+        .fight_hit_cap_big = 0.5f,
+        .fight_big_ratio = 4.0f,
+        .fight_dive_cap = 0.6f,
+        .wind_strike_cost = 0.08f,
+        .wind_hit_cost = 0.05f,
+        .wind_regen = 0.04f,
+        .brace_damage = 0.6f,
+        .brace_wind = 0.06f,
         .sleep_recovery = 3,
     };
     return s;
@@ -631,6 +642,21 @@ static const SettingInfo TABLE[] = {
                                     "noticed lasts"),
     FLOAT_ROW(warn_share, 0, 1, "share of a caller's fear a relative's call "
                                 "passes on"),
+    INT_ROW(fight_quiet, 0, 65535, "ticks without a landed hit after which two "
+                                   "fighters are no longer engaged"),
+    FLOAT_ROW(fight_hit_cap, 0, 1, "most of the target's unhurt health one hit "
+                                   "takes, from one its size or smaller"),
+    FLOAT_ROW(fight_hit_cap_big, 0, 1, "the same from one fight_big_ratio times "
+                                       "its size or more"),
+    FLOAT_ROW(fight_big_ratio, 1, BIG, "size ratio, attacker to target, at which "
+                                       "the cap reaches fight_hit_cap_big"),
+    FLOAT_ROW(fight_dive_cap, 0, 1, "the same cap for a strike from the air"),
+    FLOAT_ROW(wind_strike_cost, 0, 1, "wind an attack spends, hit or miss"),
+    FLOAT_ROW(wind_hit_cost, 0, 1, "wind a hit taken spends"),
+    FLOAT_ROW(wind_regen, 0, 1, "wind that comes back a tick out of a fight"),
+    FLOAT_ROW(brace_damage, 0, 1, "share of a hit's damage taken while braced "
+                                  "(resting in a fight)"),
+    FLOAT_ROW(brace_wind, 0, 1, "wind a tick of bracing gives back"),
 };
 
 int settings_count(void)
