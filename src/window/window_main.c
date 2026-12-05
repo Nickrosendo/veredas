@@ -95,7 +95,7 @@ _Static_assert((int)PLAYLOG_LEVELS == (int)LEVEL_COUNT &&
  * (Tasks 5 and 6): a fight on land, one at sea held in jaws, one from the sky
  * held in talons, each just as a hit lands; and a body lying where it fell. */
 enum { UNTIL_NONE, UNTIL_POUNCE, UNTIL_GIANT, UNTIL_FIGHT, UNTIL_SEA_FIGHT,
-       UNTIL_SKY_FIGHT, UNTIL_FALL, UNTIL_STANCE };
+       UNTIL_SKY_FIGHT, UNTIL_FALL, UNTIL_STANCE, UNTIL_AIR_HURT };
 #define UNTIL_MAX_FRAMES (30L * 60 * FRAMES_PER_SECOND)
 #define WINDOW_W 1280
 #define WINDOW_H 720
@@ -161,7 +161,8 @@ static const char WINDOW_USAGE[] =
     "                    seafight (in jaws), skyfight (in talons) or fall (a\n"
     "                    body lying where it fell), then follow it and stop;\n"
     "                    fight:wolf and the like wait for that species only;\n"
-    "                    stance (two fighters between hits) takes one too\n"
+    "                    stance (two fighters between hits) and airhurt (a\n"
+    "                    flyer up in the air still flinching) take one too\n"
     "  --after N         with --until: go on N frames more, following it\n"
     "  --record PATH     with --frames: write every frame there, PPM pictures\n"
     "                    one after another, for a video tool to read\n"
@@ -2534,6 +2535,8 @@ static bool until_from_name(const char *text, int *until, int *species)
         *until = UNTIL_FALL;
     } else if (strcmp(name, "stance") == 0) {
         *until = UNTIL_STANCE;
+    } else if (strcmp(name, "airhurt") == 0) {
+        *until = UNTIL_AIR_HURT;
     } else {
         return false;
     }
@@ -2655,6 +2658,33 @@ static int stance_slot(const App *a)
     return best;
 }
 
+/* For --until airhurt: the largest flyer up in the air while the flinch of a
+ * hit still shows (within ANIM_EXCHANGE_MS), of the named species if one is,
+ * as a pool slot, or -1. Nothing strikes a body up in the air: this is one
+ * hit on the ground that took off before its flinch was over. */
+static int air_hurt_slot(const App *a)
+{
+    const Sim *s = &a->sim;
+    uint64_t now = a->scene.body_ms;
+    int best = -1;
+    float best_size = 0.0f;
+    for (int i = 0; i < a->scene.anim.capacity; i++) {
+        const AnimSlot *m = &a->scene.anim.slots[i];
+        const Creature *c = &s->pool.items[i];
+        if (!c->alive || m->id != c->id || c->up == 0 || m->hurt_ms == 0 ||
+            now < m->hurt_ms || now - m->hurt_ms >= ANIM_EXCHANGE_MS ||
+            (a->until_species >= 0 && drawn_species(c, &s->set) != a->until_species)) {
+            continue;
+        }
+        float size = creature_size(c, &s->set);
+        if (size > best_size) {
+            best_size = size;
+            best = i;
+        }
+    }
+    return best;
+}
+
 /* For --until fall: a body on the ground lying still where it fell (not
  * falling, not fading), the largest; its place in *x, *y. */
 static bool fall_place(const App *a, float *x, float *y)
@@ -2697,6 +2727,9 @@ static int until_subject(const App *a)
     }
     if (a->until == UNTIL_STANCE) {
         return stance_slot(a);
+    }
+    if (a->until == UNTIL_AIR_HURT) {
+        return air_hurt_slot(a);
     }
     if (!a->giant_told) {
         return -1;
@@ -3190,7 +3223,7 @@ int main(int argc, char **argv)
     int until_species = -1;
     if (opt.until_name != NULL && !until_from_name(opt.until_name, &until, &until_species)) {
         platform_error("--until needs pounce, giant, fight, seafight, skyfight, fall"
-                       " or stance (the last five may end in :SPECIES)");
+                       ", stance or airhurt (the last six may end in :SPECIES)");
         return EXIT_USAGE;
     }
     if (until != UNTIL_NONE && opt.frames == 0) {

@@ -211,7 +211,7 @@ FRAMES = {
 # The fight's clips (--fight) start from the side picture too. The stance is
 # held between hits, so it keeps only its last two frames, the body lowered;
 # the hurt and the fall play once from the standing pose, all of them.
-for _name in ("wolf", "deer", "eagle"):
+for _name in SPECIES:
     FRAMES.setdefault(_name, {})["stance"] = (3, None)
 
 
