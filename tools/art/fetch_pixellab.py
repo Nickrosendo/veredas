@@ -6,15 +6,18 @@ tools/art/pixellab/<species>/<clip>/N.png, the layout pixellab_to_c.py reads.
 The character's ZIP holds <state>/animations/<name>/east/frame_NNN.png. Clip
 names: the templates' "walking", "running" and "idle" become walk, run and
 idle; any other animation is named after its clip when made (walk, run, idle,
-graze, bite, attack, sleep: animate_character's animation_name). A flyer's
+graze, bite, attack, sleep, and the fight's stance, hurt, fall:
+animate_character's animation_name). A flyer's
 clips up in the air are named air_idle, air_walk, ... and go to
 <species>_air/<clip>/, the folder pixellab_to_c.py reads them from. Anything
 else in the ZIP is left out.
 
-Run:  python3 tools/art/fetch_pixellab.py CHARACTER_ID SPECIES [ART_DIR]
+Run:  python3 tools/art/fetch_pixellab.py CHARACTER_ID SPECIES [ART_DIR] [--only CLIPS]
       ART_DIR (default tools/art/pixellab) is where <species>/ goes: the
       content pack's frames go to the pack, not the engine (the content
       rule of 2026-11-15), e.g. ../veredas-content/art/sea/pixellab.
+      --only stance,hurt,fall takes just those clips (air ones included),
+      for the fight's frames, which live apart from a species' other clips.
 """
 import io
 import os
@@ -27,18 +30,27 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 CLIPS = {"walking": "walk", "running": "run", "walk": "walk", "run": "run",
          "idle": "idle", "graze": "graze", "bite": "bite", "attack": "attack",
-         "sleep": "sleep"}
+         "sleep": "sleep", "stance": "stance", "hurt": "hurt", "fall": "fall"}
 URL = "https://api.pixellab.ai/mcp/characters/%s/download"
 
 
 def main():
-    if len(sys.argv) not in (3, 4):
-        sys.exit("usage: fetch_pixellab.py CHARACTER_ID SPECIES [ART_DIR]")
-    character, species = sys.argv[1], sys.argv[2]
-    root = sys.argv[3] if len(sys.argv) == 4 else os.path.join(HERE, "pixellab")
+    usage = "usage: fetch_pixellab.py CHARACTER_ID SPECIES [ART_DIR] [--only CLIPS]"
+    args = sys.argv[1:]
+    only = None
+    if "--only" in args:
+        i = args.index("--only")
+        if i + 1 >= len(args):
+            sys.exit(usage)
+        only = set(args[i + 1].split(","))
+        del args[i:i + 2]
+    if len(args) not in (2, 3):
+        sys.exit(usage)
+    character, species = args[0], args[1]
+    root = args[2] if len(args) == 3 else os.path.join(HERE, "pixellab")
     # an underscore for two-word names (sea_turtle), as the C names use
     if not re.fullmatch(r"[0-9a-f-]{36}", character) or not re.fullmatch(r"[a-z_]+", species):
-        sys.exit("usage: fetch_pixellab.py CHARACTER_ID SPECIES [ART_DIR]")
+        sys.exit(usage)
     try:
         with urllib.request.urlopen(URL % character) as reply:
             data = zipfile.ZipFile(io.BytesIO(reply.read()))
@@ -54,7 +66,7 @@ def main():
         anim, where = m.group(1), species
         if anim.startswith("air_"):
             anim, where = anim[len("air_"):], species + "_air"
-        if anim in CLIPS:
+        if anim in CLIPS and (only is None or CLIPS[anim] in only):
             found.setdefault((where, CLIPS[anim]), []).append((int(m.group(2)), name))
     for (where, clip), frames in sorted(found.items()):
         folder = os.path.join(root, where, clip)

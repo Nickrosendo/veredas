@@ -52,6 +52,8 @@
 #include "years.h"
 #include "anim.h" /* FIGHT_ON */
 #include "pose.h" /* POSE_POUNCE_AT */
+#include "species.h" /* SPECIES: the names --until takes after a colon */
+#include "sprite.h" /* sprite_body: the species a body is drawn as */
 
 /* The playlog numbers zooms and levels by itself (playlog.h), in the camera's
  * order; a zoom step or level added to one side but not the other stops the
@@ -93,7 +95,7 @@ _Static_assert((int)PLAYLOG_LEVELS == (int)LEVEL_COUNT &&
  * (Tasks 5 and 6): a fight on land, one at sea held in jaws, one from the sky
  * held in talons, each just as a hit lands; and a body lying where it fell. */
 enum { UNTIL_NONE, UNTIL_POUNCE, UNTIL_GIANT, UNTIL_FIGHT, UNTIL_SEA_FIGHT,
-       UNTIL_SKY_FIGHT, UNTIL_FALL };
+       UNTIL_SKY_FIGHT, UNTIL_FALL, UNTIL_STANCE };
 #define UNTIL_MAX_FRAMES (30L * 60 * FRAMES_PER_SECOND)
 #define WINDOW_W 1280
 #define WINDOW_H 720
@@ -157,7 +159,9 @@ static const char WINDOW_USAGE[] =
     "  --until MOMENT    after --frames, wait for pounce (an animal mid-air),\n"
     "                    giant (one announced), fight (a hit landing on land),\n"
     "                    seafight (in jaws), skyfight (in talons) or fall (a\n"
-    "                    body lying where it fell), then follow it and stop\n"
+    "                    body lying where it fell), then follow it and stop;\n"
+    "                    fight:wolf and the like wait for that species only;\n"
+    "                    stance (two fighters between hits) takes one too\n"
     "  --after N         with --until: go on N frames more, following it\n"
     "  --record PATH     with --frames: write every frame there, PPM pictures\n"
     "                    one after another, for a video tool to read\n"
@@ -300,6 +304,10 @@ typedef struct {
     /* --until: the moment waited for after --frames (UNTIL_NONE: none), and
      * whether this frame's notices told of a giant. */
     int until;
+    /* With --until fight, seafight, skyfight or fall followed by ":NAME":
+     * the SPECIES_ value the moment must be about (the one hit, or the body
+     * that fell), any habitat; -1 for any species. */
+    int until_species;
     bool giant_told;
     /* When giant_told: how many places back from the newest the giant's
      * notice is (another notice of the same check may be newer). */
@@ -2488,9 +2496,30 @@ static bool frame_needs_drawing(App *a)
     return needed;
 }
 
-/* The --until moment with this name; false when there is none. */
-static bool until_from_name(const char *name, int *until)
+/* The --until moment with this name; false when there is none. A fight or a
+ * fall may name a species after a colon, "fight:wolf", put in *species (-1
+ * when none is named): for pictures of one species' fight clips. */
+static bool until_from_name(const char *text, int *until, int *species)
 {
+    char name[16];
+    const char *colon = strchr(text, ':');
+    size_t len = colon != NULL ? (size_t)(colon - text) : strlen(text);
+    if (len >= sizeof name) {
+        return false;
+    }
+    memcpy(name, text, len);
+    name[len] = '\0';
+    *species = -1;
+    if (colon != NULL) {
+        for (int i = 0; i < SPECIES_COUNT; i++) {
+            if (strcmp(colon + 1, SPECIES[i].name) == 0) {
+                *species = i;
+            }
+        }
+        if (*species < 0 || strcmp(name, "pounce") == 0 || strcmp(name, "giant") == 0) {
+            return false;
+        }
+    }
     if (strcmp(name, "pounce") == 0) {
         *until = UNTIL_POUNCE;
     } else if (strcmp(name, "giant") == 0) {
@@ -2503,6 +2532,8 @@ static bool until_from_name(const char *name, int *until)
         *until = UNTIL_SKY_FIGHT;
     } else if (strcmp(name, "fall") == 0) {
         *until = UNTIL_FALL;
+    } else if (strcmp(name, "stance") == 0) {
+        *until = UNTIL_STANCE;
     } else {
         return false;
     }
@@ -2539,10 +2570,17 @@ static int pounce_slot(const App *a)
     return best;
 }
 
+/* The species this body is drawn as. */
+static int drawn_species(const Creature *c, const Settings *set)
+{
+    return sprite_body(c, set, SPRITE_BASE_NORMAL).species;
+}
+
 /* For --until fight, seafight and skyfight: the largest animal hit within
  * the last 200 body ms in a fight of that kind, as a pool slot, or -1. A
  * fight on land: two grown land animals, nobody gripped; at sea: held in a
- * sea hunter's jaws; from the sky: held in a flyer's talons. */
+ * sea hunter's jaws; from the sky: held in a flyer's talons. With a species
+ * named ("fight:eagle"), a fight hits one of that species, of any kind. */
 static int fight_slot(const App *a)
 {
     const Sim *s = &a->sim;
@@ -2559,7 +2597,11 @@ static int fight_slot(const App *a)
         }
         int grip = fight_grip_at(&s->pool, o, i);
         bool fits;
-        if (a->until == UNTIL_SEA_FIGHT) {
+        if (a->until_species >= 0) {
+            fits = drawn_species(c, &s->set) == a->until_species &&
+                   (a->until != UNTIL_SEA_FIGHT || grip == GRIP_JAWS) &&
+                   (a->until != UNTIL_SKY_FIGHT || grip == GRIP_TALONS);
+        } else if (a->until == UNTIL_SEA_FIGHT) {
             fits = grip == GRIP_JAWS;
         } else if (a->until == UNTIL_SKY_FIGHT) {
             fits = grip == GRIP_TALONS;
@@ -2579,6 +2621,40 @@ static int fight_slot(const App *a)
     return best;
 }
 
+/* For --until stance: the largest animal standing in a fight between hits
+ * (engaged, hit at least once, standing still, and neither hit nor striking
+ * within the last ANIM_EXCHANGE_MS), of the named species if one is, as a
+ * pool slot, or -1. */
+static int stance_slot(const App *a)
+{
+    const Sim *s = &a->sim;
+    uint64_t now = a->scene.body_ms;
+    int best = -1;
+    float best_size = 0.0f;
+    for (int i = 0; i < a->scene.anim.capacity; i++) {
+        const AnimSlot *m = &a->scene.anim.slots[i];
+        const Creature *c = &s->pool.items[i];
+        int o = m->opponent;
+        if (!c->alive || m->id != c->id || o < 0 ||
+            (float)(s->tick - m->moved_tick) < m->move_ticks ||
+            (a->until_species >= 0 && drawn_species(c, &s->set) != a->until_species)) {
+            continue;
+        }
+        /* Hit at least once (a real fight), but neither flinching nor
+         * striking now: what anim.c draws as the stance. */
+        uint64_t last = m->hurt_ms > m->landed_ms ? m->hurt_ms : m->landed_ms;
+        if (m->hurt_ms == 0 || now < last || now - last < ANIM_EXCHANGE_MS) {
+            continue;
+        }
+        float size = creature_size(c, &s->set);
+        if (size > best_size) {
+            best_size = size;
+            best = i;
+        }
+    }
+    return best;
+}
+
 /* For --until fall: a body on the ground lying still where it fell (not
  * falling, not fading), the largest; its place in *x, *y. */
 static bool fall_place(const App *a, float *x, float *y)
@@ -2590,7 +2666,11 @@ static bool fall_place(const App *a, float *x, float *y)
         float fade;
         const Creature *c;
         if (!anim_fall(&a->scene.anim, &a->sim, k, a->scene.body_ms, &p, &fade, &c) ||
-            fade > 0.0f || p.eyes > 0.0f || creature_habitat(c) != HABITAT_LAND) {
+            fade > 0.0f || p.eyes > 0.0f) {
+            continue;
+        }
+        if (a->until_species >= 0 ? drawn_species(c, &a->sim.set) != a->until_species
+                                  : creature_habitat(c) != HABITAT_LAND) {
             continue;
         }
         float size = creature_size(c, &a->sim.set);
@@ -2614,6 +2694,9 @@ static int until_subject(const App *a)
     if (a->until == UNTIL_FIGHT || a->until == UNTIL_SEA_FIGHT ||
         a->until == UNTIL_SKY_FIGHT) {
         return fight_slot(a);
+    }
+    if (a->until == UNTIL_STANCE) {
+        return stance_slot(a);
     }
     if (!a->giant_told) {
         return -1;
@@ -3104,8 +3187,10 @@ int main(int argc, char **argv)
         return EXIT_USAGE;
     }
     int until = UNTIL_NONE;
-    if (opt.until_name != NULL && !until_from_name(opt.until_name, &until)) {
-        platform_error("--until needs pounce, giant, fight, seafight, skyfight or fall");
+    int until_species = -1;
+    if (opt.until_name != NULL && !until_from_name(opt.until_name, &until, &until_species)) {
+        platform_error("--until needs pounce, giant, fight, seafight, skyfight, fall"
+                       " or stance (the last five may end in :SPECIES)");
         return EXIT_USAGE;
     }
     if (until != UNTIL_NONE && opt.frames == 0) {
@@ -3135,6 +3220,7 @@ int main(int argc, char **argv)
     ui_init(&app.ui);
     app.paused = opt.paused;
     app.until = until;
+    app.until_species = until_species;
     app.sandbox.on = opt.sandbox;
     /* --frames runs make pictures for tests, which a camera choosing whom to
      * follow would change; f still turns it on there. */

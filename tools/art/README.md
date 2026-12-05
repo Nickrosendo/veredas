@@ -32,6 +32,16 @@ converter takes several folders for one table:
         ../veredas-content/art/air/pixellab \
         --out ../veredas-content/src/content_art.c --sets CONTENT_ART_SETS
 
+The fight's clips (`stance`, `hurt`, `fall`; 2026-12-05) are in
+`veredas-content/art/fight/`, read with `--fight`: they go into
+`ACTION_STANCE`, `ACTION_HURT` and `ACTION_FALL` of the species' set, and
+`<species>_air/` ones into its air set, with no layer generated or painted
+for them. A pack's set replaces the built-in one, so a built-in species with
+fight clips is converted into the pack whole, from this folder; `--species`
+keeps the others out. The command is in that folder's README.
+`fetch_pixellab.py ... --only stance,hurt,fall` fetches just those clips.
+Without `--fight` the output is what it was before.
+
 ## The wolf (2026-11-11)
 
 PixelLab character "veredas wolf standard", id `b69dadb3-b263-4380-b335-50514eb90b5b`:

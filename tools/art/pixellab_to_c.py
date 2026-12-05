@@ -84,6 +84,15 @@ ACTIONS = [
     ("ACTION_ATTACK", "attack"),
     ("ACTION_SLEEP", "sleep"),
 ]
+# The fight's three clips (the longer fights plan): made after the content
+# rule, so their frames are in the pack's art/fight/pixellab, read with
+# --fight, beside a species' other clips. No layer is generated or painted for
+# them: a body showing a part falls back to its rest and sleep (art.c).
+FIGHT_ACTIONS = [
+    ("ACTION_STANCE", "stance"),
+    ("ACTION_HURT", "hurt"),
+    ("ACTION_FALL", "fall"),
+]
 # A clip drawn from another clip's frames, when PixelLab's own came out
 # broken: the armadillo's run had a blue blob and white chunks in it, the
 # hippo's and the rhino's rest a skin so mottled it broke into specks (their
@@ -199,6 +208,11 @@ FRAMES = {
     # the parrot's glide folds its wings down from frame 2
     "parrot_air": {"idle": (0, 1), "walk": (1, None), "run": (1, None)},
 }
+# The fight's clips (--fight) start from the side picture too. The stance is
+# held between hits, so it keeps only its last two frames, the body lowered;
+# the hurt and the fall play once from the standing pose, all of them.
+for _name in ("wolf", "deer", "eagle"):
+    FRAMES.setdefault(_name, {})["stance"] = (3, None)
 
 
 def lum(rgb):
@@ -666,28 +680,37 @@ def frames_of(folder, span, green=False):
 
 
 def write_clips(w, folder, name, cname, spans, sources, anchor_x, anchor_y, offset, made,
-                stand):
+                stand, fight=None):
     """Writes the frames of every clip found in folder (one folder per clip),
     named after cname, and returns ([(ACTION_ value, C name or None, frame
     count)], each clip's fur level). name is the species, for its colour
     rules; spans and sources its FRAMES and CLIP_FROM entries; the anchor and
     the eye's offset from the nose come from the standing frame. made, when
-    not empty, collects the generated parts' layers, by (part, size)."""
+    not empty, collects the generated parts' layers, by (part, size). fight,
+    when given, is the folder holding this set's fight clips; their fur
+    levels are not returned, as no painted layer is cut from them."""
     clips = []
     levels = []
-    for action, clip in ACTIONS:
+    todo = [(action, clip, os.path.join(folder, sources.get(clip, clip)), made)
+            for action, clip in ACTIONS]
+    if fight is not None:
+        todo += [(action, clip, os.path.join(fight, clip), {})
+                 for action, clip in FIGHT_ACTIONS]
+    for action, clip, path, made in todo:
         span = spans.get(clip)
-        path = os.path.join(folder, sources.get(clip, clip))
+        ground = (action, clip) in ACTIONS
         if not os.path.isdir(path):
             clips.append((action, None))
-            levels.append(0)
+            if ground:
+                levels.append(0)
             continue
         frames = frames_of(path, span, name in GREEN_IS_FUR)
         # The fur's shade measured on the clip itself: PixelLab's colours
         # drift a little from clip to clip, and each clip's main fur
         # colour should be the family's base all the same.
         cm = SKIN_LEVEL.get(name) or body_level(frames[0], name in BROWN_IS_SHELL)
-        levels.append(cm)
+        if ground:
+            levels.append(cm)
         horn = name in RED_IS_HORN
         red_fur = red_body(frames[0], cm) or name in RED_IS_FUR
         fnames = []
@@ -753,13 +776,28 @@ def main():
     ap.add_argument("--out", help="the .c file to write (default: standard output)")
     ap.add_argument("--sets", default="ART_SETS",
                     help="the table's name; NAME_COUNT is its length (default ART_SETS)")
+    ap.add_argument("--fight", help="a folder of fight clips, <species>/<clip>/ and "
+                                    "<species>_air/<clip>/ (stance, hurt, fall)")
+    ap.add_argument("--species", help="only these species, comma separated: the pack "
+                                      "takes a built-in species only with its fight clips")
     args = ap.parse_args()
+    wanted = None if args.species is None else set(args.species.split(","))
+    if wanted is not None and not wanted <= set(SPECIES):
+        sys.exit("unknown species: %s" % ", ".join(sorted(wanted - set(SPECIES))))
     # species name -> the folder holding it, the first that does
     roots = {}
     for top in args.art_dir:
         for n in SPECIES:
+            if wanted is not None and n not in wanted:
+                continue
             if n not in roots and os.path.isdir(os.path.join(top, n)):
                 roots[n] = top
+    if args.fight is not None:
+        for n in os.listdir(args.fight):
+            base = n[:-len("_air")] if n.endswith("_air") else n
+            if base not in roots:
+                sys.exit("%s: fight clips for %s, which no frame folder holds"
+                         % (args.fight, n))
     table = args.sets
     out = []
     w = out.append
@@ -801,9 +839,11 @@ def main():
         # generated layers, by (part, size)
         made = {(part, size): [] for part in GENERATED.get(name, ())
                 for size in gen_parts.SIZES}
+        fight = None if args.fight is None else os.path.join(args.fight, name)
         clips, levels = write_clips(w, folder, name, name, FRAMES.get(name, {}),
                                     CLIP_FROM.get(name, {}), anchor_x, anchor_y, offset,
-                                    made, stand)
+                                    made, stand,
+                                    fight if fight and os.path.isdir(fight) else None)
         found = layer_clips(w, root, name, anchor_x, anchor_y, levels)
         for (part, size), actions in made.items():
             cname = "%s_%s_%s" % (name, part, size)
@@ -817,8 +857,11 @@ def main():
         air = folder + "_air"
         if os.path.isdir(air):
             air_name = name + "_air"
+            air_fight = None if args.fight is None else os.path.join(args.fight, air_name)
             air_clips, _ = write_clips(w, air, name, air_name, FRAMES.get(air_name, {}), {},
-                                       anchor_x, anchor_y, offset, {}, stand)
+                                       anchor_x, anchor_y, offset, {}, stand,
+                                       air_fight if air_fight and os.path.isdir(air_fight)
+                                       else None)
             write_clip_table(w, air_name, air_clips)
             aloft = "%s_clips" % air_name
         w("")
