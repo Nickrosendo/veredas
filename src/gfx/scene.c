@@ -151,6 +151,11 @@ static void free_slot_blocks(Scene *sc)
 
 bool scene_init(Scene *sc, const Sim *s)
 {
+    /* Set one by one, as every field here: a Scene may be made on the stack,
+     * where it starts as whatever was in that memory. */
+    sc->body_ms = 0;
+    sc->falls_showing = 0;
+    sc->falls_showed = 0;
     if (!sprite_cache_init(&sc->sprites, SPRITE_ENTRIES, SPRITE_DETAIL_ENTRIES)) {
         return false;
     }
@@ -257,6 +262,7 @@ void scene_reset(Scene *sc)
     /* A new world's creature can have an old one's id in the same slot. */
     memset(sc->palette_species, PALETTE_NONE, (size_t)sc->slots);
     anim_reset(&sc->anim);
+    sc->falls_showing = sc->falls_showed = 0; /* no falls from the old world */
     particles_reset(&sc->particles); /* no blood from the old world's fights */
     tiles_cache_reset(&sc->tiles);
     sc->keys_valid = false;
@@ -267,6 +273,9 @@ void scene_reset(Scene *sc)
 void scene_update(Scene *sc, const Sim *s, int ticks_per_second, uint64_t body_ms)
 {
     anim_update(&sc->anim, s, ticks_per_second, body_ms);
+    sc->body_ms = body_ms;
+    sc->falls_showed = sc->falls_showing;
+    sc->falls_showing = anim_falls_showing(&sc->anim, s, body_ms);
 }
 
 int scene_ambient_frame(uint64_t water_ms)
@@ -652,6 +661,11 @@ static uint32_t cover_of(const Scene *sc, const Sim *s, int i, int ring_at)
 {
     const World *w = &s->world;
     if (w->terrain[i] != TERRAIN_SOIL || w->carrion[i] <= 0.0f) {
+        return 0;
+    }
+    /* Under a body still falling or lying there, no bones yet. */
+    if (sc->falls_showing > 0 &&
+        anim_bones_hidden(&sc->anim, s, i % w->w, i / w->w, sc->body_ms)) {
         return 0;
     }
     return to_pixel(stain_colour(sc, s, i, ring_at));
@@ -1047,12 +1061,15 @@ static void place_ground(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
             sc->ground_colours_pending = true;
         }
         bool colours = (ticked || sc->ground_colours_pending) && due;
-        if (!ticked && !drifted && !colours) {
+        /* While a body falls, or the frame after the last one faded, its
+         * cell's bones may change between ticks: look again (cover_of). */
+        bool recheck = ticked || sc->falls_showing > 0 || sc->falls_showed > 0;
+        if (!recheck && !drifted && !colours) {
             canvas_copy(c, &sc->ground, view_x, view_y);
             return;
         }
         if (!(ticked && terrain_changed(sc, &s->world))) {
-            mark_changed_cells(sc, cam, s, ticked, colours);
+            mark_changed_cells(sc, cam, s, recheck, colours);
             if (colours) {
                 sc->ground_colour_ms = water_ms;
                 sc->ground_colours_pending = false;
@@ -2197,6 +2214,77 @@ static int add_bodies(Scene *sc, const Camera *cam, const Sim *s, float tick_fra
     return n;
 }
 
+/* Every falling body that may show, as items: its pose, fade and body kept in
+ * sc's fall tables, by its index in the anim's ring. Only on its own level (a
+ * sea body underwater, any other on the surface), and only where bodies are
+ * pictures (not the World zoom's squares). */
+static int add_falls(Scene *sc, const Camera *cam, const Sim *s, uint64_t body_ms,
+                     int view_x, int view_y, int n)
+{
+    int size = camera_sprite_size(cam);
+    if (size == 0 || sc->falls_showing == 0) {
+        return n;
+    }
+    int ppc = camera_ppc(cam);
+    int reach = SPRITE_MAX_W * camera_sprite_scale(cam);
+    for (int k = 0; k < FALLS_KEPT; k++) {
+        AnimPose *p = &sc->fall_poses[k];
+        const Creature *cr;
+        if (!anim_fall(&sc->anim, s, k, body_ms, p, &sc->fall_fade[k], &cr) ||
+            levels_home(cr) != cam->level) {
+            continue;
+        }
+        int sx, sy;
+        camera_to_screen(cam, p->x, p->y, &sx, &sy);
+        if (sx <= -reach || sy <= -reach || sx >= cam->view_w + reach ||
+            sy >= cam->view_h + reach) {
+            continue;
+        }
+        sc->fall_body[k] = cr;
+        sc->fall_sprites[k] = creature_body(cr, s, p, zoom_base(cam));
+        sc->items[n++] = (SceneItem){.foot_y = view_y + sy + ppc,
+                                     .foot_x = view_x + sx + ppc / 2,
+                                     .kind = SCENE_ITEM_FALL,
+                                     .index = k};
+    }
+    return n;
+}
+
+/* Draws falling body k: the fall clip (or the sleep clip standing in for it),
+ * the blow's flash fading, then the body fading into the ground: keep is how
+ * much of the body shows, 256 all of it. No scars, no shadow: it is down. */
+static void draw_fall(Scene *sc, Canvas *c, const Camera *cam, const SceneItem *it,
+                      const WorldArea *area)
+{
+    int k = it->index;
+    const AnimPose *p = &sc->fall_poses[k];
+    const Creature *cr = sc->fall_body[k];
+    const SpriteBody *b = &sc->fall_sprites[k];
+    int ppc = camera_ppc(cam);
+    BodyDraw d;
+    d.pic = sprite_picture(&sc->sprites, b, p->action, p->frame);
+    sprite_palette(&sc->fall_palettes[k], b->species, cr->genome.g[GENE_HUE]);
+    d.palette = &sc->fall_palettes[k];
+    /* Declared here, not inside the if: d.palette points at it until the end. */
+    SpritePalette flashed;
+    if (p->flash > 0.0f) {
+        sprite_palette_flash(&flashed, d.palette, p->flash);
+        d.palette = &flashed;
+    }
+    d.foot_x = it->foot_x;
+    d.scale = camera_sprite_scale(cam);
+    d.foot_y = it->foot_y - ppc + ppc * 13 / 16;
+    d.flip = p->flip;
+    d.eyes = p->eyes;
+    /* Rounded to the nearest of 0..256; the cast is safe, fade is 0 to 1. */
+    d.keep = (int)(256.0f * (1.0f - sc->fall_fade[k]) + 0.5f);
+    int dx[9], dy[9];
+    int copies = copy_offsets(area, dx, dy);
+    for (int j = 0; j < copies; j++) {
+        paint_creature(c, &d, 0, dx[j], dy[j], area->clip);
+    }
+}
+
 /* Whether item a is drawn before item b: by foot row, then column, then index
  * (then kind, for a tree and a body that share an index), so two items on the
  * same row always come in the same order and never flicker. */
@@ -2310,12 +2398,13 @@ static void draw_items(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
     int count = s->pool.capacity < sc->anim.capacity ? s->pool.capacity
                                                      : sc->anim.capacity;
     sc->item_count = 0;
-    if (!grow_items(sc, count + (v.cols + 2) * (v.rows + 2))) {
+    if (!grow_items(sc, count + FALLS_KEPT + (v.cols + 2) * (v.rows + 2))) {
         return; /* out of memory: no trees or bodies this frame */
     }
     WorldArea area = world_area(cam, view_x, view_y);
     int trees = add_trees(sc, cam, s, &area, view_x, view_y, 0);
     int n = add_bodies(sc, cam, s, tick_fraction, body_ms, view_x, view_y, trees);
+    n = add_falls(sc, cam, s, body_ms, view_x, view_y, n);
     sort_items(sc->items, sc->items_spare, trees, n);
     sc->item_count = n;
 
@@ -2336,6 +2425,9 @@ static void draw_items(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
             if (it->kind == SCENE_ITEM_BODY) {
                 body_shadow(sc, c, cam, s, it, &area);
                 continue;
+            }
+            if (it->kind == SCENE_ITEM_FALL) {
+                continue; /* down on the ground: no shadow */
             }
             if (under) {
                 continue;
@@ -2363,6 +2455,10 @@ static void draw_items(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
             for (int j = 0; j < copies; j++) {
                 paint_tree(c, &d, d.x + dx[j], d.y + dy[j], scale, colours, area.clip);
             }
+            continue;
+        }
+        if (it->kind == SCENE_ITEM_FALL) {
+            draw_fall(sc, c, cam, it, &area);
             continue;
         }
         if (!body_aloft(sc, cam, s, it)) {
@@ -2714,6 +2810,11 @@ void scene_click(Inspect *in, const Sim *s, float wx, float wy)
 static int fight_partner(const Anim *a, const Sim *s, int slot)
 {
     const AnimSlot *m = &a->slots[slot];
+    /* Engaged in a fight (fight.h): its opponent, wherever it stands beside
+     * it, a gripped animal and its hunter included. */
+    if (m->opponent >= 0 && m->opponent < a->capacity && a->slots[m->opponent].seen) {
+        return m->opponent;
+    }
     if (m->fight != FIGHT_NONE && m->victim_slot >= 0 &&
         m->victim_slot < a->capacity) {
         const Creature *v = &s->pool.items[m->victim_slot];
@@ -2726,6 +2827,21 @@ static int fight_partner(const Anim *a, const Sim *s, int slot)
         return m->hit_by;
     }
     return -1;
+}
+
+bool scene_fall_of(const Scene *sc, const Sim *s, uint32_t id, float *x, float *y)
+{
+    for (int k = 0; k < FALLS_KEPT; k++) {
+        AnimPose p;
+        float fade;
+        const Creature *cr;
+        if (anim_fall(&sc->anim, s, k, sc->body_ms, &p, &fade, &cr) && cr->id == id) {
+            *x = p.x;
+            *y = p.y;
+            return true;
+        }
+    }
+    return false;
 }
 
 const Creature *scene_follow(const Scene *sc, Camera *cam, Inspect *in,

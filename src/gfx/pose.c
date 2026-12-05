@@ -318,6 +318,7 @@ float pose_cycle_seconds(const SpriteBody *b, int action)
         return hz > 0.0f ? 1.0f / hz : 0.0f;
     }
     case ACTION_REST:
+    case ACTION_STANCE: /* a fighting stance breathes as a rest does */
         return POSE_REST_SECONDS;
     case ACTION_GRAZE:
         return POSE_GRAZE_SECONDS;

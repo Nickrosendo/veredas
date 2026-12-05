@@ -42,13 +42,13 @@ static void test_clips(void)
             }
             continue;
         }
-        for (int a = 0; a < ACTION_COUNT; a++) {
+        for (int a = 0; a < ACTION_DRAWN; a++) {
             const ArtClip *clip = art_clip(sp, a, &t);
             CHECK(clip != NULL && clip->frames > 0);
         }
         CHECK(art_scale_for(sp, 30, 20) > 0.0f);
     }
-    for (int a = 0; a < ACTION_COUNT; a++) {
+    for (int a = 0; a < ACTION_DRAWN; a++) {
         CHECK(art_clip(SPECIES_COUNT, a, &t) == NULL);
     }
     CHECK(art_clip(SPECIES_WOLF, -1, &t) == NULL);
@@ -92,7 +92,7 @@ static void test_aloft_clip(void)
     static const uint8_t ink[1] = {INK_BASE};
     static const ArtFrame frame[1] = {{1, 1, 0, 0, -1, -1, ink}};
     static ArtClip ground[ACTION_COUNT], air[ACTION_COUNT];
-    for (int a = 0; a < ACTION_COUNT; a++) {
+    for (int a = 0; a < ACTION_DRAWN; a++) {
         ground[a] = (ArtClip){1, frame};
         air[a] = (ArtClip){0, NULL};
     }
@@ -122,7 +122,7 @@ static void test_data_in_range(void)
 {
     for (int s = 0; s < ART_SET_COUNT; s++) {
         CHECK(ART_SETS[s].stand_w > 0 && ART_SETS[s].stand_h > 0);
-        for (int a = 0; a < ACTION_COUNT; a++) {
+        for (int a = 0; a < ACTION_DRAWN; a++) {
             const ArtClip *clip = &ART_SETS[s].clip[a];
             for (int i = 0; i < clip->frames; i++) {
                 const ArtFrame *f = &clip->frame[i];
@@ -170,7 +170,7 @@ static void test_raster_outline_and_pure(void)
     static uint8_t first[SKELETON_W * SKELETON_H];
     BodyTraits t = hunter();
     const float scales[] = {0.3f, 0.55f, 0.8f, 1.0f};
-    for (int a = 0; a < ACTION_COUNT; a++) {
+    for (int a = 0; a < ACTION_DRAWN; a++) {
         const ArtClip *clip = art_clip(SPECIES_WOLF, a, &t);
         for (int s = 0; s < 4; s++) {
             small_grid(&r);
@@ -338,7 +338,7 @@ static void test_layers_match_clips(void)
         for (int p = 0; p < ART_PART_COUNT; p++) {
             for (int z = 0; z < ART_SIZE_COUNT; z++) {
                 const ArtClip *clips = ART_SETS[s].layer[p][z];
-                for (int a = 0; clips != NULL && a < ACTION_COUNT; a++) {
+                for (int a = 0; clips != NULL && a < ACTION_DRAWN; a++) {
                     CHECK(clips[a].frames == ART_SETS[s].clip[a].frames);
                     for (int i = 0; i < clips[a].frames; i++) {
                         const ArtFrame *f = &clips[a].frame[i];
@@ -391,7 +391,7 @@ static void test_cache_art_switch(void)
     for (int level = 0; level < 8; level++) {
         float sizes[8] = {0.3f, 0.7f, 1.5f, 2.5f, 3.5f, 5.0f, 7.0f, 10.0f};
         SpriteBody bl = sprite_body_of(&t, SPECIES_WOLF, sizes[level], SPRITE_BASE_NORMAL);
-        for (int a = 0; a < ACTION_COUNT; a++) {
+        for (int a = 0; a < ACTION_DRAWN; a++) {
             SpritePicture p = sprite_picture(&c, &bl, a, 5);
             CHECK(p.w > 0 && p.w <= SKELETON_W && p.h > 0 && p.h <= SKELETON_H);
         }
@@ -426,7 +426,7 @@ static void test_raster_pinned(void)
     uint64_t h = 1469598103934665603u;
     /* The seventeen land species: the sea's have no built-in frames. */
     for (int sp = 0; sp < SPECIES_SHARK; sp++) {
-        for (int a = 0; a < ACTION_COUNT; a++) {
+        for (int a = 0; a < ACTION_DRAWN; a++) {
             const ArtClip *clip = art_clip(sp, a, &t);
             const ArtClip *layers[ART_PART_COUNT];
             art_layers(sp, a, &t, layers);

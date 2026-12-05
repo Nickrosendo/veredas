@@ -182,6 +182,53 @@ static void test_warning(void)
     sim_free(&sim);
 }
 
+/* The fight's words (the longer fights plan, Task 6), each only in its state:
+ * held in talons or jaws, holding its prey, breaking away, holding off
+ * (braced), worn out; none once the two are apart. */
+static void test_fight_words(void)
+{
+    Sim sim;
+    make_sim(&sim);
+    Creature *x = spawn_at(&sim, 4, 4);
+    Creature *y = spawn_at(&sim, 5, 4);
+    int a = (int)(x - sim.pool.items);
+    int t = (int)(y - sim.pool.items);
+    sim.pool.now = 0;
+    fight_join(&sim.pool, a, t);
+    char xn[16], yn[16], want[DOING_LEN];
+    name_from_id(x->id, xn, sizeof(xn));
+    name_from_id(y->id, yn, sizeof(yn));
+    x->fight_grip = GRIP_TALONS;
+    snprintf(want, sizeof(want), "in the talons of %s", xn);
+    CHECK(says(&sim, y, want));
+    snprintf(want, sizeof(want), "gripping %s", yn);
+    CHECK(says(&sim, x, want));
+    x->fight_grip = GRIP_JAWS;
+    snprintf(want, sizeof(want), "in the jaws of %s", xn);
+    CHECK(says(&sim, y, want));
+    snprintf(want, sizeof(want), "holding %s in its jaws", yn);
+    CHECK(says(&sim, x, want));
+    x->fight_grip = GRIP_NONE;
+    y->current.kind = ACT_MOVE;
+    snprintf(want, sizeof(want), "breaking away from %s", xn);
+    CHECK(says(&sim, y, want));
+    y->current.kind = ACT_REST;
+    y->braced = 1;
+    snprintf(want, sizeof(want), "holding off %s", xn);
+    CHECK(says(&sim, y, want));
+    y->braced = 0;
+    y->wind = 0.1f;
+    snprintf(want, sizeof(want), "worn out, fighting %s", xn);
+    CHECK(says(&sim, y, want));
+    /* Apart: none of them. */
+    fight_end(x);
+    fight_end(y);
+    char out[DOING_LEN];
+    doing_text(&sim, y, out, sizeof(out));
+    CHECK(strstr(out, "worn out") == NULL && strstr(out, xn) == NULL);
+    sim_free(&sim);
+}
+
 static void test_fits(void)
 {
     Sim sim;
@@ -205,6 +252,7 @@ int main(void)
     test_eat_mate_move();
     test_rest();
     test_warning();
+    test_fight_words();
     test_fits();
     TEST_SUMMARY();
 }

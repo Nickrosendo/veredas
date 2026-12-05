@@ -43,6 +43,7 @@
 #include "worldcode.h"
 #include "save.h"
 #include "scene.h"
+#include "fight.h" /* fight_grip_at, GRIP_ values: the --until fights */
 #include "settings.h"
 #include "sim.h"
 #include "text.h" /* text_draw, text_width */
@@ -88,7 +89,11 @@ _Static_assert((int)PLAYLOG_LEVELS == (int)LEVEL_COUNT &&
 #define FRAME_TARGET_US 38000u
 /* --until: the moments that can be waited for, and how long to wait at most:
  * half an hour of frames, then the run gives up. */
-enum { UNTIL_NONE, UNTIL_POUNCE, UNTIL_GIANT };
+/* --until's moments; the last four for the longer fights plan's pictures
+ * (Tasks 5 and 6): a fight on land, one at sea held in jaws, one from the sky
+ * held in talons, each just as a hit lands; and a body lying where it fell. */
+enum { UNTIL_NONE, UNTIL_POUNCE, UNTIL_GIANT, UNTIL_FIGHT, UNTIL_SEA_FIGHT,
+       UNTIL_SKY_FIGHT, UNTIL_FALL };
 #define UNTIL_MAX_FRAMES (30L * 60 * FRAMES_PER_SECOND)
 #define WINDOW_W 1280
 #define WINDOW_H 720
@@ -149,8 +154,10 @@ static const char WINDOW_USAGE[] =
     "  --frames N        stop after N frames, without waiting between them\n"
     "  --screenshot PATH write the last frame there as a PPM image\n"
     "  --window WxH      starting size in pixels (default 1280x720)\n"
-    "  --until MOMENT    after --frames, wait for pounce (an animal mid-air) or\n"
-    "                    giant (one announced), then follow it and stop\n"
+    "  --until MOMENT    after --frames, wait for pounce (an animal mid-air),\n"
+    "                    giant (one announced), fight (a hit landing on land),\n"
+    "                    seafight (in jaws), skyfight (in talons) or fall (a\n"
+    "                    body lying where it fell), then follow it and stop\n"
     "  --after N         with --until: go on N frames more, following it\n"
     "  --record PATH     with --frames: write every frame there, PPM pictures\n"
     "                    one after another, for a video tool to read\n"
@@ -347,6 +354,11 @@ typedef struct {
      * (lookahead_repick_due); a creature the player chose is never left. */
     uint32_t look_id;
     uint64_t look_picked_at;
+    /* The followed animal died by wounds: the camera stays on its falling
+     * body until the fall is over (the longer fights plan, Task 6), and only
+     * then may it pick again. fall_watch is that animal's id. */
+    bool fall_watching;
+    uint32_t fall_watch;
     int idle_frames;
     /* Documentary telling the followed life (the meaningful lives plan, A5).
      * told_id and told_events: whose events have been told, up to which;
@@ -1854,10 +1866,23 @@ static void update_documentary(App *a)
  * and drops back to the ordinary panel. */
 static const Creature *update_following(App *a, float fraction)
 {
+    /* A fall being watched: held while it shows, unless the player has
+     * followed someone else meanwhile; once over, the camera may pick. */
+    if (a->fall_watching) {
+        float x, y;
+        if (!a->inspect.following &&
+            scene_fall_of(&a->scene, &a->sim, a->fall_watch, &x, &y)) {
+            camera_centre_on(&a->camera, x, y);
+        } else {
+            a->fall_watching = false;
+            a->look_now = !a->inspect.following;
+        }
+    }
     bool was_following = a->inspect.following;
     const Creature *followed =
         scene_follow(&a->scene, &a->camera, &a->inspect, &a->sim, fraction);
     if (was_following && followed == NULL) {
+        uint32_t dead_id = a->inspect.id; /* before inspect_stop forgets it */
         /* How it died, from its story when its life was kept, else plainly. */
         const NotableLife *life = chronicle_find(&a->sim.chronicle, a->inspect.id);
         char name[16], line[160] = "";
@@ -1876,7 +1901,11 @@ static const Creature *update_following(App *a, float fraction)
             snprintf(a->notice, sizeof(a->notice), "the creature you followed died");
         }
         a->notice_frames = NOTICE_FRAMES;
-        a->look_now = true;
+        /* A body falling: watch it fall first (above); else pick at once. */
+        float x, y;
+        a->fall_watch = dead_id;
+        a->fall_watching = scene_fall_of(&a->scene, &a->sim, a->fall_watch, &x, &y);
+        a->look_now = !a->fall_watching;
     }
     return followed;
 }
@@ -1962,6 +1991,7 @@ static bool look_wanted(const App *a)
 static bool look_may_pick(const App *a, const Lookahead *look)
 {
     bool idle = !a->paused && !a->page.open && !a->lab_open && !a->notices_open &&
+                !a->fall_watching &&
                 a->sandbox.menu == SANDBOX_MENU_NONE &&
                 (a->look_now || a->idle_frames >= LOOK_IDLE_FRAMES);
     if (!idle) {
@@ -2465,6 +2495,14 @@ static bool until_from_name(const char *name, int *until)
         *until = UNTIL_POUNCE;
     } else if (strcmp(name, "giant") == 0) {
         *until = UNTIL_GIANT;
+    } else if (strcmp(name, "fight") == 0) {
+        *until = UNTIL_FIGHT;
+    } else if (strcmp(name, "seafight") == 0) {
+        *until = UNTIL_SEA_FIGHT;
+    } else if (strcmp(name, "skyfight") == 0) {
+        *until = UNTIL_SKY_FIGHT;
+    } else if (strcmp(name, "fall") == 0) {
+        *until = UNTIL_FALL;
     } else {
         return false;
     }
@@ -2501,12 +2539,81 @@ static int pounce_slot(const App *a)
     return best;
 }
 
+/* For --until fight, seafight and skyfight: the largest animal hit within
+ * the last 200 body ms in a fight of that kind, as a pool slot, or -1. A
+ * fight on land: two grown land animals, nobody gripped; at sea: held in a
+ * sea hunter's jaws; from the sky: held in a flyer's talons. */
+static int fight_slot(const App *a)
+{
+    const Sim *s = &a->sim;
+    uint64_t now = a->scene.body_ms;
+    int best = -1;
+    float best_size = 0.0f;
+    for (int i = 0; i < a->scene.anim.capacity; i++) {
+        const AnimSlot *m = &a->scene.anim.slots[i];
+        const Creature *c = &s->pool.items[i];
+        int o = m->opponent;
+        if (!c->alive || m->id != c->id || o < 0 || m->hurt_ms == 0 ||
+            now < m->hurt_ms || now - m->hurt_ms > 200) {
+            continue;
+        }
+        int grip = fight_grip_at(&s->pool, o, i);
+        bool fits;
+        if (a->until == UNTIL_SEA_FIGHT) {
+            fits = grip == GRIP_JAWS;
+        } else if (a->until == UNTIL_SKY_FIGHT) {
+            fits = grip == GRIP_TALONS;
+        } else {
+            const Creature *other = &s->pool.items[o];
+            fits = grip == GRIP_NONE && creature_habitat(c) == HABITAT_LAND &&
+                   creature_habitat(other) == HABITAT_LAND &&
+                   c->age >= (uint32_t)s->set.ticks_per_year &&
+                   other->age >= (uint32_t)s->set.ticks_per_year;
+        }
+        float size = creature_size(c, &s->set);
+        if (fits && size > best_size) {
+            best_size = size;
+            best = i;
+        }
+    }
+    return best;
+}
+
+/* For --until fall: a body on the ground lying still where it fell (not
+ * falling, not fading), the largest; its place in *x, *y. */
+static bool fall_place(const App *a, float *x, float *y)
+{
+    bool found = false;
+    float best_size = 0.0f;
+    for (int k = 0; k < FALLS_KEPT; k++) {
+        AnimPose p;
+        float fade;
+        const Creature *c;
+        if (!anim_fall(&a->scene.anim, &a->sim, k, a->scene.body_ms, &p, &fade, &c) ||
+            fade > 0.0f || p.eyes > 0.0f || creature_habitat(c) != HABITAT_LAND) {
+            continue;
+        }
+        float size = creature_size(c, &a->sim.set);
+        if (size > best_size) {
+            best_size = size;
+            *x = p.x;
+            *y = p.y;
+            found = true;
+        }
+    }
+    return found;
+}
+
 /* Whom --until waited for, as a pool slot, once it has come in the frame
  * just drawn; -1 until then. */
 static int until_subject(const App *a)
 {
     if (a->until == UNTIL_POUNCE) {
         return pounce_slot(a);
+    }
+    if (a->until == UNTIL_FIGHT || a->until == UNTIL_SEA_FIGHT ||
+        a->until == UNTIL_SKY_FIGHT) {
+        return fight_slot(a);
     }
     if (!a->giant_told) {
         return -1;
@@ -2539,7 +2646,17 @@ static void check_stop(App *a)
         }
         return;
     }
-    int slot = until_subject(a);
+    float fx, fy;
+    if (a->until == UNTIL_FALL && fall_place(a, &fx, &fy)) {
+        /* Nobody to follow: the camera on the body, + 0.5f its cell's middle. */
+        camera_centre_on(&a->camera, fx + 0.5f, fy + 0.5f);
+        draw_frame(a, tick_fraction(a));
+        printf("until frame %ld\n", a->frames_done);
+        a->until = UNTIL_NONE;
+        platform_post_quit();
+        return;
+    }
+    int slot = a->until == UNTIL_FALL ? -1 : until_subject(a);
     if (slot >= 0) {
         const AnimSlot *m = &a->scene.anim.slots[slot];
         inspect_follow(&a->inspect, &a->sim, slot);
@@ -2988,7 +3105,7 @@ int main(int argc, char **argv)
     }
     int until = UNTIL_NONE;
     if (opt.until_name != NULL && !until_from_name(opt.until_name, &until)) {
-        platform_error("--until needs pounce or giant");
+        platform_error("--until needs pounce, giant, fight, seafight, skyfight or fall");
         return EXIT_USAGE;
     }
     if (until != UNTIL_NONE && opt.frames == 0) {

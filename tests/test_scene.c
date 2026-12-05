@@ -587,10 +587,15 @@ static void test_known_world_pixels(void)
          * Again the same day for the territorial warning, faster healing and the
          * stoop that grips and the sea
          * hunter's jaws:
-         * another world, no drawing file changed; not compared side by side. */
+         * another world, no drawing file changed; not compared side by side.
+         * Re-pinned for the fight on screen (the longer fights plan, Tasks 5
+         * and 6, 2026-12-05): the same world, drawn with falling bodies and
+         * engaged animals in their stance, facing each other; a few dozen
+         * pixels at zooms 0 to 2, all of them animals; old and new written out
+         * and compared side by side. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0xd26a58aa38f0b187u, 0xc82d2af0858ef989u,
-            0x8d344036add318c1u, 0x5e1978a83390d62du,
+            0x16d9e3e8fcfd19fbu, 0x07d1361c5f6f3b91u,
+            0xa4bf485412156f53u, 0x5e1978a83390d62du,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1658,9 +1663,11 @@ static void test_underwater_pixels(void)
      * place; old and new written out and compared side by side. Again the
      * same day for the territorial warning, faster healing and the
          * stoop that grips: another world,
-     * no drawing file changed; not compared side by side. */
+     * no drawing file changed; not compared side by side. Re-pinned for the
+     * fight on screen (Tasks 5 and 6, 2026-12-05): the same world, with dead
+     * sea animals drawn falling; compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0x72f3e82817d5d0e8u, 0x28031339cbb69a8cu, 0x5a12db225a756f6au,
+        0xda2719101f403624u, 0x2dc052c7b38fc684u, 0x69e081e6952882b8u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {

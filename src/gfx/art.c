@@ -56,6 +56,34 @@ const ArtClip *art_clip(int species, int action, const BodyTraits *traits)
     return art_clip_in(art_set(species), action, traits);
 }
 
+int art_fallback(int action)
+{
+    switch (action) {
+    case ACTION_STANCE:
+    case ACTION_HURT:
+        return ACTION_REST;
+    case ACTION_FALL:
+        return ACTION_SLEEP;
+    default:
+        return action;
+    }
+}
+
+int art_action(int species, int action, const BodyTraits *traits)
+{
+    if (art_fallback(action) == action) {
+        return action; /* one of the old seven */
+    }
+    if (art_clip(species, action, traits) == NULL) {
+        return art_fallback(action);
+    }
+    const ArtClip *layers[ART_PART_COUNT];
+    if (art_layers(species, art_fallback(action), traits, layers) > 0) {
+        return art_fallback(action);
+    }
+    return action;
+}
+
 /* One part's layer clip for this action, or NULL: the size the gene asks
  * for, or the full one when that size was not painted. gene is the rounded
  * one, so 1 means full and anything from PART_FROM below it medium. */

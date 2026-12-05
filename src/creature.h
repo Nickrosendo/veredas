@@ -273,6 +273,17 @@ typedef struct {
     LifeEvent events[CREATURE_EVENTS];
 } Creature;
 
+/* One death, for the falling bodies: the low 32 bits of the tick, the body
+ * as it was, the id of whoever landed the last hit (0 when none), and how it
+ * died (a DeathCause; a uint8_t, as the cause is 0 to DEATH_COUNT - 1). */
+#define FALLS_KEPT 64
+typedef struct {
+    uint32_t tick;
+    Creature body;
+    uint32_t by;
+    uint8_t cause;
+} FallNote;
+
 /* The level of a creature that has eaten nothing yet and has no parent:
  * counted as a plant-eater. */
 #define LEVEL_START 2.0f
@@ -367,6 +378,16 @@ typedef struct {
      * nor hashed; a loaded world starts it empty. */
     HuntNote hunts[HUNTS_KEPT];
     uint32_t hunts_total;
+    /* The newest deaths, for the window's falling bodies (the longer fights
+     * plan, Task 5): a ring of FALLS_KEPT, the newest at
+     * falls[(falls_total - 1) % FALLS_KEPT], each with a copy of the body as
+     * it died, since its slot is free for the next birth at once. A block of
+     * its own from pool_init (a Creature is a few kilobytes, 64 of them too
+     * much for a Pool made on the stack); NULL when that failed, and then
+     * nothing is noted. Read by no rule, neither saved nor hashed; a loaded
+     * world starts it empty. */
+    FallNote *falls;
+    uint32_t falls_total;
     /* Births that could not happen because every slot was taken. The pool is
      * a safety limit and not a rule of the world, so this should stay 0: it
      * is counted so that reaching the limit is never quiet. */

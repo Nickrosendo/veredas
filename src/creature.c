@@ -37,6 +37,9 @@ bool pool_init(Pool *p, int capacity)
     if (p->items == NULL) {
         return false;
     }
+    /* The falling bodies are drawing's business: without them the world runs
+     * the same, so a failure here is not the pool's (falls stays NULL). */
+    p->falls = calloc(FALLS_KEPT, sizeof(*p->falls));
     p->capacity = capacity;
     pool_clear(p);
     return true;
@@ -60,6 +63,7 @@ void pool_clear(Pool *p)
     p->plant_eaters = 0;
     p->births_refused = 0;
     p->hunts_total = 0;
+    p->falls_total = 0;
     /* The struct's array itself, so this clears every cause, however many. */
     memset(p->deaths, 0, sizeof(p->deaths));
 }
@@ -95,6 +99,7 @@ struct KinCache {
 void pool_free(Pool *p)
 {
     free(p->items);
+    free(p->falls);
     free(p->kin_cache); /* free(NULL) does nothing */
     free(p->fan_cache);
     *p = (Pool){0};
@@ -192,12 +197,30 @@ int pool_spawn_as(Pool *p, World *w, int x, int y, BodyKind body)
     return idx;
 }
 
+/* Notes a death in the falling bodies' ring, over its oldest once it is full.
+ * The body is copied whole (a struct assignment copies every byte, the genome
+ * array included), and comes down to the ground: a flyer that dies up falls. */
+static void note_fall(Pool *p, const Creature *c, DeathCause cause)
+{
+    if (p->falls == NULL) {
+        return;
+    }
+    FallNote *f = &p->falls[p->falls_total % FALLS_KEPT];
+    f->tick = p->now;
+    f->body = *c;
+    f->body.up = 0;
+    f->by = c->hits_taken > 0 ? c->recent_hits[(c->hits_taken - 1) % HITS_KEPT].by : 0;
+    f->cause = (uint8_t)cause;
+    p->falls_total++;
+}
+
 void pool_kill(Pool *p, World *w, int idx, const Settings *s, DeathCause cause)
 {
     Creature *c = &p->items[idx];
     if (!c->alive) {
         return;
     }
+    note_fall(p, c, cause);
     int cell = world_idx(w, c->x, c->y);
     /* The body, plus whatever energy was left: a starved creature has none,
      * one killed by wounds may have plenty, and all of it lands on the cell. */

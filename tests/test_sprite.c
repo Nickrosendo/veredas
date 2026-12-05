@@ -350,7 +350,7 @@ static void test_frames_wrap_and_levels_grow(void)
     int small_w = ps.x1 - ps.x0;
     SpritePicture pl = sprite_picture(&c, &large, ACTION_REST, 0);
     CHECK(pl.x1 - pl.x0 > small_w);
-    const int frames[ACTION_COUNT] = {24, 24, 16, 30, 39, 54, 6};
+    const int frames[ACTION_COUNT] = {24, 24, 16, 30, 39, 54, 6, 24, 8, 12};
     for (int a = 0; a < ACTION_COUNT; a++) {
         CHECK(SPRITE_FRAMES[a] == frames[a]);
     }

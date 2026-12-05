@@ -33,8 +33,15 @@
 #define SKELETON_SHAPES_MAX 64  /* room for the features of task 7 too */
 /* What a body is doing. Here, not in sprite.h, so that skeleton.h needs nothing
  * from sprite.h, which includes it. */
+/* The fight's three (the longer fights plan, Task 6): a fighting stance
+ * between hits, the flinch of a hit taken, and the fall of a death. No art
+ * has them yet: each falls back to a clip every body has (art_action). */
 enum { ACTION_REST, ACTION_WALK, ACTION_RUN, ACTION_GRAZE, ACTION_BITE,
-       ACTION_ATTACK, ACTION_SLEEP, ACTION_COUNT };
+       ACTION_ATTACK, ACTION_SLEEP, ACTION_STANCE, ACTION_HURT, ACTION_FALL,
+       ACTION_COUNT };
+/* The actions drawn today, by the skeleton and in every species' art: the
+ * first seven. The fight's three come after them. */
+#define ACTION_DRAWN ACTION_STANCE
 enum { PART_NONE, PART_FAR, PART_TAIL, PART_BODY, PART_SHELL, PART_NECK, PART_MANE,
        PART_EAR_BACK, PART_MOUTH, PART_JAW, PART_HEAD, PART_HORN, PART_EAR,
        PART_TRUNK, PART_LEG };                        /* v9:130, in that order */
