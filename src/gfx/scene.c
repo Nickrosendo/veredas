@@ -1213,18 +1213,27 @@ typedef struct {
      * written when the ground came into the frame already darkened
      * (scene_draw_world); 256 when not. */
     int keep;
+    /* The last colour darkened and what it became ({in, out}): neighbouring
+     * overlay pixels mostly share a colour, so most need no darkening of
+     * their own. It sits outside the Overlay, which is handed round as
+     * const. */
+    uint32_t *dark_memo;
 } Overlay;
 
 /* One pixel of an overlay at tile pixel (lx, ly) of the cell drawn at (sx, sy).
  * Most fall inside the clip at scale 1: those are written straight into the
  * pixels, as there are thousands a frame; the rest go through the clipped
  * drawing. o->clip lies inside the canvas, so inside it is inside both. */
-static void overlay_pixel(Canvas *c, const Overlay *o, int sx, int sy, int lx, int ly,
+static inline void overlay_pixel(Canvas *c, const Overlay *o, int sx, int sy, int lx, int ly,
                           uint32_t colour)
 {
     int x = sx + lx * o->scale, y = sy + ly * o->scale;
     if (o->keep != 256) {
-        colour = canvas_darken_pixel(colour, o->keep);
+        if (colour != o->dark_memo[0]) {
+            o->dark_memo[0] = colour;
+            o->dark_memo[1] = canvas_darken_pixel(colour, o->keep);
+        }
+        colour = o->dark_memo[1];
     }
     if (o->scale == 1 && x >= o->clip.x && y >= o->clip.y &&
         x < o->clip.x + o->clip.w && y < o->clip.y + o->clip.h) {
@@ -1245,14 +1254,17 @@ static void draw_glints(const Scene *sc, Canvas *c, const Overlay *o, const Tile
     int size = o->size;
     float drift = o->t * 6.0f;
     int ax0 = x * size;
+    /* The runs crossing this tile are the same on every row: worked out once
+     * here rather than per row (the faster drawing study, 2026-12-06; the
+     * same sums, so the same runs). */
+    int first = (int)floorf(((float)ax0 + drift) / 5.0f);
+    int last = (int)floorf(((float)(ax0 + size - 1) + drift) / 5.0f);
     for (int ly = 0; ly < size; ly++) {
         int ay = y * size + ly;
         if ((ay & 1) != 0) {
             continue;
         }
         int gy = ay >> 1; /* >> 1 halves, as v9's does */
-        int first = (int)floorf(((float)ax0 + drift) / 5.0f);
-        int last = (int)floorf(((float)(ax0 + size - 1) + drift) / 5.0f);
         for (int gx = first; gx <= last; gx++) {
             if (gfx_hash(gx, gy, 5) <= 0.93f ||
                 sine_of(sc, o->t * 2.0f + gfx_hash(gx, gy, 6) * 6.0f) <= 0.2f) {
@@ -1623,6 +1635,8 @@ static void draw_overlays(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
     if (size == 0 || !sc->ground_valid || !sc->ground_tiled) {
         return;
     }
+    /* Starts on a colour no pixel has (a pixel's top byte is 0xFF). */
+    uint32_t dark_memo[2] = {0, canvas_darken_pixel(0, keep < 0 ? 0 : (keep > 256 ? 256 : keep))};
     Overlay o = {
         .clip = world_area(cam, view_x, view_y).clip,
         .t = ambient_seconds(water_ms),
@@ -1635,6 +1649,7 @@ static void draw_overlays(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
         .foam_shadow = to_pixel(ramp_shade(RAMP_FOAM, -0.35f)),
         /* Within 0..256, as canvas_darken_pixel needs. */
         .keep = keep < 0 ? 0 : (keep > 256 ? 256 : keep),
+        .dark_memo = dark_memo,
     };
     if (cam->level == LEVEL_UNDERWATER) {
         draw_sea_overlays(sc, c, &o, cam, s, view_x, view_y);
@@ -1809,6 +1824,22 @@ static void paint_body(Canvas *c, const BodyDraw *d, int dx, int dy, CanvasClip 
     /* Across the picture, the canvas moves scale pixels a column, or back. */
     int step = d->flip ? -scale : scale;
     const uint32_t *colours = d->palette->ink;
+    if (inside && scale == 1) {
+        /* At Normal and Far a picture pixel is one canvas pixel: written
+         * straight along the row, without the block loops below (most bodies
+         * of a frame, 2026-12-06). The same pixels. */
+        for (int gy = p->y0; gy < p->y1; gy++) {
+            const uint8_t *row = p->ink + gy * p->w;
+            uint32_t *out = c->px + (body_row(d, gy) + dy) * c->w + body_column(d, p->x0) + dx;
+            for (int gx = p->x0; gx < p->x1; gx++, out += step) {
+                uint8_t k = row[gx];
+                if (k != INK_NONE) {
+                    *out = colours[k];
+                }
+            }
+        }
+        return;
+    }
     for (int gy = p->y0; gy < p->y1; gy++) {
         const uint8_t *row = p->ink + gy * p->w;
         int py = body_row(d, gy) + dy;
@@ -2178,6 +2209,20 @@ static void paint_tree(Canvas *c, const TreeDraw *d, int x, int y, int scale,
                   bottom <= clip.y + clip.h && left >= 0 && top >= 0 &&
                   right <= c->w && bottom <= c->h;
     const uint8_t *ink = d->picture->ink;
+    if (inside && scale == 1) {
+        /* One canvas pixel a picture pixel: straight along the row, without
+         * the block loops below (the same pixels). */
+        for (int r = b->top; r <= b->bottom; r++) {
+            uint32_t *out = c->px + (y + r) * c->w + x;
+            for (int col = b->left; col <= b->right; col++) {
+                uint8_t k = ink[r * TREE_W + col];
+                if (k != TREE_NONE) {
+                    out[col] = colours[k];
+                }
+            }
+        }
+        return;
+    }
     for (int r = b->top; r <= b->bottom; r++) {
         for (int col = b->left; col <= b->right; col++) {
             uint8_t k = ink[r * TREE_W + col];

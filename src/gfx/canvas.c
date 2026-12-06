@@ -76,7 +76,16 @@ void canvas_rect(Canvas *c, int x, int y, int w, int h, uint32_t colour)
     int y1 = y + h > c->h ? c->h : y + h;
     for (int py = y0; py < y1; py++) {
         uint32_t *row = c->px + py * c->w; /* pointer sum: counts in pixels */
-        for (int px = x0; px < x1; px++) {
+        int px = x0;
+#if defined(__SSE2__)
+        /* Four pixels a store: the frame's clearing fills about a million
+         * pixels a frame in full HD (2026-12-06). */
+        __m128i four = _mm_set1_epi32((int)colour);
+        for (; px + 3 < x1; px += 4) {
+            _mm_storeu_si128((__m128i *)&row[px], four);
+        }
+#endif
+        for (; px < x1; px++) {
             row[px] = colour;
         }
     }
@@ -342,12 +351,25 @@ void canvas_darken_ellipse(Canvas *c, int cx, int cy, int rx, int ry, int keep,
     long long rx2 = (long long)rx * rx, ry2 = (long long)ry * ry;
     for (int py = y0; py < y1; py++) {
         long long dy = py - cy;
-        for (int px = x0; px < x1; px++) {
-            long long dx = px - cx;
-            if (dx * dx * ry2 + dy * dy * rx2 <= rx2 * ry2) {
-                uint32_t *p = &c->px[py * c->w + px];
-                *p = darkened(*p, keep);
-            }
+        /* On one row the pixels inside are a single run, dx from -m to m,
+         * m the largest whole number with m^2 ry2 + dy^2 rx2 <= rx2 ry2
+         * (the left side grows with |dx|). Found by the very same test, so
+         * the same pixels; then darkened as one run, four at a time
+         * (darken_row), instead of testing every pixel of the box
+         * (hundreds of shadows a frame, 2026-12-06). */
+        long long room = rx2 * ry2 - dy * dy * rx2;
+        if (room < 0) {
+            continue;
+        }
+        long long m = rx;
+        while (m > 0 && m * m * ry2 > room) {
+            m--;
+        }
+        int from = cx - (int)m, to = cx + (int)m + 1; /* one past */
+        from = from > x0 ? from : x0;
+        to = to < x1 ? to : x1;
+        if (from < to) {
+            darken_row(&c->px[py * c->w + from], to - from, keep);
         }
     }
 }
