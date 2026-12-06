@@ -10,13 +10,23 @@
 # worlds held at the plants' capacity something must end the lives births add,
 # and every option measured left hunger the commonest adult death (51-66 %).
 # The causes are still printed.
+# On 2026-12-05, Nicolas's word, crowding (part 2) is judged against 0.5.0
+# instead of half the 2026-11-06 baseline: each world's average over the run
+# at most 20 % above the same world's on 0.5.0. The longer fights let adults
+# live about twice as long, which leaves worlds some 13 % fuller; every way of
+# cutting that back (a lower birth ceiling) cut the hunters' kills and the
+# dives with it, so the worlds keep their size and the bar now guards against
+# growing further. The old comparison is still printed beside it.
 #
-# Usage: bash tests/seasons_verdict.sh [BASELINE] [TICKS] [CONFIG]
+# Usage: bash tests/seasons_verdict.sh [BASELINE] [TICKS] [CONFIG] [REFERENCE]
 #   BASELINE  a file this script printed before, on the code to compare with.
 #             With none (or "-"), only the table is printed: that is how a
 #             baseline is made.
 #   TICKS     ticks per world, 60000 unless given (100 years of 600 ticks).
-#   CONFIG    a settings file passed to every world, for trying a change.
+#   CONFIG    a settings file passed to every world, for trying a change
+#             ("-" for none).
+#   REFERENCE this script's output on 0.5.0 (a373643), which part 2 is judged
+#             against (default ~/notes/veredas/data/2026-12-03-seasons-0.5.0.txt).
 #
 # Every world's full report is kept beside the table, in the same output, so a
 # baseline file also holds the numbers that are reported and never judged.
@@ -25,6 +35,8 @@ set -eu
 BASELINE=${1:--}
 TICKS=${2:-60000}
 CONFIG=${3:-}
+[ "$CONFIG" = "-" ] && CONFIG=""
+REFERENCE=${4:-$HOME/notes/veredas/data/2026-12-03-seasons-0.5.0.txt}
 SEEDS=15
 TOOL=build/release/balance_report
 
@@ -63,13 +75,19 @@ if [ "$BASELINE" = "-" ]; then
 fi
 
 echo
-echo "Pass rule (the seasons design, section 8), against $BASELINE:"
+echo "Pass rule (the seasons design, section 8), against $BASELINE;"
+echo "crowding against $REFERENCE (0.5.0):"
+[ -f "$REFERENCE" ] || { echo "  no 0.5.0 reference at $REFERENCE: part 2 cannot be judged"; REFERENCE=/dev/null; }
 # awk reads the baseline's SUMMARY lines first (NR == FNR is true only while
 # reading the first file), then this run's, and judges at the end.
 for seed in $(seq 1 "$SEEDS"); do grep '^SUMMARY' "$TMP/$seed.txt"; done |
 awk '
-NR == FNR {
+FILENAME == ARGV[1] {
     if ($1 == "SUMMARY") { base10[$2] = $4; baseall[$2] = $5 }
+    next
+}
+FILENAME == ARGV[2] {
+    if ($1 == "SUMMARY" && $2 ~ /^[0-9]+$/) refall[$2] = $5
     next
 }
 $1 == "SUMMARY" {
@@ -77,10 +95,14 @@ $1 == "SUMMARY" {
     seeds++
     if ($3 != 1) next
     alive++
-    if (!(seed in base10)) { missing = missing " " seed; next }
-    if ($5 > baseall[seed] / 2)
-        crowded = crowded sprintf(" %d (%.0f/%.0f, %.0f/%.0f)", seed, $4,
-                                  base10[seed], $5, baseall[seed])
+    if (!(seed in refall)) { missing = missing " " seed; next }
+    if ($5 > refall[seed] * 1.2)
+        crowded = crowded sprintf(" %d (%.0f/%.0f, %+.0f %%)", seed, $5,
+                                  refall[seed], ($5 / refall[seed] - 1) * 100)
+    over = ($5 / refall[seed] - 1) * 100
+    if (over > worst) { worst = over; worst_seed = seed }
+    if ((seed in baseall) && $5 > baseall[seed] / 2)
+        halfold = halfold sprintf(" %d (%.0f/%.0f)", seed, $5, baseall[seed])
     if ($6 <= 0 || $7 <= 0 || $8 <= 0 || $9 <= 0)
         broken = broken sprintf(" %d (fruit %d leaf %d eaters %d killers %d)",
                                 seed, $6, $7, $8, $9)
@@ -97,9 +119,12 @@ END {
            alive, seeds, ok ? "PASS" : "FAIL"
     fails += !ok
     ok = crowded == "" && missing == ""
-    printf "  2. half as crowded over the whole run: %s%s%s\n", ok ? "PASS" : "FAIL",
-           crowded == "" ? "" : ", too crowded (mean10y/base, meanall/base):" crowded,
-           missing == "" ? "" : ", no baseline for:" missing
+    printf "  2. no more than 20 %% fuller than 0.5.0 over the whole run: %s, fullest seed %d at %+.1f %%%s%s\n",
+           ok ? "PASS" : "FAIL", worst_seed, worst,
+           crowded == "" ? "" : ", too crowded (meanall/0.5.0):" crowded,
+           missing == "" ? "" : ", no 0.5.0 numbers for:" missing
+    printf "     (the old part 2, half the 2026-11-06 baseline, not judged: %s)\n",
+           halfold == "" ? "all within" : "over in" halfold
     fails += !ok
     ok = broken == ""
     printf "  3. still an ecosystem: %s%s\n", ok ? "PASS" : "FAIL",
@@ -116,4 +141,4 @@ END {
            mean, adults, wounds, hunger, age, top, ok ? "PASS" : "FAIL"
     fails += !ok
     printf "VERDICT %s (%d of 4 conditions failed)\n", fails ? "FAIL" : "PASS", fails
-}' "$BASELINE" -
+}' "$BASELINE" "$REFERENCE" -

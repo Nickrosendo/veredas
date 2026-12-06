@@ -113,6 +113,10 @@ same_file "$TMP/giant_a.txt" "$TMP/giant_b.txt" &&
     fail "--until giant stopped differently the second time"
 "$OUT/veredas-window" --frames 5 --until sunrise >/dev/null 2>&1
 [ $? -eq 2 ] || fail "a bad --until was not refused"
+"$OUT/veredas-window" --frames 5 --until fight:unicorn >/dev/null 2>&1
+[ $? -eq 2 ] || fail "--until with an unknown species was not refused"
+"$OUT/veredas-window" --frames 5 --until giant:wolf >/dev/null 2>&1
+[ $? -eq 2 ] || fail "--until giant with a species was not refused"
 "$OUT/veredas-window" --until giant >/dev/null 2>&1
 [ $? -eq 2 ] || fail "--until without --frames was not refused"
 if [ $HAVE_VEREDAS -eq 1 ]; then

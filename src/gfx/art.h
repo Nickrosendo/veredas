@@ -86,6 +86,17 @@ const ArtSet *art_set_in(const ArtSet *sets, int count, int species);
  * ground clip otherwise. Parts never do: every body is drawn from its
  * species' frames. */
 const ArtClip *art_clip(int species, int action, const BodyTraits *traits);
+/* The clip every body has that stands in for one of the fight's three when
+ * there is no art for it (the longer fights plan, section 3): stance and
+ * hurt, rest (the flash and the push show the hurt); fall, sleep. Any other
+ * action is its own. */
+int art_fallback(int action);
+/* The action a body of this species and these traits is drawn with for
+ * `action`: action itself when it is one of the old seven, or when its
+ * species has art for it and the body shows no part painted as a layer (a
+ * horn, armour: the fight's clips have no layers yet, so a layer would vanish
+ * in them); else art_fallback(action). */
+int art_action(int species, int action, const BodyTraits *traits);
 /* The same for one set (NULL gives NULL). */
 const ArtClip *art_clip_in(const ArtSet *set, int action, const BodyTraits *traits);
 /* The layers this body shows for this action, one slot per ART_PART_ value

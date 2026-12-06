@@ -57,6 +57,20 @@ static void make_hunter(Creature *c)
     c->genome.g[GENE_LEAF] = 0.0f;
 }
 
+/* Fights as they were before the fight state (rules 14): no cap on a hit, and
+ * wind that never changes, so every swing has the odds size alone gives it.
+ * For the tests below that are about one hit's damage or about the odds, not
+ * about the cap or wind (tests/test_fight.c tests those). */
+static void uncapped_fights(Settings *s)
+{
+    s->fight_hit_cap = 1.0f;
+    s->fight_hit_cap_big = 1.0f;
+    s->fight_dive_cap = 1.0f;
+    s->wind_strike_cost = 0.0f;
+    s->wind_hit_cost = 0.0f;
+    s->wind_regen = 0.0f;
+}
+
 /* Default settings with the cheapest digestion, so that a creature from spawn
  * gets a plant's whole food. */
 static Settings plant_eater_settings(void)
@@ -2712,6 +2726,7 @@ static void test_attacks_hit_half_the_time(void)
     World w;
     make_world(&w, 8, 8);
     Settings s = instant_mating();
+    uncapped_fights(&s); /* about the odds and a whole hit (rules 14) */
     Rng r;
     rng_seed(&r, 7);
     Pool p;
@@ -3145,6 +3160,10 @@ static void fight_scene(World *w, Pool *p, const Settings *s, int *a, int *t)
 static void test_hit_takes_health_not_energy(void)
 {
     Settings s = instant_mating();
+    uncapped_fights(&s); /* a whole hit, uncapped (rules 14) */
+    /* Even a cap of 1 holds a hit to the target's unhurt health (15 here), so
+     * the hit is made smaller than that: 6 * 1.5 = 9, the same formula. */
+    s.bite_damage = 6.0f;
     s.attack_steepness = 16.0f;
     Rng r;
     rng_seed(&r, 3);
@@ -3171,6 +3190,10 @@ static void test_hit_takes_health_not_energy(void)
 static void test_hunter_bite_strikes_a_stranger(void)
 {
     Settings s = instant_mating();
+    uncapped_fights(&s); /* a whole hit, uncapped (rules 14) */
+    /* Even a cap of 1 holds a hit to the target's unhurt health (15 here), so
+     * the hit is made smaller than that: 6 * 1.5 = 9, the same formula. */
+    s.bite_damage = 6.0f;
     s.attack_steepness = 16.0f;
     Rng r;
     rng_seed(&r, 3);
@@ -3529,6 +3552,7 @@ static float damage_with(float weapon, float armour, const Settings *s)
 static void test_armour_reduces_damage(void)
 {
     Settings s = instant_mating();
+    uncapped_fights(&s); /* the genes' share of a whole hit (rules 14) */
     float bare = damage_with(0.0f, 0.0f, &s);
     CHECK(near(bare, s.bite_damage));
     CHECK(near(damage_with(0.0f, 1.0f, &s), bare * (1.0f - s.armour_block)));
@@ -3539,6 +3563,7 @@ static void test_armour_reduces_damage(void)
 static void test_weapon_raises_damage(void)
 {
     Settings s = instant_mating();
+    uncapped_fights(&s); /* the genes' share of a whole hit (rules 14) */
     float bare = damage_with(0.0f, 0.0f, &s);
     CHECK(near(damage_with(1.0f, 0.0f, &s), bare * (1.0f + s.weapon_damage)));
     CHECK(damage_with(0.5f, 0.0f, &s) > bare);
@@ -4187,7 +4212,10 @@ static void test_territory_attacks_a_stranger_beside_it(void)
     p.items[t].y = 3;
     w.occupant[world_idx(&w, 4, 3)] = t;
     float health = p.items[t].health;
+    /* The clock moves on: since rules 14 the drive first warns, and strikes
+     * only once territory_grace ticks have passed with the stranger still there. */
     for (int k = 0; k < 20; k++) {
+        p.now = (uint32_t)k;
         creature_act(&w, &p, a, (Action){.kind = ACT_REST, .hold = 1}, &s, &r);
     }
     CHECK(p.items[t].health < health);
@@ -4480,6 +4508,7 @@ static void test_sleeper_senses_only_inside(void)
 static void test_bitten_sleeper_wakes(void)
 {
     Settings s = instant_mating();
+    uncapped_fights(&s); /* about waking, with whole hits (rules 14) */
     s.attack_steepness = 16.0f;
     Rng r;
     rng_seed(&r, 3);
@@ -4527,14 +4556,16 @@ static void test_bitten_sleeper_wakes(void)
     CHECK(sleeper->current.kind == ACT_REST && sleeper->hold_left == 0);
     CHECK(sleeper->sleep_ticks == 100);
 
-    /* Awake and busy: a hit is only a hit. */
+    /* Awake and busy: it stays awake and keeps its action, but since the fight
+     * state (rules 14) a hit ends what it was holding, so its brain chooses
+     * again on its next turn and can answer the fight. */
     sleeper->current = (Action){.kind = ACT_MOVE, .hold = 5};
     sleeper->hold_left = 3;
     for (int k = 0; k < 5 && sleeper->hits_taken == 2; k++) {
         creature_act(&w, &p, a, attack, &s, &r);
     }
     CHECK(sleeper->hits_taken == 3);
-    CHECK(sleeper->current.kind == ACT_MOVE && sleeper->hold_left == 3);
+    CHECK(sleeper->current.kind == ACT_MOVE && sleeper->hold_left == 0);
     pool_free(&p);
     world_free(&w);
 }

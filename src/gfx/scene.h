@@ -98,7 +98,7 @@
 
 /* What is drawn back to front: a tree or a body, standing at (foot_x, foot_y)
  * on the canvas. index is the tree's cell or the body's slot. */
-enum { SCENE_ITEM_TREE, SCENE_ITEM_BODY };
+enum { SCENE_ITEM_TREE, SCENE_ITEM_BODY, SCENE_ITEM_FALL };
 typedef struct {
     int32_t foot_y, foot_x;
     int16_t kind;
@@ -173,6 +173,19 @@ typedef struct {
     int items_capacity;
     int item_count; /* how many items the last frame drew */
     AnimPose *poses; /* each slot's pose this frame, for bodies drawn as items */
+    /* The falling bodies this frame (the longer fights plan, Task 5), by
+     * their index in the anim's ring: pose, fade, body as it died, its
+     * picture's body and colours. And the body clock of the last
+     * scene_update, how many falls showed then and the frame before: while
+     * any shows, the ground's bones are looked at every frame, so a body's
+     * bones appear as it starts to fade, not at the next tick. */
+    AnimPose fall_poses[FALLS_KEPT];
+    float fall_fade[FALLS_KEPT];
+    const Creature *fall_body[FALLS_KEPT];
+    SpriteBody fall_sprites[FALLS_KEPT];
+    SpritePalette fall_palettes[FALLS_KEPT];
+    uint64_t body_ms;
+    int falls_showing, falls_showed;
     /* Every cell's tile key, and the terrain they were worked out from: keys
      * change only when the terrain does, so they are not redone each redraw. */
     uint32_t *keys;
@@ -195,7 +208,11 @@ typedef struct {
     bool ground_colours_pending; /* a tick came since, its colours not shown yet */
     int ground_zoom;
     int ground_level; /* the level (levels.h) it shows */
-    float ground_cx, ground_cy;
+    /* Which cells it shows and where (camera_cells): all the ground takes
+     * from the camera's place. A pan of less than a pixel moves the camera
+     * but not one cell's pixels, and keeps the layer (2026-12-06; it was the
+     * camera's exact centre before, so every such pan drew it all again). */
+    CameraCells ground_cells;
 } Scene;
 
 /* How the window is divided, in pixels. */
@@ -294,6 +311,10 @@ void scene_click(Inspect *in, const Sim *s, float wx, float wy);
 /* Once per frame, after scene_update. Moves the camera to the followed creature
  * as drawn, between cells if it is gliding. Returns that creature, or NULL when
  * nobody is followed: if it has just died, the camera stays where it was. */
+/* Where the falling body of the animal with this id lies, while it shows
+ * (anim_fall): for the camera to stay on a followed animal's fall until it is
+ * over. False when none shows. */
+bool scene_fall_of(const Scene *sc, const Sim *s, uint32_t id, float *x, float *y);
 const Creature *scene_follow(const Scene *sc, Camera *cam, Inspect *in,
                              const Sim *s, float tick_fraction);
 /* Corner marks around the followed creature's picture, over the world. The

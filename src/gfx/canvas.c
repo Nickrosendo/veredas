@@ -4,6 +4,15 @@
 #include <stdio.h>  /* fopen, fprintf, fwrite, fclose */
 #include <stdlib.h> /* malloc, free */
 #include <string.h> /* memcpy */
+#if defined(__SSE2__)
+#include <emmintrin.h> /* SSE2: four pixels at a time in darken_row */
+#endif
+#if defined(__SSE2__) && defined(__GNUC__)
+/* AVX2: eight at a time, on the processors that have it (darken_row). GCC
+ * and clang both define __GNUC__ and both know the target attribute. */
+#include <immintrin.h>
+#define CANVAS_AVX2 1
+#endif
 
 uint32_t canvas_rgb(uint8_t r, uint8_t g, uint8_t b)
 {
@@ -73,7 +82,16 @@ void canvas_rect(Canvas *c, int x, int y, int w, int h, uint32_t colour)
     int y1 = y + h > c->h ? c->h : y + h;
     for (int py = y0; py < y1; py++) {
         uint32_t *row = c->px + py * c->w; /* pointer sum: counts in pixels */
-        for (int px = x0; px < x1; px++) {
+        int px = x0;
+#if defined(__SSE2__)
+        /* Four pixels a store: the frame's clearing fills about a million
+         * pixels a frame in full HD (2026-12-06). */
+        __m128i four = _mm_set1_epi32((int)colour);
+        for (; px + 3 < x1; px += 4) {
+            _mm_storeu_si128((__m128i *)&row[px], four);
+        }
+#endif
+        for (; px < x1; px++) {
             row[px] = colour;
         }
     }
@@ -238,6 +256,117 @@ static uint32_t darkened(uint32_t p, int keep)
     return (p & 0xFF000000u) | (r << 16) | (g << 8) | b;
 }
 
+/*
+ * Darkens n pixels of row in place: each colour byte times keep / 256,
+ * rounded down, the top byte kept, exactly as darkened(). keep is within
+ * 0..256. The night does this to every pixel of the view, twice a frame
+ * (about a quarter of a Far frame's instructions in full HD before,
+ * 2026-12-05).
+ *
+ * On a PC (any 64-bit x86 processor has SSE2) it works on 4 pixels at once:
+ * their 16 bytes become 16 numbers of 16 bits, so byte * 256 fits, are
+ * multiplied and shifted all together, and packed back into bytes, about
+ * three instructions a pixel. Elsewhere (the browser build, other
+ * processors) the two-pixel version below gives the same bytes.
+ */
+#if defined(__SSE2__)
+static void darken_row_sse2(uint32_t *row, int n, int keep)
+{
+    const __m128i k = _mm_set1_epi16((short)keep);
+    const __m128i zero = _mm_setzero_si128();
+    const __m128i top = _mm_set1_epi32((int)0xFF000000u); /* each pixel's top byte */
+    int px = 0;
+    for (; px + 3 < n; px += 4) {
+        /* loadu and storeu: row[px] need not sit on a 16-byte boundary. */
+        __m128i v = _mm_loadu_si128((const __m128i *)&row[px]);
+        __m128i lo = _mm_srli_epi16(_mm_mullo_epi16(_mm_unpacklo_epi8(v, zero), k), 8);
+        __m128i hi = _mm_srli_epi16(_mm_mullo_epi16(_mm_unpackhi_epi8(v, zero), k), 8);
+        __m128i d = _mm_packus_epi16(lo, hi);
+        d = _mm_or_si128(_mm_andnot_si128(top, d), _mm_and_si128(top, v));
+        _mm_storeu_si128((__m128i *)&row[px], d);
+    }
+    for (; px < n; px++) {
+        row[px] = darkened(row[px], keep);
+    }
+}
+
+#if defined(CANVAS_AVX2)
+/*
+ * The same with AVX2's 32-byte registers, reading from `from` (row itself
+ * for a darkening in place, the ground layer for canvas_copy_darkened's copy
+ * and darkening in one go): 8 pixels a step, the very same
+ * multiplies, shifts and packs, so the very same bytes (unpack and pack work
+ * within each 16-byte half, so the halves are two SSE2 steps side by side).
+ * In full HD about 2.4 times as fast as SSE2 on the machine of the faster
+ * drawing study (2026-12-06). target("avx2") lets the compiler use AVX2 in
+ * this one function only: the program still runs on a processor without it,
+ * as long as this function is never called there (darken_row asks first).
+ */
+__attribute__((target("avx2"))) static void darken_copy_avx2(uint32_t *row, const uint32_t *from,
+                                                             int n, int keep)
+{
+    const __m256i k = _mm256_set1_epi16((short)keep);
+    const __m256i zero = _mm256_setzero_si256();
+    const __m256i top = _mm256_set1_epi32((int)0xFF000000u);
+    int px = 0;
+    for (; px + 7 < n; px += 8) {
+        __m256i v = _mm256_loadu_si256((const __m256i *)&from[px]);
+        __m256i lo = _mm256_srli_epi16(_mm256_mullo_epi16(_mm256_unpacklo_epi8(v, zero), k), 8);
+        __m256i hi = _mm256_srli_epi16(_mm256_mullo_epi16(_mm256_unpackhi_epi8(v, zero), k), 8);
+        __m256i d = _mm256_packus_epi16(lo, hi);
+        d = _mm256_or_si256(_mm256_andnot_si256(top, d), _mm256_and_si256(top, v));
+        _mm256_storeu_si256((__m256i *)&row[px], d);
+    }
+    for (; px < n; px++) {
+        row[px] = darkened(from[px], keep);
+    }
+}
+#endif
+
+/* Long rows (the night's passes) go eight at a time where the processor can;
+ * short ones (a shadow's row) four, not worth the question.
+ * __builtin_cpu_supports reads what the processor said about itself when the
+ * program started: one load and a test. */
+static void darken_row(uint32_t *row, int n, int keep)
+{
+#if defined(CANVAS_AVX2)
+    if (n >= 64 && __builtin_cpu_supports("avx2")) {
+        darken_copy_avx2(row, row, n, keep);
+        return;
+    }
+#endif
+    darken_row_sse2(row, n, keep);
+}
+#else
+static void darken_row(uint32_t *row, int n, int keep)
+{
+    /* Two pixels read as one 64-bit number and darkened with two multiplies:
+     * red and blue sit 16 bits apart and each product is at most
+     * 255 * 256 = 0xFF00, so it fits its 16 bits without reaching the next
+     * byte's; green has its 32-bit half to itself. */
+    const uint64_t rb2 = 0x00FF00FF00FF00FFull;
+    const uint64_t g2 = 0x0000FF000000FF00ull;
+    const uint64_t top2 = 0xFF000000FF000000ull;
+    uint64_t k = (uint64_t)keep;
+    int px = 0;
+    for (; px + 1 < n; px += 2) {
+        uint64_t two;
+        /* memcpy, not *(uint64_t *)&row[px]: reading uint32_t memory
+         * through a uint64_t pointer breaks C's aliasing rule, and row[px]
+         * need not sit on an 8-byte boundary. The compiler turns the memcpy
+         * into one plain load. */
+        memcpy(&two, &row[px], sizeof(two));
+        uint64_t rb = (((two & rb2) * k) >> 8) & rb2;
+        uint64_t g = (((two & g2) * k) >> 8) & g2;
+        two = (two & top2) | rb | g;
+        memcpy(&row[px], &two, sizeof(two));
+    }
+    if (px < n) {
+        row[px] = darkened(row[px], keep);
+    }
+}
+#endif
+
 void canvas_darken_clip(Canvas *c, int keep, CanvasClip clip)
 {
     keep = keep < 0 ? 0 : (keep > 256 ? 256 : keep);
@@ -248,35 +377,10 @@ void canvas_darken_clip(Canvas *c, int keep, CanvasClip clip)
     int y0 = clip.y < 0 ? 0 : clip.y;
     int x1 = clip.x + clip.w > c->w ? c->w : clip.x + clip.w;
     int y1 = clip.y + clip.h > c->h ? c->h : clip.y + clip.h;
-    /* Every pixel of the view, twice a frame at night: about 4 ms a pass at
-     * 1920x1080 one pixel at a time (2026-11-17). So two pixels side by side
-     * are read as one 64-bit number and darkened with two multiplies, the
-     * way weather_fx.c washes them. Red and blue sit 16 bits apart and each
-     * product is at most 255 * 256 = 0xFF00, so it fits its 16 bits without
-     * reaching the next byte's; green has its 32-bit half to itself. The
-     * results are the same bytes darkened() gives, pixel for pixel. */
-    const uint64_t rb2 = 0x00FF00FF00FF00FFull; /* red and blue of two pixels */
-    const uint64_t g2 = 0x0000FF000000FF00ull;  /* green of two pixels */
-    const uint64_t top2 = 0xFF000000FF000000ull; /* the top bytes, kept */
-    uint64_t k = (uint64_t)keep;
+    /* Every pixel of the view, twice a frame at night: a row at a time
+     * (darken_row). */
     for (int py = y0; py < y1; py++) {
-        uint32_t *row = &c->px[py * c->w];
-        int px = x0;
-        for (; px + 1 < x1; px += 2) {
-            uint64_t two;
-            /* memcpy, not *(uint64_t *)&row[px]: reading uint32_t memory
-             * through a uint64_t pointer breaks C's aliasing rule, and
-             * row[px] need not sit on an 8-byte boundary. The compiler turns
-             * the memcpy into one plain load. */
-            memcpy(&two, &row[px], sizeof(two));
-            uint64_t rb = (((two & rb2) * k) >> 8) & rb2;
-            uint64_t g = (((two & g2) * k) >> 8) & g2;
-            two = (two & top2) | rb | g;
-            memcpy(&row[px], &two, sizeof(two));
-        }
-        if (px < x1) { /* an odd width leaves one pixel */
-            row[px] = darkened(row[px], keep);
-        }
+        darken_row(&c->px[py * c->w + x0], x1 - x0, keep);
     }
 }
 
@@ -301,12 +405,25 @@ void canvas_darken_ellipse(Canvas *c, int cx, int cy, int rx, int ry, int keep,
     long long rx2 = (long long)rx * rx, ry2 = (long long)ry * ry;
     for (int py = y0; py < y1; py++) {
         long long dy = py - cy;
-        for (int px = x0; px < x1; px++) {
-            long long dx = px - cx;
-            if (dx * dx * ry2 + dy * dy * rx2 <= rx2 * ry2) {
-                uint32_t *p = &c->px[py * c->w + px];
-                *p = darkened(*p, keep);
-            }
+        /* On one row the pixels inside are a single run, dx from -m to m,
+         * m the largest whole number with m^2 ry2 + dy^2 rx2 <= rx2 ry2
+         * (the left side grows with |dx|). Found by the very same test, so
+         * the same pixels; then darkened as one run, four at a time
+         * (darken_row), instead of testing every pixel of the box
+         * (hundreds of shadows a frame, 2026-12-06). */
+        long long room = rx2 * ry2 - dy * dy * rx2;
+        if (room < 0) {
+            continue;
+        }
+        long long m = rx;
+        while (m > 0 && m * m * ry2 > room) {
+            m--;
+        }
+        int from = cx - (int)m, to = cx + (int)m + 1; /* one past */
+        from = from > x0 ? from : x0;
+        to = to < x1 ? to : x1;
+        if (from < to) {
+            darken_row(&c->px[py * c->w + from], to - from, keep);
         }
     }
 }
@@ -361,6 +478,39 @@ void canvas_copy(Canvas *c, const Canvas *from, int x, int y)
         /* memcpy counts bytes, not pixels. */
         memcpy(c->px + (y + r) * c->w + x + left, from->px + r * from->w + left,
                (size_t)(right - left) * sizeof(c->px[0]));
+    }
+}
+
+void canvas_copy_darkened(Canvas *c, const Canvas *from, int x, int y, int keep)
+{
+    keep = keep < 0 ? 0 : (keep > 256 ? 256 : keep);
+    if (keep == 256) {
+        canvas_copy(c, from, x, y);
+        return;
+    }
+    int left = x < 0 ? -x : 0;
+    int top = y < 0 ? -y : 0;
+    int right = x + from->w > c->w ? c->w - x : from->w;
+    int bottom = y + from->h > c->h ? c->h - y : from->h;
+    if (left >= right) {
+        return;
+    }
+    /* Row by row: each row is darkened right after it is copied, while it is
+     * still in the processor's cache, so the frame's pixels go through
+     * memory once instead of twice (a copy, then a darkening pass). */
+    for (int r = top; r < bottom; r++) {
+        uint32_t *row = c->px + (y + r) * c->w + x + left;
+        const uint32_t *src = from->px + r * from->w + left;
+#if defined(CANVAS_AVX2)
+        /* With AVX2, read from the layer and written darkened straight into
+         * the frame: no copy first. The two never overlap (two canvases). */
+        if (right - left >= 64 && __builtin_cpu_supports("avx2")) {
+            darken_copy_avx2(row, src, right - left, keep);
+            continue;
+        }
+#endif
+        memcpy(row, src, (size_t)(right - left) * sizeof(c->px[0]));
+        darken_row(row, right - left, keep);
     }
 }
 

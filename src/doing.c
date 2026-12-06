@@ -6,6 +6,7 @@
 
 #include "brain.h"     /* ACT_ */
 #include "chronicle.h" /* name_from_id */
+#include "fight.h"     /* territory_warned, territory_warner */
 #include "intent.h"
 
 /* Light below this is dark (years.h: a third of every day). The pool's light
@@ -165,6 +166,66 @@ static void hit_text(const Sim *s, const Creature *c, const IntentStep *st,
     snprintf(out, size, "%s", ran ? "running away" : "licking its wounds");
 }
 
+/* The territorial drive's warning, from either side (rules 14): "warning off
+ * X" while its own warning is out, "warned off by X" while a neighbour's is
+ * out on it. True when it wrote one. A fight or a hit says more, so the
+ * caller asks this only outside them. */
+static bool warning_text(const Sim *s, int idx, char *out, size_t size)
+{
+    char name[16];
+    int warned = territory_warned(&s->pool, idx, &s->set);
+    if (warned >= 0) {
+        name_from_id(s->pool.items[warned].id, name, sizeof(name));
+        snprintf(out, size, "warning off %s", name);
+        return true;
+    }
+    int by = territory_warner(&s->world, &s->pool, idx, &s->set);
+    if (by >= 0) {
+        name_from_id(s->pool.items[by].id, name, sizeof(name));
+        snprintf(out, size, "warned off by %s", name);
+        return true;
+    }
+    return false;
+}
+
+/* Wind below this reads as worn out (the longer fights plan, Task 6). */
+#define WORN_OUT_WIND 0.25f
+
+/* An animal engaged in a fight (fight.h), from the real state: held in talons
+ * or jaws, holding its prey, breaking away (a move in a fight), holding off
+ * (braced: it rested in the fight), worn out (little wind left). True when it
+ * wrote one; an engaged animal doing none of these says what its goal says. */
+static bool engaged_text(const Sim *s, const Creature *c, int idx, char *out,
+                         size_t size)
+{
+    int o = fight_opponent(&s->world, &s->pool, idx, &s->set);
+    if (o < 0) {
+        return false;
+    }
+    char name[16];
+    name_from_id(s->pool.items[o].id, name, sizeof(name));
+    int held = fight_grip_at(&s->pool, o, idx);
+    int holds = fight_grip_at(&s->pool, idx, o);
+    if (held == GRIP_TALONS) {
+        snprintf(out, size, "in the talons of %s", name);
+    } else if (held == GRIP_JAWS) {
+        snprintf(out, size, "in the jaws of %s", name);
+    } else if (holds == GRIP_TALONS) {
+        snprintf(out, size, "gripping %s", name);
+    } else if (holds == GRIP_JAWS) {
+        snprintf(out, size, "holding %s in its jaws", name);
+    } else if (c->current.kind == ACT_MOVE) {
+        snprintf(out, size, "breaking away from %s", name);
+    } else if (c->braced) {
+        snprintf(out, size, "holding off %s", name);
+    } else if (c->wind < WORN_OUT_WIND) {
+        snprintf(out, size, "worn out, fighting %s", name);
+    } else {
+        return false;
+    }
+    return true;
+}
+
 void doing_text(const Sim *s, const Creature *c, char *out, size_t size)
 {
     int idx = (int)(c - s->pool.items);
@@ -184,6 +245,13 @@ void doing_text(const Sim *s, const Creature *c, char *out, size_t size)
         }
         n = 1;
         goal = (int)intent_classify(s, c, st, n);
+    }
+    if (goal != GOAL_SLEEP && engaged_text(s, c, idx, out, size)) {
+        return;
+    }
+    if (goal != GOAL_FIGHT && goal != GOAL_HIT && goal != GOAL_SLEEP &&
+        warning_text(s, idx, out, size)) {
+        return;
     }
     const char *text = "resting";
     switch (goal) {

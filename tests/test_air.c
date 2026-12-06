@@ -80,6 +80,12 @@ static void test_flyer_line(void)
 static int hits_on(float wings, uint64_t seed)
 {
     Settings s = settings_default();
+    /* Wind that never changes, so the odds stay even swing after swing: since
+     * the fight state (rules 14) every swing spends wind, and less wind lands
+     * fewer hits. This is about the dodge. */
+    s.wind_strike_cost = 0.0f;
+    s.wind_hit_cost = 0.0f;
+    s.wind_regen = 0.0f;
     World w;
     make_world(&w, 8, 8);
     Pool p;
@@ -411,6 +417,12 @@ static int dive_scene(Pool *p, World *w, Rng *r, const Settings *s, int *f)
 static void test_dive_hits_harder(void)
 {
     Settings s = settings_default();
+    /* The whole hit, as before the fight state (rules 14): no dive cap, and a
+     * hit small enough to stay under even a cap of 1 (the prey's unhurt
+     * health). The formula checked below is the same at any size of hit. */
+    s.fight_dive_cap = 1.0f;
+    s.bite_damage = 2.0f;
+    s.dive_strike_bonus = 3.0f;
     bool landed = false;
     for (uint64_t seed = 1; seed < 64 && !landed; seed++) {
         World w;

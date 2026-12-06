@@ -50,7 +50,7 @@ SpriteBody sprite_body(const Creature *c, const Settings *s, int base);
 bool sprite_body_equal(const SpriteBody *a, const SpriteBody *b);
 
 /* How many frames each action's cycle is cut into, in ACTION_ order. */
-extern const int SPRITE_FRAMES[ACTION_COUNT];  /* 24, 24, 16, 30, 39, 54, 6 */
+extern const int SPRITE_FRAMES[ACTION_COUNT];  /* 24, 24, 16, 30, 39, 54, 6, 24, 8, 12 */
 
 /* At Far, a skeleton-drawn cycle of at least SPRITE_FAR_MIN_FRAMES poses shows
  * every SPRITE_FAR_POSE_STEP-th of them, each held for that many frames, so

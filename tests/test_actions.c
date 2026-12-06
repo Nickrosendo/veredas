@@ -250,7 +250,10 @@ static void test_gift_line_counted(void)
         if (!s.pool.items[i].alive) {
             continue;
         }
-        if (given < 8) {
+        /* 16 founders: with 8 the line could die out in two years by chance,
+         * which happened once the fights changed (rules 14, 2026-12-04);
+         * the test is about inheriting the mark, not about surviving. */
+        if (given < 16) {
             CHECK(actions_give_trait(&s, s.pool.items[i].id, GENE_LEGS, 0.8125f));
             given++;
         } else if (outsider < 0) {

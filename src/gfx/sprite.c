@@ -60,7 +60,9 @@ bool sprite_body_equal(const SpriteBody *a, const SpriteBody *b)
            x->sea == y->sea && x->air == y->air && x->aloft == y->aloft;
 }
 
-const int SPRITE_FRAMES[ACTION_COUNT] = {24, 24, 16, 30, 39, 54, 6};
+/* The fight's three: a stance of 24 poses like the rest, a 0.5 s flinch of 8,
+ * a fall of 12 (the longer fights plan). */
+const int SPRITE_FRAMES[ACTION_COUNT] = {24, 24, 16, 30, 39, 54, 6, 24, 8, 12};
 
 /* K times this, by base: Normal, Far, detail. */
 static const float BASE_FACTOR[SPRITE_BASES] = {1.0f, 0.5f, 1.6f};
@@ -626,6 +628,16 @@ SpritePicture sprite_picture(SpriteCache *c, const SpriteBody *b, int action, in
     int n = SPRITE_FRAMES[action];
     /* % keeps the sign of a negative number, so n is added before the second %. */
     frame = (frame % n + n) % n;
+    /* One of the fight's three with nothing drawn for it: the clip standing in
+     * (art_action), the frame moved to the same share of its cycle. A body
+     * drawn by the skeleton has no fight poses at all. */
+    int shown = c->art ? art_action(b->species, action, &b->traits)
+                       : art_fallback(action);
+    if (shown != action) {
+        frame = frame * SPRITE_FRAMES[shown] / n;
+        action = shown;
+        n = SPRITE_FRAMES[action];
+    }
     frame = first_pose_of_art_frame(c, b, action, frame);
     frame = far_pose(c, b, action, frame);
     uint64_t key = key_of(b, action, frame);

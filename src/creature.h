@@ -171,6 +171,32 @@ typedef struct {
     int32_t court_slot;
     uint32_t court_at;
     uint8_t court_ticks;
+    /* The fight state (rules 14, fight.h): its opponent (an id and its slot;
+     * slot -1 for nobody, since 0 is a real id), as for court_with, and the low 32 bits of the
+     * tick of the last hit landed between them; its wind, 0..1, which swings
+     * and hits spend and rest out of a fight gives back; and 1 while it is
+     * braced (it rested in a fight), until its next turn. All saved
+     * and hashed (save 41). */
+    uint32_t fight_with;
+    int32_t fight_slot;
+    uint32_t fight_at;
+    float wind;
+    uint8_t braced;
+    /* How it holds the animal it fights, a GRIP_ value (fight.h): GRIP_TALONS
+     * when it opened the fight with a dive from the air (a flyer that stooped,
+     * came down beside its prey and fights on with its talons in: its strikes
+     * keep the dive's cap, and a kill is a kill from the sky); GRIP_JAWS when
+     * it is a sea hunter that bit a sea animal (it holds on in the water);
+     * GRIP_NONE otherwise. Kept only while it fights that same animal. Saved
+     * and hashed (save 41). */
+    uint8_t fight_grip;
+    /* The territorial drive's warning (rules 14, fight.h): the stranger it
+     * threatened (an id and its slot; slot -1 for none) and the low 32 bits of
+     * the tick it did. The drive strikes only if that stranger is still beside
+     * it territory_grace ticks later. Saved and hashed (save 41). */
+    uint32_t warn_with;
+    int32_t warn_slot;
+    uint32_t warn_at;
     /* The meaningful lives plan (B8), all saved and hashed. Its mother (an
      * id and her slot, -1 for none: a founder or a Sandbox gift) as the
      * parent that chose to mate; its fear, 0..1 (SENSE_FEAR); ticks awake since it
@@ -246,6 +272,17 @@ typedef struct {
     uint32_t events_noted;
     LifeEvent events[CREATURE_EVENTS];
 } Creature;
+
+/* One death, for the falling bodies: the low 32 bits of the tick, the body
+ * as it was, the id of whoever landed the last hit (0 when none), and how it
+ * died (a DeathCause; a uint8_t, as the cause is 0 to DEATH_COUNT - 1). */
+#define FALLS_KEPT 64
+typedef struct {
+    uint32_t tick;
+    Creature body;
+    uint32_t by;
+    uint8_t cause;
+} FallNote;
 
 /* The level of a creature that has eaten nothing yet and has no parent:
  * counted as a plant-eater. */
@@ -341,6 +378,16 @@ typedef struct {
      * nor hashed; a loaded world starts it empty. */
     HuntNote hunts[HUNTS_KEPT];
     uint32_t hunts_total;
+    /* The newest deaths, for the window's falling bodies (the longer fights
+     * plan, Task 5): a ring of FALLS_KEPT, the newest at
+     * falls[(falls_total - 1) % FALLS_KEPT], each with a copy of the body as
+     * it died, since its slot is free for the next birth at once. A block of
+     * its own from pool_init (a Creature is a few kilobytes, 64 of them too
+     * much for a Pool made on the stack); NULL when that failed, and then
+     * nothing is noted. Read by no rule, neither saved nor hashed; a loaded
+     * world starts it empty. */
+    FallNote *falls;
+    uint32_t falls_total;
     /* Births that could not happen because every slot was taken. The pool is
      * a safety limit and not a rule of the world, so this should stay 0: it
      * is counted so that reaching the limit is never quiet. */
@@ -497,7 +544,14 @@ int creature_attack_target(const World *w, const Pool *p, int idx,
  * ACT_SLEEP: nothing at all, not the season's drive nor the territorial one; a
  * seed it carries still drops in time, and move points still build up. A sleeper
  * is no partner for anyone. A hit that lands on a sleeper wakes it: it rests
- * with hold_left 0, so its brain chooses on its next turn. */
+ * with hold_left 0, so its brain chooses on its next turn.
+ *
+ * Fights (rules 14, fight.h): a landed hit joins the two and ends whatever
+ * action the target holds (hold_left 0). Engaged on the ground, ACT_ATTACK (or
+ * a hunter's ACT_BITE with bite_strikes) strikes the opponent wherever it
+ * stands beside it, ACT_REST braces and ACT_MOVE tries to break away; neither
+ * drive acts. Every swing spends wind_strike_cost wind, a hit taken
+ * wind_hit_cost, and out of a fight wind_regen comes back each turn. */
 int creature_act(World *w, Pool *p, int idx, Action a, const Settings *s,
                  Rng *r);
 /* Starts a family: its own id is the name, and its own colour the family's. */

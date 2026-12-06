@@ -56,6 +56,34 @@ const ArtClip *art_clip(int species, int action, const BodyTraits *traits)
     return art_clip_in(art_set(species), action, traits);
 }
 
+int art_fallback(int action)
+{
+    switch (action) {
+    case ACTION_STANCE:
+    case ACTION_HURT:
+        return ACTION_REST;
+    case ACTION_FALL:
+        return ACTION_SLEEP;
+    default:
+        return action;
+    }
+}
+
+int art_action(int species, int action, const BodyTraits *traits)
+{
+    if (art_fallback(action) == action) {
+        return action; /* one of the old seven */
+    }
+    if (art_clip(species, action, traits) == NULL) {
+        return art_fallback(action);
+    }
+    const ArtClip *layers[ART_PART_COUNT];
+    if (art_layers(species, art_fallback(action), traits, layers) > 0) {
+        return art_fallback(action);
+    }
+    return action;
+}
+
 /* One part's layer clip for this action, or NULL: the size the gene asks
  * for, or the full one when that size was not painted. gene is the rounded
  * one, so 1 means full and anything from PART_FROM below it medium. */
@@ -119,17 +147,6 @@ float art_scale_for(int species, int w, int h)
     return sqrtf(((float)w * (float)h) / ((float)set->stand_w * (float)set->stand_h));
 }
 
-/* The art pixel's ink at (x, y), INK_NONE outside the frame. */
-static uint8_t art_ink(const ArtFrame *f, int x, int y)
-{
-    if (x < 0 || y < 0 || x >= f->w || y >= f->h) {
-        return INK_NONE;
-    }
-    /* The casts: x and y were checked against w and h, so both are small and
-     * not negative, and the index fits. */
-    return f->ink[(size_t)y * (size_t)f->w + (size_t)x];
-}
-
 static bool inked_at(const SkeletonRaster *r, int x, int y)
 {
     if (x < 0 || y < 0 || x >= r->w || y >= r->h) {
@@ -174,27 +191,87 @@ static void sample_axis(SampleAxis *out, int lo, int hi, int samples, float scal
     }
 }
 
-/* How many of grid pixel (gx, gy)'s samples land on each ink of frame f
- * (count, INK_COUNT long, filled here), and how many on any ink. */
-static int count_samples(const ArtFrame *f, const SampleAxis *xs, const SampleAxis *ys,
-                         int gx, int gy, int samples, int *count)
+/* How many of one grid pixel's samples landed on each ink, kept from one
+ * grid pixel to the next: count[k] is 0 for every ink but the n listed in
+ * touched, so a pixel clears only the few inks it met instead of all
+ * INK_COUNT of them (a picture has thousands of grid pixels, and a new
+ * picture is made about 65 times a frame at Far on a crowded world,
+ * 2026-12-06). Start it with counts_start. */
+typedef struct {
+    int count[INK_COUNT];
+    uint8_t touched[INK_COUNT];
+    int n;
+} SampleCounts;
+
+static void counts_start(SampleCounts *c)
 {
     for (int k = 0; k < INK_COUNT; k++) {
-        count[k] = 0;
+        c->count[k] = 0;
     }
+    c->n = 0;
+}
+
+/* Counts how many of grid pixel (gx, gy)'s samples land on each ink of frame
+ * f into c, and returns how many landed on any ink. Each sample row's place in
+ * the frame is looked up once for the whole row, and a sample outside the
+ * frame is skipped, as art_ink's empty answer did. */
+static int count_samples(const ArtFrame *f, const SampleAxis *xs, const SampleAxis *ys,
+                         int gx, int gy, int samples, SampleCounts *c)
+{
     int inked = 0;
     const int *ax = &xs->at[(gx - xs->lo) * samples];
     const int *ay = &ys->at[(gy - ys->lo) * samples];
     for (int sy = 0; sy < samples; sy++) {
+        int y = ay[sy];
+        if (y < 0 || y >= f->h) {
+            continue;
+        }
+        /* The cast: y was checked against h, so the index fits. */
+        const uint8_t *row = f->ink + (size_t)y * (size_t)f->w;
         for (int sx = 0; sx < samples; sx++) {
-            uint8_t ink = art_ink(f, ax[sx], ay[sy]);
+            int x = ax[sx];
+            if (x < 0 || x >= f->w) {
+                continue;
+            }
+            uint8_t ink = row[x];
             if (ink != INK_NONE && ink < INK_COUNT) {
-                count[ink]++;
+                /* count[ink]++ == 0: the first sample on this ink lists it. */
+                if (c->count[ink]++ == 0) {
+                    c->touched[c->n++] = ink;
+                }
                 inked++;
             }
         }
     }
     return inked;
+}
+
+/* The ink most samples landed on, the lowest-numbered of a tie (as a loop
+ * over every ink from 1 up, taking only a count strictly above the best,
+ * gives), INK_NONE when none; and c cleared for the next grid pixel. */
+static int counts_take_best(SampleCounts *c)
+{
+    int best = INK_NONE, best_count = 0;
+    for (int i = 0; i < c->n; i++) {
+        int k = c->touched[i];
+        int v = c->count[k];
+        if (v > best_count || (v == best_count && v > 0 && k < best)) {
+            best = k;
+            best_count = v;
+        }
+        c->count[k] = 0;
+    }
+    c->n = 0;
+    return best;
+}
+
+/* c cleared for the next grid pixel, when its counts are not used. */
+static void counts_clear(SampleCounts *c)
+{
+    for (int i = 0; i < c->n; i++) {
+        c->count[c->touched[i]] = 0;
+    }
+    c->n = 0;
 }
 
 /* The grid columns lo..hi-1 where a frame `size` art pixels long, its anchor
@@ -243,25 +320,22 @@ static void draw_layer(SkeletonRaster *r, const ArtFrame *f, uint8_t part, bool 
     SampleAxis xs, ys;
     sample_axis(&xs, gx0, gx1, samples, scale, anchor_x, f->ax);
     sample_axis(&ys, gy0, gy1, samples, scale, anchor_y, f->ay);
+    SampleCounts counts;
+    counts_start(&counts);
     for (int gy = gy0; gy < gy1; gy++) {
         for (int gx = gx0; gx < gx1; gx++) {
-            int count[INK_COUNT];
-            int inked = count_samples(f, &xs, &ys, gx, gy, samples, count);
+            int inked = count_samples(f, &xs, &ys, gx, gy, samples, &counts);
             if (inked == 0 || (!thin && 3 * inked < samples * samples)) {
+                counts_clear(&counts);
                 continue;
             }
             /* A thin part's outline loses to its fill when a picture shrinks:
              * a horn two pixels of ivory wide inside a one-pixel outline
              * otherwise came out as a dark spike. */
-            if (thin && inked > count[INK_OUTLINE]) {
-                count[INK_OUTLINE] = 0;
+            if (thin && inked > counts.count[INK_OUTLINE]) {
+                counts.count[INK_OUTLINE] = 0;
             }
-            int best = INK_NONE;
-            for (int k = 1; k < INK_COUNT; k++) {
-                if (count[k] > count[best]) {
-                    best = k;
-                }
-            }
+            int best = counts_take_best(&counts);
             r->ink[gy * r->w + gx] = (uint8_t)best;
             r->part[gy * r->w + gx] = part;
             *x0 = gx < *x0 ? gx : *x0;
@@ -305,25 +379,22 @@ void art_raster(SkeletonRaster *r, const ArtClip *clip, const ArtClip *const *la
     SampleAxis xs, ys;
     sample_axis(&xs, gx0, gx1, samples, scale, anchor_x, f->ax);
     sample_axis(&ys, gy0, gy1, samples, scale, anchor_y, f->ay);
+    /* How many samples landed on each ink: SampleCounts holds an array
+     * sized by the enum's last value, as a C array's length must be known
+     * when the program is compiled, and INK_COUNT is. */
+    SampleCounts counts;
+    counts_start(&counts);
     for (int gy = gy0; gy < gy1; gy++) {
         for (int gx = gx0; gx < gx1; gx++) {
-            /* How many samples landed on each ink. An array sized by the
-             * enum's last value: a C array's length must be known when the
-             * program is compiled, and INK_COUNT is. */
-            int count[INK_COUNT];
-            int inked = count_samples(f, &xs, &ys, gx, gy, samples, count);
+            int inked = count_samples(f, &xs, &ys, gx, gy, samples, &counts);
             /* Fewer than a third of the samples inked: left empty. A third,
              * not a half, so a leg one art pixel wide survives a shrink to a
              * third (half lost the legs of the smallest wolves). */
             if (3 * inked < total || inked == 0) {
+                counts_clear(&counts);
                 continue;
             }
-            int best = INK_NONE;
-            for (int k = 1; k < INK_COUNT; k++) {
-                if (count[k] > count[best]) {
-                    best = k;
-                }
-            }
+            int best = counts_take_best(&counts);
             /* The cast: best is an INK_ value, under INK_COUNT. */
             r->ink[gy * r->w + gx] = (uint8_t)best;
             r->part[gy * r->w + gx] = PART_BODY;

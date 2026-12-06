@@ -179,6 +179,7 @@ static void test_drive_hits_are_not_counted(void)
     Rng r;
     rng_seed(&r, 3);
     for (int k = 0; k < 50; k++) {
+        sc.p.now = (uint32_t)k; /* the drive warns, then strikes after the grace */
         creature_act(&sc.w, &sc.p, a, (Action){.kind = ACT_REST, .hold = 1},
                      &sc.s, &r);
     }

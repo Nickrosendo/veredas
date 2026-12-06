@@ -9,6 +9,7 @@
 #include "brain_script.h"
 #include "chronicle.h"
 #include "doing.h"
+#include "fight.h" /* territory_warn, territory_forget */
 #include "sim.h"
 
 /* A 16x16 world of bare soil, nobody in it, and peace never holding: any
@@ -155,6 +156,79 @@ static void test_rest(void)
 
 /* Every line, with the longest name, fits DOING_LEN; a small buffer is cut,
  * never overrun, and ends with '\0'. */
+/* The territorial drive's warning, from both sides (rules 14). */
+static void test_warning(void)
+{
+    Sim sim;
+    make_sim(&sim);
+    Creature *owner = spawn_at(&sim, 4, 4);
+    Creature *stranger = spawn_at(&sim, 4, 3);
+    int a = (int)(owner - sim.pool.items);
+    int t = (int)(stranger - sim.pool.items);
+    char name[16];
+    char want[DOING_LEN];
+    territory_warn(&sim.pool, a, t);
+    name_from_id(stranger->id, name, sizeof(name));
+    snprintf(want, sizeof(want), "warning off %s", name);
+    CHECK(says(&sim, owner, want));
+    name_from_id(owner->id, name, sizeof(name));
+    snprintf(want, sizeof(want), "warned off by %s", name);
+    CHECK(says(&sim, stranger, want));
+    /* Over: neither side says it any more. */
+    territory_forget(owner);
+    char out[DOING_LEN];
+    doing_text(&sim, stranger, out, sizeof(out));
+    CHECK(strstr(out, "warned off") == NULL);
+    sim_free(&sim);
+}
+
+/* The fight's words (the longer fights plan, Task 6), each only in its state:
+ * held in talons or jaws, holding its prey, breaking away, holding off
+ * (braced), worn out; none once the two are apart. */
+static void test_fight_words(void)
+{
+    Sim sim;
+    make_sim(&sim);
+    Creature *x = spawn_at(&sim, 4, 4);
+    Creature *y = spawn_at(&sim, 5, 4);
+    int a = (int)(x - sim.pool.items);
+    int t = (int)(y - sim.pool.items);
+    sim.pool.now = 0;
+    fight_join(&sim.pool, a, t);
+    char xn[16], yn[16], want[DOING_LEN];
+    name_from_id(x->id, xn, sizeof(xn));
+    name_from_id(y->id, yn, sizeof(yn));
+    x->fight_grip = GRIP_TALONS;
+    snprintf(want, sizeof(want), "in the talons of %s", xn);
+    CHECK(says(&sim, y, want));
+    snprintf(want, sizeof(want), "gripping %s", yn);
+    CHECK(says(&sim, x, want));
+    x->fight_grip = GRIP_JAWS;
+    snprintf(want, sizeof(want), "in the jaws of %s", xn);
+    CHECK(says(&sim, y, want));
+    snprintf(want, sizeof(want), "holding %s in its jaws", yn);
+    CHECK(says(&sim, x, want));
+    x->fight_grip = GRIP_NONE;
+    y->current.kind = ACT_MOVE;
+    snprintf(want, sizeof(want), "breaking away from %s", xn);
+    CHECK(says(&sim, y, want));
+    y->current.kind = ACT_REST;
+    y->braced = 1;
+    snprintf(want, sizeof(want), "holding off %s", xn);
+    CHECK(says(&sim, y, want));
+    y->braced = 0;
+    y->wind = 0.1f;
+    snprintf(want, sizeof(want), "worn out, fighting %s", xn);
+    CHECK(says(&sim, y, want));
+    /* Apart: none of them. */
+    fight_end(x);
+    fight_end(y);
+    char out[DOING_LEN];
+    doing_text(&sim, y, out, sizeof(out));
+    CHECK(strstr(out, "worn out") == NULL && strstr(out, xn) == NULL);
+    sim_free(&sim);
+}
+
 static void test_fits(void)
 {
     Sim sim;
@@ -177,6 +251,8 @@ int main(void)
     test_attack();
     test_eat_mate_move();
     test_rest();
+    test_warning();
+    test_fight_words();
     test_fits();
     TEST_SUMMARY();
 }

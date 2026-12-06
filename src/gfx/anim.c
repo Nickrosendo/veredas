@@ -7,6 +7,7 @@
 #include "pose.h"     /* pose_frame, pose_cycle_seconds, pose_cadence, pose_eyes */
 #include "sprite.h"   /* sprite_body; the ACTION_ values */
 #include "intent.h"   /* intents_goal, GOAL_ */
+#include "fight.h"    /* fight_opponent */
 
 bool anim_init(Anim *a, int capacity)
 {
@@ -27,8 +28,111 @@ void anim_reset(Anim *a)
     /* sizeof(*a->slots) is one slot: sizeof(a->slots) would be the size of
      * the pointer, and would clear only part of the first slot. */
     memset(a->slots, 0, (size_t)a->capacity * sizeof(*a->slots));
+    /* An array inside the struct: sizeof gives the whole array here. */
+    memset(a->falls, 0, sizeof(a->falls));
+    a->falls_seen = 0;
     a->started = false;
     a->jump = false;
+}
+
+/* The pool's deaths since the last look, into the falling bodies. On the
+ * first look after a reset or a load, none: the deaths before it are old. A
+ * death by wounds shows, unless time is skipping (a->jump: above
+ * ANIM_GLIDE_MAX_SPEED or many ticks in one frame); any other death, or one
+ * not shown, turns its entry off, so a body overwritten in the pool's ring is
+ * never drawn from the newer one. */
+static void note_falls(Anim *a, const Sim *s, bool first, uint64_t body_ms)
+{
+    const Pool *p = &s->pool;
+    if (first || p->falls == NULL || p->falls_total < a->falls_seen) {
+        a->falls_seen = p->falls_total;
+        return;
+    }
+    uint32_t from = a->falls_seen;
+    /* Only the newest FALLS_KEPT are still in the ring. Unsigned: a count
+     * below FALLS_KEPT is not subtracted from, so nothing wraps. */
+    if (p->falls_total - from > FALLS_KEPT) {
+        from = p->falls_total - FALLS_KEPT;
+    }
+    for (uint32_t n = from; n < p->falls_total; n++) {
+        const FallNote *f = &p->falls[n % FALLS_KEPT];
+        AnimFall *e = &a->falls[n % FALLS_KEPT];
+        e->serial = n;
+        e->start_ms = body_ms;
+        e->on = f->cause == DEATH_WOUNDS && !a->jump;
+    }
+    a->falls_seen = p->falls_total;
+}
+
+/* How long fall k has shown at now_ms, or false when it does not show: off,
+ * over, or its body no longer in the pool's ring. */
+static bool fall_age(const Anim *a, const Sim *s, int k, uint64_t now_ms,
+                     uint64_t *age)
+{
+    const AnimFall *e = &a->falls[k];
+    const Pool *p = &s->pool;
+    if (!e->on || p->falls == NULL || p->falls_total - e->serial > FALLS_KEPT ||
+        e->serial >= p->falls_total) {
+        return false;
+    }
+    *age = now_ms > e->start_ms ? now_ms - e->start_ms : 0;
+    return *age < ANIM_FALL_MS + ANIM_LIE_MS + ANIM_FADE_MS;
+}
+
+bool anim_fall(const Anim *a, const Sim *s, int k, uint64_t now_ms, AnimPose *out,
+               float *fade, const Creature **body)
+{
+    uint64_t age;
+    if (k < 0 || k >= FALLS_KEPT || !fall_age(a, s, k, now_ms, &age)) {
+        return false;
+    }
+    const Creature *c = &s->pool.falls[k].body;
+    *body = c;
+    *out = (AnimPose){.x = (float)c->x, .y = (float)c->y, .action = ACTION_FALL,
+                      .pop = 1.0f, .bite = BITE_NOTHING, .eyes = 1.0f};
+    /* Facing the way it faced: west is drawn flipped, as a walk west is. */
+    out->flip = c->heading == HEADING_WEST;
+    int frames = SPRITE_FRAMES[ACTION_FALL];
+    if (age < ANIM_FALL_MS) {
+        /* Down through the clip once, the blow's flash fading as it goes. The
+         * casts: age is below ANIM_FALL_MS, so the product fits an int. */
+        out->frame = (int)(age * (uint64_t)frames / ANIM_FALL_MS);
+        out->flash = 0.6f * (1.0f - (float)age / (float)ANIM_FALL_MS);
+        out->eyes = 0.4f;
+    } else {
+        out->frame = frames - 1; /* lying still, eyes shut */
+        out->eyes = 0.0f;
+    }
+    uint64_t lie_end = ANIM_FALL_MS + ANIM_LIE_MS;
+    *fade = age < lie_end ? 0.0f : (float)(age - lie_end) / (float)ANIM_FADE_MS;
+    return true;
+}
+
+bool anim_bones_hidden(const Anim *a, const Sim *s, int x, int y, uint64_t now_ms)
+{
+    for (int k = 0; k < FALLS_KEPT; k++) {
+        uint64_t age;
+        /* The body is looked at only once fall_age has said the ring is
+         * there: &falls[k] on a NULL ring would already be undefined. */
+        if (!fall_age(a, s, k, now_ms, &age) || age >= ANIM_FALL_MS + ANIM_LIE_MS) {
+            continue;
+        }
+        const Creature *c = &s->pool.falls[k].body;
+        if (c->x == x && c->y == y) {
+            return true;
+        }
+    }
+    return false;
+}
+
+int anim_falls_showing(const Anim *a, const Sim *s, uint64_t now_ms)
+{
+    int n = 0;
+    for (int k = 0; k < FALLS_KEPT; k++) {
+        uint64_t age;
+        n += fall_age(a, s, k, now_ms, &age);
+    }
+    return n;
 }
 
 /* The shortest signed step from a to b on a wrapped axis of this size. */
@@ -69,6 +173,48 @@ static void first_sight(AnimSlot *m, const Creature *c, uint64_t tick)
     m->ease_in = false;
     m->noted_tick = tick;
     m->glance_ms = 0;
+    m->opponent = -1;
+    m->hits_seen = c->hits_taken; /* hits before it was seen are not news */
+    m->hurt_ms = 0;
+    m->hurt_by = -1;
+    m->landed_ms = 0;
+}
+
+/* Whether a moment at body time `at` (0: never) is less than
+ * ANIM_EXCHANGE_MS before now. Unsigned: `at` after now (a clock reset) is
+ * not recent. */
+static bool in_exchange(uint64_t at, uint64_t now_ms)
+{
+    return at != 0 && now_ms >= at && now_ms - at < ANIM_EXCHANGE_MS;
+}
+
+/* The fight state as drawn, once a frame: each animal's opponent, and every
+ * hit landed since the last look, which starts the target's flinch and its
+ * attacker's strike. The attacker is the newest to hit it (fight_slot, its
+ * id checked), so a gang's hits each play on the one that struck. */
+static void note_exchanges(Anim *a, const Sim *s, int n, uint64_t body_ms)
+{
+    for (int i = 0; i < n; i++) {
+        AnimSlot *m = &a->slots[i];
+        const Creature *c = &s->pool.items[i];
+        if (!c->alive || !m->seen) {
+            continue;
+        }
+        m->opponent = fight_opponent(&s->world, &s->pool, i, &s->set);
+        if (c->hits_taken == m->hits_seen) {
+            continue;
+        }
+        m->hits_seen = c->hits_taken;
+        m->hurt_ms = body_ms;
+        m->hurt_by = -1;
+        uint32_t by = c->recent_hits[(c->hits_taken - 1) % HITS_KEPT].by;
+        int slot = c->fight_slot;
+        if (slot >= 0 && slot < n && s->pool.items[slot].alive &&
+            s->pool.items[slot].id == by) {
+            m->hurt_by = slot;
+            a->slots[slot].landed_ms = body_ms;
+        }
+    }
 }
 
 static void update_slot(AnimSlot *m, const Creature *c, const Sim *s,
@@ -266,16 +412,30 @@ static int goal_of(const Sim *s, int slot)
  * keeps eating, and searching for food it sniffs the ground (the graze, with
  * nothing in its mouth); else rest. */
 static int choose_clip(const AnimSlot *m, const Creature *c, const Sim *s,
-                       int slot, bool on_the_move, int bite, bool fruit)
+                       int slot, bool on_the_move, int bite, bool fruit,
+                       uint64_t now_ms)
 {
     if (c->current.kind == ACT_SLEEP) {
         return ACTION_SLEEP;
     }
-    if (m->fight != FIGHT_NONE) {
+    /* In a fight (the longer fights plan, Task 6): a hit just taken flinches,
+     * one just landed strikes, and between hits both hold a stance. The old
+     * long attack (stalk, pounce, hold) is for a first strike, not engaged. */
+    bool engaged = m->opponent >= 0;
+    if (in_exchange(m->hurt_ms, now_ms)) {
+        return ACTION_HURT;
+    }
+    if (in_exchange(m->landed_ms, now_ms)) {
+        return ACTION_ATTACK;
+    }
+    if (m->fight != FIGHT_NONE && !engaged) {
         return ACTION_ATTACK;
     }
     if (on_the_move) {
         return m->move_ticks <= ANIM_RUN_TICKS ? ACTION_RUN : ACTION_WALK;
+    }
+    if (engaged) {
+        return ACTION_STANCE;
     }
     if (bite == BITE_PLANT && !fruit) {
         return ACTION_GRAZE;
@@ -299,6 +459,7 @@ void anim_update(Anim *a, const Sim *s, int ticks_per_second, uint64_t body_ms)
     a->jump = ticks_per_second > ANIM_GLIDE_MAX_SPEED || many_ticks;
     a->ticks_per_second = ticks_per_second;
     a->last_tick = s->tick;
+    note_falls(a, s, !a->started, body_ms);
     a->started = true;
     int n = s->pool.capacity < a->capacity ? s->pool.capacity : a->capacity;
     for (int i = 0; i < n; i++) {
@@ -310,6 +471,7 @@ void anim_update(Anim *a, const Sim *s, int ticks_per_second, uint64_t body_ms)
         update_fight(&a->slots[i], s, i, fast, body_ms);
     }
     mark_victims(a, s, n);
+    note_exchanges(a, s, n, body_ms);
     /* The clips, after the fights: a clip that changes starts now. */
     for (int i = 0; i < n; i++) {
         AnimSlot *m = &a->slots[i];
@@ -329,7 +491,7 @@ void anim_update(Anim *a, const Sim *s, int ticks_per_second, uint64_t body_ms)
                    creature_attack_target(&s->world, &s->pool, i, &s->set) >= 0) {
             bite = POSE_ATTACK;
         }
-        int clip = choose_clip(m, c, s, i, on_the_move, bite, fruit);
+        int clip = choose_clip(m, c, s, i, on_the_move, bite, fruit, body_ms);
         if (clip != m->clip) {
             m->clip = (int8_t)clip;
             m->clip_ms = body_ms;
@@ -402,6 +564,31 @@ static void being_hit(const Anim *a, const Sim *s, int slot, uint64_t now_ms,
     out->tremble = tremble * sinf(t * 40.0f) / ART_PIXELS_PER_CELL;
 }
 
+/* A hit taken in a fight (note_exchanges): the flash and a short push away
+ * from whoever struck, both gone within ANIM_EXCHANGE_MS. Replaces the old
+ * long fight's flash for an engaged animal, which would otherwise shake for
+ * as long as its attacker held the attack, hit or no hit. */
+static void flinch(const Anim *a, const Sim *s, int slot, uint64_t now_ms,
+                   AnimPose *out)
+{
+    const AnimSlot *m = &a->slots[slot];
+    if (m->opponent >= 0) {
+        out->flash = out->knock_x = out->tremble = 0.0f;
+    }
+    if (!in_exchange(m->hurt_ms, now_ms)) {
+        return;
+    }
+    float left = 1.0f - (float)(now_ms - m->hurt_ms) / (float)ANIM_EXCHANGE_MS;
+    out->flash = 0.8f * left;
+    float away = 0.0f;
+    if (m->hurt_by >= 0) {
+        int dx = wrapped_step(s->pool.items[m->hurt_by].x, s->pool.items[slot].x,
+                              s->world.w);
+        away = dx > 0 ? 1.0f : (dx < 0 ? -1.0f : 0.0f);
+    }
+    out->knock_x = away * 0.15f * left; /* in cells: a step back, not a fall */
+}
+
 void anim_pose(const Anim *a, const Sim *s, int slot, float tick_fraction,
                uint64_t now_ms, AnimPose *out)
 {
@@ -472,10 +659,21 @@ void anim_pose(const Anim *a, const Sim *s, int slot, float tick_fraction,
     /* Moving shows while the glide lasts, or in jump mode for the tick after
      * the move. */
     bool on_the_move = moved && (a->jump ? s->tick - m->moved_tick <= 1 : t < 1.0f);
-    int clip = choose_clip(m, c, s, slot, on_the_move, out->bite, fruit);
-    if (clip == ACTION_ATTACK) {
+    int clip = choose_clip(m, c, s, slot, on_the_move, out->bite, fruit, now_ms);
+    if (clip == ACTION_ATTACK && in_exchange(m->landed_ms, now_ms)) {
+        /* A strike in a fight: from the pounce to the end of the attack's
+         * clip within ANIM_EXCHANGE_MS, so the blow reads at once. */
+        float u = (float)(now_ms - m->landed_ms) / (float)ANIM_EXCHANGE_MS;
+        out->action = ACTION_ATTACK;
+        out->frame = attack_frame(POSE_POUNCE_AT + u * (1.0f - POSE_POUNCE_AT));
+    } else if (clip == ACTION_ATTACK) {
         out->action = ACTION_ATTACK;
         out->frame = attack_frame(m->fight_c);
+    } else if (clip == ACTION_HURT) {
+        /* The flinch, once through its frames. */
+        uint64_t since = now_ms - m->hurt_ms;
+        out->action = ACTION_HURT;
+        out->frame = (int)(since * (uint64_t)SPRITE_FRAMES[ACTION_HURT] / ANIM_EXCHANGE_MS);
     } else if (clip == ACTION_WALK || clip == ACTION_RUN) {
         moving(a, m, c, s, now_ms, out);
     } else if ((clip == ACTION_GRAZE || clip == ACTION_BITE) && clip == m->clip &&
@@ -526,8 +724,19 @@ void anim_pose(const Anim *a, const Sim *s, int slot, float tick_fraction,
         float secs = (float)((now_ms + (uint64_t)(c->id % 997u) * 13u) % 60000u) / 1000.0f;
         out->bob = sinf(secs * 6.2831853f / period) > 0.35f ? 1 : 0;
     }
+    /* Engaged, the two face each other, whatever else it does: an animal
+     * gripped and its hunter included. Straight above or below keeps the
+     * facing it had. */
+    if (m->opponent >= 0) {
+        const Creature *o = &s->pool.items[m->opponent];
+        int to_opponent = wrapped_step(c->x, o->x, w->w);
+        if (to_opponent != 0) {
+            out->flip = to_opponent < 0;
+        }
+    }
     float pop = ((float)(s->tick - m->born_tick) + tick_fraction) /
                 (float)ANIM_POP_TICKS;
     out->pop = pop > 1.0f ? 1.0f : pop;
     being_hit(a, s, slot, now_ms, out);
+    flinch(a, s, slot, now_ms, out);
 }

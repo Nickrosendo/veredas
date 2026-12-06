@@ -580,10 +580,22 @@ static void test_known_world_pixels(void)
          * third pose at Far (the smooth window) was merged in, 2026-12-03:
          * 52 of 57,600 pixels; compared side by side. Re-pinned for noticing
          * attacks (rules 13, 2026-12-04): another world, the same drawing; old
-         * and new compared side by side. */
+         * and new compared side by side. Re-pinned for longer fights (rules
+         * 14, 2026-12-04): another world, the same drawing (no drawing code
+         * changed since rules 13's pin); 7 to 11 % of pixels moved, all of
+         * them animals; old and new written out and compared side by side.
+         * Again the same day for the territorial warning, faster healing and the
+         * stoop that grips and the sea
+         * hunter's jaws:
+         * another world, no drawing file changed; not compared side by side.
+         * Re-pinned for the fight on screen (the longer fights plan, Tasks 5
+         * and 6, 2026-12-05): the same world, drawn with falling bodies and
+         * engaged animals in their stance, facing each other; a few dozen
+         * pixels at zooms 0 to 2, all of them animals; old and new written out
+         * and compared side by side. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0xa085350001a8e1f7u, 0xc7c125b6c4726245u,
-            0x5caebf6049238163u, 0x26f4f8e354fd3c55u,
+            0x16d9e3e8fcfd19fbu, 0x07d1361c5f6f3b91u,
+            0xa4bf485412156f53u, 0x5e1978a83390d62du,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1645,9 +1657,17 @@ static void test_underwater_pixels(void)
      * (rules 9): another world, another place; compared side by side. And
      * for courtship (rules 10), the new senses (rules 11) and day and night
      * (rules 12), the same way. Far again for main's every third pose at
-     * Far, merged 2026-12-03: 86 of 57,600 pixels; compared side by side. */
+     * Far, merged 2026-12-03: 86 of 57,600 pixels; compared side by side.
+     * Noticing attacks (rules 13) and longer fights (rules 14, 2026-12-04),
+     * the same way: another world, so another first sea body and another
+     * place; old and new written out and compared side by side. Again the
+     * same day for the territorial warning, faster healing and the
+         * stoop that grips: another world,
+     * no drawing file changed; not compared side by side. Re-pinned for the
+     * fight on screen (Tasks 5 and 6, 2026-12-05): the same world, with dead
+     * sea animals drawn falling; compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0x9d880daf70dbb81bu, 0x1c09109391c7c9efu, 0xf7b1ec699a48fe7u,
+        0xda2719101f403624u, 0x2dc052c7b38fc684u, 0x69e081e6952882b8u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -2956,9 +2976,14 @@ static void test_sky_pixels(void)
      * place; compared side by side. And for courtship (rules 10) and the new
      * senses (rules 11) and day and night (rules 12), the same way. Far
      * again for main's every third pose at Far, merged 2026-12-03: 20 of
-     * 57,600 pixels; compared side by side. */
+     * 57,600 pixels; compared side by side. Noticing attacks (rules 13) and
+     * longer fights (rules 14, 2026-12-04), the same way: another world, so
+     * another first flyer, over land now; old and new written out and
+     * compared side by side. Again the same day for the territorial warning,
+     * faster healing and the stoop that grips: another world, no drawing file changed; not
+     * compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0x830fab4db39b2fbcu, 0xbf6659700f439ec8u, 0xb256cccc22dfca22u,
+        0x3b288d44575e4accu, 0x90d6b06150d3ef73u, 0xc83dbb99a1d271e8u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {

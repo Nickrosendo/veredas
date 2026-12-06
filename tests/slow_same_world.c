@@ -17,7 +17,8 @@
  * search), 1132 growing to 1469; for rules 10 (courtship), 1138 growing to
  * 1460; for rules 11 (the new senses), 1158 growing to 1480; for rules 12
  * (day and night), 1122 growing to 1416; for rules 13 (noticing attacks),
- * 1074 growing to 1391. */
+ * 1074 growing to 1391. Still rules 13's: not yet re-pinned for rules 14
+ * (longer fights, 2026-12-04), since make test-slow was not run then. */
 #define SEED_4_256X144 0xcfa29e832f8202c4ULL
 /* None pinned yet for GitHub's machines: its CI does not run make test-slow,
  * so no log has printed this one, on Linux or on Windows. */
