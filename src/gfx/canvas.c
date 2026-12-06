@@ -4,6 +4,9 @@
 #include <stdio.h>  /* fopen, fprintf, fwrite, fclose */
 #include <stdlib.h> /* malloc, free */
 #include <string.h> /* memcpy */
+#if defined(__SSE2__)
+#include <emmintrin.h> /* SSE2: four pixels at a time in darken_row */
+#endif
 
 uint32_t canvas_rgb(uint8_t r, uint8_t g, uint8_t b)
 {
@@ -238,6 +241,69 @@ static uint32_t darkened(uint32_t p, int keep)
     return (p & 0xFF000000u) | (r << 16) | (g << 8) | b;
 }
 
+/*
+ * Darkens n pixels of row in place: each colour byte times keep / 256,
+ * rounded down, the top byte kept, exactly as darkened(). keep is within
+ * 0..256. The night does this to every pixel of the view, twice a frame
+ * (about a quarter of a Far frame's instructions in full HD before,
+ * 2026-12-05).
+ *
+ * On a PC (any 64-bit x86 processor has SSE2) it works on 4 pixels at once:
+ * their 16 bytes become 16 numbers of 16 bits, so byte * 256 fits, are
+ * multiplied and shifted all together, and packed back into bytes, about
+ * three instructions a pixel. Elsewhere (the browser build, other
+ * processors) the two-pixel version below gives the same bytes.
+ */
+#if defined(__SSE2__)
+static void darken_row(uint32_t *row, int n, int keep)
+{
+    const __m128i k = _mm_set1_epi16((short)keep);
+    const __m128i zero = _mm_setzero_si128();
+    const __m128i top = _mm_set1_epi32((int)0xFF000000u); /* each pixel's top byte */
+    int px = 0;
+    for (; px + 3 < n; px += 4) {
+        /* loadu and storeu: row[px] need not sit on a 16-byte boundary. */
+        __m128i v = _mm_loadu_si128((const __m128i *)&row[px]);
+        __m128i lo = _mm_srli_epi16(_mm_mullo_epi16(_mm_unpacklo_epi8(v, zero), k), 8);
+        __m128i hi = _mm_srli_epi16(_mm_mullo_epi16(_mm_unpackhi_epi8(v, zero), k), 8);
+        __m128i d = _mm_packus_epi16(lo, hi);
+        d = _mm_or_si128(_mm_andnot_si128(top, d), _mm_and_si128(top, v));
+        _mm_storeu_si128((__m128i *)&row[px], d);
+    }
+    for (; px < n; px++) {
+        row[px] = darkened(row[px], keep);
+    }
+}
+#else
+static void darken_row(uint32_t *row, int n, int keep)
+{
+    /* Two pixels read as one 64-bit number and darkened with two multiplies:
+     * red and blue sit 16 bits apart and each product is at most
+     * 255 * 256 = 0xFF00, so it fits its 16 bits without reaching the next
+     * byte's; green has its 32-bit half to itself. */
+    const uint64_t rb2 = 0x00FF00FF00FF00FFull;
+    const uint64_t g2 = 0x0000FF000000FF00ull;
+    const uint64_t top2 = 0xFF000000FF000000ull;
+    uint64_t k = (uint64_t)keep;
+    int px = 0;
+    for (; px + 1 < n; px += 2) {
+        uint64_t two;
+        /* memcpy, not *(uint64_t *)&row[px]: reading uint32_t memory
+         * through a uint64_t pointer breaks C's aliasing rule, and row[px]
+         * need not sit on an 8-byte boundary. The compiler turns the memcpy
+         * into one plain load. */
+        memcpy(&two, &row[px], sizeof(two));
+        uint64_t rb = (((two & rb2) * k) >> 8) & rb2;
+        uint64_t g = (((two & g2) * k) >> 8) & g2;
+        two = (two & top2) | rb | g;
+        memcpy(&row[px], &two, sizeof(two));
+    }
+    if (px < n) {
+        row[px] = darkened(row[px], keep);
+    }
+}
+#endif
+
 void canvas_darken_clip(Canvas *c, int keep, CanvasClip clip)
 {
     keep = keep < 0 ? 0 : (keep > 256 ? 256 : keep);
@@ -248,35 +314,10 @@ void canvas_darken_clip(Canvas *c, int keep, CanvasClip clip)
     int y0 = clip.y < 0 ? 0 : clip.y;
     int x1 = clip.x + clip.w > c->w ? c->w : clip.x + clip.w;
     int y1 = clip.y + clip.h > c->h ? c->h : clip.y + clip.h;
-    /* Every pixel of the view, twice a frame at night: about 4 ms a pass at
-     * 1920x1080 one pixel at a time (2026-11-17). So two pixels side by side
-     * are read as one 64-bit number and darkened with two multiplies, the
-     * way weather_fx.c washes them. Red and blue sit 16 bits apart and each
-     * product is at most 255 * 256 = 0xFF00, so it fits its 16 bits without
-     * reaching the next byte's; green has its 32-bit half to itself. The
-     * results are the same bytes darkened() gives, pixel for pixel. */
-    const uint64_t rb2 = 0x00FF00FF00FF00FFull; /* red and blue of two pixels */
-    const uint64_t g2 = 0x0000FF000000FF00ull;  /* green of two pixels */
-    const uint64_t top2 = 0xFF000000FF000000ull; /* the top bytes, kept */
-    uint64_t k = (uint64_t)keep;
+    /* Every pixel of the view, twice a frame at night: a row at a time
+     * (darken_row). */
     for (int py = y0; py < y1; py++) {
-        uint32_t *row = &c->px[py * c->w];
-        int px = x0;
-        for (; px + 1 < x1; px += 2) {
-            uint64_t two;
-            /* memcpy, not *(uint64_t *)&row[px]: reading uint32_t memory
-             * through a uint64_t pointer breaks C's aliasing rule, and
-             * row[px] need not sit on an 8-byte boundary. The compiler turns
-             * the memcpy into one plain load. */
-            memcpy(&two, &row[px], sizeof(two));
-            uint64_t rb = (((two & rb2) * k) >> 8) & rb2;
-            uint64_t g = (((two & g2) * k) >> 8) & g2;
-            two = (two & top2) | rb | g;
-            memcpy(&row[px], &two, sizeof(two));
-        }
-        if (px < x1) { /* an odd width leaves one pixel */
-            row[px] = darkened(row[px], keep);
-        }
+        darken_row(&c->px[py * c->w + x0], x1 - x0, keep);
     }
 }
 
@@ -361,6 +402,30 @@ void canvas_copy(Canvas *c, const Canvas *from, int x, int y)
         /* memcpy counts bytes, not pixels. */
         memcpy(c->px + (y + r) * c->w + x + left, from->px + r * from->w + left,
                (size_t)(right - left) * sizeof(c->px[0]));
+    }
+}
+
+void canvas_copy_darkened(Canvas *c, const Canvas *from, int x, int y, int keep)
+{
+    keep = keep < 0 ? 0 : (keep > 256 ? 256 : keep);
+    if (keep == 256) {
+        canvas_copy(c, from, x, y);
+        return;
+    }
+    int left = x < 0 ? -x : 0;
+    int top = y < 0 ? -y : 0;
+    int right = x + from->w > c->w ? c->w - x : from->w;
+    int bottom = y + from->h > c->h ? c->h - y : from->h;
+    if (left >= right) {
+        return;
+    }
+    /* Row by row: each row is darkened right after it is copied, while it is
+     * still in the processor's cache, so the frame's pixels go through
+     * memory once instead of twice (a copy, then a darkening pass). */
+    for (int r = top; r < bottom; r++) {
+        uint32_t *row = c->px + (y + r) * c->w + x + left;
+        memcpy(row, from->px + r * from->w + left, (size_t)(right - left) * sizeof(c->px[0]));
+        darken_row(row, right - left, keep);
     }
 }
 

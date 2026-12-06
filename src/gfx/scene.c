@@ -844,6 +844,37 @@ static void draw_flat_cells(Canvas *c, const Camera *cam, const Sim *s,
     }
 }
 
+/* The drawing of the view's cells, set up once: draw_terrain and
+ * redraw_fall_cells each fill in the cell. */
+static GroundCell ground_cells_start(const Camera *cam, const World *w,
+                                     const CameraCells *v, uint64_t water_ms)
+{
+    GroundCell g = {
+        .size = camera_sprite_size(cam),
+        .scale = camera_sprite_scale(cam),
+        .ring_w = v->cols + 2,
+        /* The time of the water's drift step, not of the frame: the layer is
+         * redrawn once a step, so a redraw for a tick shows the same water. */
+        .time = (float)(water_ms / SCENE_DRIFT_MS * SCENE_DRIFT_MS) / 1000.0f,
+    };
+    water_waves(&g, w);
+    return g;
+}
+
+/* One cell drawn again: its tile, then its bones when it has a cover, and
+ * what it now shows noted, so the next look can tell a change. */
+static void draw_cell(Scene *sc, Canvas *c, const GroundCell *g, const TileEntry *tile,
+                      uint32_t cover)
+{
+    if (tile != NULL) {
+        draw_ground_tile(sc, c, g, tile);
+    }
+    if (cover != 0) {
+        draw_bones(sc, c, g, cover);
+    }
+    sc->cell_cover[g->ring_at] = cover;
+}
+
 /* How much of the ground layer a redraw draws again. */
 typedef enum {
     REDRAW_ALL,   /* every cell, its colours worked out where they changed */
@@ -876,15 +907,7 @@ static bool draw_terrain(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
      * drawing, measured 2026-11-23); the cache's own oldest-first eviction
      * makes room when a zoom needs more. */
     int ppc = camera_ppc(cam);
-    GroundCell g = {
-        .size = size,
-        .scale = camera_sprite_scale(cam),
-        .ring_w = v.cols + 2,
-        /* The time of the water's drift step, not of the frame: the layer is
-         * redrawn once a step, so a redraw for a tick shows the same water. */
-        .time = (float)(water_ms / SCENE_DRIFT_MS * SCENE_DRIFT_MS) / 1000.0f,
-    };
-    water_waves(&g, w);
+    GroundCell g = ground_cells_start(cam, w, &v, water_ms);
     for (int r = 0; r < v.rows; r++) {
         g.y = (v.first_y + r) % w->h;
         g.sy = view_y + v.screen_y + r * ppc;
@@ -898,17 +921,59 @@ static bool draw_terrain(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
                 !(drifted && tile != NULL && tile->has_wet)) {
                 continue; /* what was drawn is still right */
             }
-            if (tile != NULL) {
-                draw_ground_tile(sc, c, &g, tile);
-            }
-            uint32_t cover = cover_of(sc, s, i, g.ring_at);
-            if (cover != 0) {
-                draw_bones(sc, c, &g, cover);
-            }
-            sc->cell_cover[g.ring_at] = cover;
+            draw_cell(sc, c, &g, tile, cover_of(sc, s, i, g.ring_at));
         }
     }
     return true;
+}
+
+/*
+ * Between two ticks, with no drift step and no colour change due, a cell's
+ * look can change only where a body falls or has just faded: its bones are
+ * hidden while it falls and lies, and show again once it fades (cover_of).
+ * Nothing else under the camera changes until the next tick. So instead of
+ * looking at every cell of the view (mark_changed_cells and draw_terrain,
+ * about 28,000 cells at Far in full HD, every frame while any fall shows),
+ * this looks only at the cells of the bodies in the ring of deaths, and draws
+ * again those whose look changed, exactly as draw_terrain would: the same
+ * pixels for a fraction of the work (the faster drawing study, 2026-12-05).
+ */
+static void redraw_fall_cells(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
+                              uint64_t water_ms)
+{
+    const World *w = &s->world;
+    const Pool *p = &s->pool;
+    if (p->falls == NULL) {
+        return;
+    }
+    CameraCells v;
+    camera_cells(cam, &v);
+    int ppc = camera_ppc(cam);
+    GroundCell g = ground_cells_start(cam, w, &v, water_ms);
+    int written = p->falls_total < FALLS_KEPT ? (int)p->falls_total : FALLS_KEPT;
+    for (int f = 0; f < written; f++) {
+        const Creature *body = &p->falls[f].body;
+        /* The view may show a world smaller than itself more than once: every
+         * row and column the cell is drawn at. The % of a negative number is
+         * negative in C, so the world's size is added first. */
+        int r0 = ((body->y - v.first_y) % w->h + w->h) % w->h;
+        int k0 = ((body->x - v.first_x) % w->w + w->w) % w->w;
+        int i = body->y * w->w + body->x;
+        for (int r = r0; r < v.rows; r += w->h) {
+            for (int k = k0; k < v.cols; k += w->w) {
+                g.x = body->x;
+                g.y = body->y;
+                g.sx = v.screen_x + k * ppc;
+                g.sy = v.screen_y + r * ppc;
+                g.ring_at = (r + 1) * g.ring_w + (k + 1);
+                uint32_t cover = cover_of(sc, s, i, g.ring_at);
+                if (cover != sc->cell_cover[g.ring_at]) {
+                    draw_cell(sc, c, &g, tiles_cache_get(&sc->tiles, sc->keys[i], g.size),
+                              cover);
+                }
+            }
+        }
+    }
 }
 
 static Colour creature_colour(const Creature *c)
@@ -1042,9 +1107,12 @@ static bool draw_ground(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
  * changed (a change that slow is never seen); a new terrain draws it all; a
  * drift step redraws the cells with water. The World zoom's flat colours are
  * cheap, and redrawn whole on each tick, as before.
+ * The layer goes into the frame darkened by keep / 256 (the night's first
+ * pass, scene_draw_world); true when it did. False only when memory ran out
+ * and the ground was drawn straight into the frame, not darkened.
  */
-static void place_ground(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
-                         uint64_t water_ms, int view_x, int view_y)
+static bool place_ground(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
+                         uint64_t water_ms, int view_x, int view_y, int keep)
 {
     uint64_t drift = water_ms / SCENE_DRIFT_MS;
     bool ticked = sc->ground_tick != s->tick;
@@ -1065,8 +1133,13 @@ static void place_ground(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
          * cell's bones may change between ticks: look again (cover_of). */
         bool recheck = ticked || sc->falls_showing > 0 || sc->falls_showed > 0;
         if (!recheck && !drifted && !colours) {
-            canvas_copy(c, &sc->ground, view_x, view_y);
-            return;
+            canvas_copy_darkened(c, &sc->ground, view_x, view_y, keep);
+            return true;
+        }
+        if (!ticked && !drifted && !colours) {
+            redraw_fall_cells(sc, &sc->ground, cam, s, water_ms);
+            canvas_copy_darkened(c, &sc->ground, view_x, view_y, keep);
+            return true;
         }
         if (!(ticked && terrain_changed(sc, &s->world))) {
             mark_changed_cells(sc, cam, s, recheck, colours);
@@ -1077,20 +1150,20 @@ static void place_ground(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
             draw_terrain(sc, &sc->ground, cam, s, water_ms, 0, 0, REDRAW_CELLS, drifted);
             sc->ground_tick = s->tick;
             sc->ground_drift_step = drift;
-            canvas_copy(c, &sc->ground, view_x, view_y);
-            return;
+            canvas_copy_darkened(c, &sc->ground, view_x, view_y, keep);
+            return true;
         }
     } else if (ground_same_view(sc, cam) && !ticked) {
         /* Flat colours (the World zoom): no water moves, so only a tick. */
-        canvas_copy(c, &sc->ground, view_x, view_y);
-        return;
+        canvas_copy_darkened(c, &sc->ground, view_x, view_y, keep);
+        return true;
     }
     /* Out of memory for the layer: draw straight into the frame instead. */
     bool same_size = sc->ground.w == cam->view_w && sc->ground.h == cam->view_h;
     if (!same_size && !canvas_resize(&sc->ground, cam->view_w, cam->view_h)) {
         sc->ground_valid = false;
         draw_ground(sc, c, cam, s, water_ms, view_x, view_y);
-        return;
+        return false; /* drawn straight into the frame: not darkened */
     }
     sc->ground_tiled = draw_ground(sc, &sc->ground, cam, s, water_ms, 0, 0);
     sc->ground_valid = true;
@@ -1102,7 +1175,8 @@ static void place_ground(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
     sc->ground_level = cam->level;
     sc->ground_cx = cam->cx;
     sc->ground_cy = cam->cy;
-    canvas_copy(c, &sc->ground, view_x, view_y);
+    canvas_copy_darkened(c, &sc->ground, view_x, view_y, keep);
+    return true;
 }
 
 /* ---- What moves over the ground every frame: the overlays ---- */
@@ -1135,6 +1209,10 @@ typedef struct {
     int size, scale;
     int rain_frame;
     uint32_t glint, glint_shadow, foam, foam_shadow;
+    /* The night's first pass, done on the overlays' colours as they are
+     * written when the ground came into the frame already darkened
+     * (scene_draw_world); 256 when not. */
+    int keep;
 } Overlay;
 
 /* One pixel of an overlay at tile pixel (lx, ly) of the cell drawn at (sx, sy).
@@ -1145,6 +1223,9 @@ static void overlay_pixel(Canvas *c, const Overlay *o, int sx, int sy, int lx, i
                           uint32_t colour)
 {
     int x = sx + lx * o->scale, y = sy + ly * o->scale;
+    if (o->keep != 256) {
+        colour = canvas_darken_pixel(colour, o->keep);
+    }
     if (o->scale == 1 && x >= o->clip.x && y >= o->clip.y &&
         x < o->clip.x + o->clip.w && y < o->clip.y + o->clip.h) {
         c->px[y * c->w + x] = colour;
@@ -1535,7 +1616,7 @@ static void draw_sky_overlays(Scene *sc, Canvas *c, const Overlay *o, const Came
  * glints, foam and grass tufts. Not at the World zoom, whose flat colours have
  * no room for them (its rain is a veil in the colour). */
 static void draw_overlays(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
-                          uint64_t water_ms, int view_x, int view_y)
+                          uint64_t water_ms, int view_x, int view_y, int keep)
 {
     int size = camera_sprite_size(cam);
     /* The colours in cell_pixels belong to the layer as last drawn whole. */
@@ -1552,6 +1633,8 @@ static void draw_overlays(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
         .glint_shadow = to_pixel(ramp_shade(RAMP_GLINT, -0.35f)),
         .foam = to_pixel(RAMP_FOAM),
         .foam_shadow = to_pixel(ramp_shade(RAMP_FOAM, -0.35f)),
+        /* Within 0..256, as canvas_darken_pixel needs. */
+        .keep = keep < 0 ? 0 : (keep > 256 ? 256 : keep),
     };
     if (cam->level == LEVEL_UNDERWATER) {
         draw_sea_overlays(sc, c, &o, cam, s, view_x, view_y);
@@ -2724,8 +2807,6 @@ void scene_draw_world(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
     if (cam->view_w == 0 || cam->view_h == 0) {
         return;
     }
-    place_ground(sc, c, cam, s, water_ms, view_x, view_y);
-    draw_overlays(sc, c, cam, s, water_ms, view_x, view_y);
     /* Night, in two passes. The ground ends at palette_ground_light of full
      * brightness and everything on it at palette_body_light: the second pass
      * darkens the ground again, so the first takes only the share that the
@@ -2734,7 +2815,20 @@ void scene_draw_world(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
     float light = years_light(s->tick, s->set.ticks_per_day);
     float body = palette_body_light(light);
     int ground_keep = (int)(256.0f * palette_ground_light(light) / body + 0.5f);
-    canvas_darken_clip(c, ground_keep, area.clip);
+    /* On the surface the first pass rides along with copying the ground into
+     * the frame, and the overlays darken their own colours as they write
+     * them: every overlay there is a solid pixel, so darkening it as it is
+     * written gives the very pixel the pass would have, and the frame is
+     * gone through once less (the faster drawing study, 2026-12-05).
+     * Underwater and in the sky some overlays mix with what is under them,
+     * which a darkening afterwards does not commute with: the pass stays. */
+    bool fuse = cam->level == LEVEL_SURFACE;
+    bool fused = place_ground(sc, c, cam, s, water_ms, view_x, view_y,
+                              fuse ? ground_keep : 256) && fuse;
+    draw_overlays(sc, c, cam, s, water_ms, view_x, view_y, fused ? ground_keep : 256);
+    if (!fused) {
+        canvas_darken_clip(c, ground_keep, area.clip);
+    }
     draw_items(sc, c, cam, s, tick_fraction, water_ms, body_ms, view_x, view_y);
     draw_particles(sc, c, cam, s, body_ms, view_x, view_y);
     canvas_darken_clip(c, (int)(256.0f * body + 0.5f), area.clip);
