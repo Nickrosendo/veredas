@@ -208,7 +208,11 @@ typedef struct {
     bool ground_colours_pending; /* a tick came since, its colours not shown yet */
     int ground_zoom;
     int ground_level; /* the level (levels.h) it shows */
-    float ground_cx, ground_cy;
+    /* Which cells it shows and where (camera_cells): all the ground takes
+     * from the camera's place. A pan of less than a pixel moves the camera
+     * but not one cell's pixels, and keeps the layer (2026-12-06; it was the
+     * camera's exact centre before, so every such pan drew it all again). */
+    CameraCells ground_cells;
 } Scene;
 
 /* How the window is divided, in pixels. */

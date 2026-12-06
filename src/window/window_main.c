@@ -397,6 +397,17 @@ typedef struct {
     bool was_skipping;
     Playlog playlog; /* counted always, written only with --playlog */
     FrameLog frame_log; /* off unless --frame-log */
+    /* The panel's facts as last counted from the world (panel_now), and what
+     * they were counted from. Counting them walks every creature and every
+     * cell, about half a millisecond at Far on a crowded world, yet they can
+     * only change with a tick, a new world or something the player did
+     * (input_serial counts every event and pretend key). */
+    PanelFacts panel_cache;
+    bool panel_valid;
+    uint64_t panel_tick, panel_seed;
+    int panel_count;
+    uint32_t panel_refused;
+    unsigned long input_serial, panel_serial;
     /* The one-time hints already given this run, as HINT_ bits: each is said
      * once, the first time it would help. */
     unsigned hints;
@@ -611,6 +622,7 @@ static void follow_from_panel(App *a, int key)
  * branch and the look-ahead copy. */
 static void forget_old_world(App *a)
 {
+    a->panel_valid = false;
     scene_reset(&a->scene);
     inspect_stop(&a->inspect);
     /* Ids start again in a new world: an old id would name a stranger. */
@@ -1562,6 +1574,28 @@ static void draw_family(App *a)
     }
 }
 
+/* The panel's facts for this frame: counted afresh only when the world may
+ * have changed since they were last counted (a tick, another seed, a birth or
+ * death, a refused birth, any event or pretend key; a new world clears
+ * panel_valid in forget_old_world). Otherwise the same facts as a count now
+ * would give, so the same panel. */
+static const PanelFacts *panel_now(App *a)
+{
+    const Sim *s = &a->sim;
+    if (!a->panel_valid || a->panel_tick != s->tick || a->panel_seed != s->seed ||
+        a->panel_count != s->pool.count || a->panel_refused != s->pool.births_refused ||
+        a->panel_serial != a->input_serial) {
+        panel_facts(s, &a->panel_cache);
+        a->panel_valid = true;
+        a->panel_tick = s->tick;
+        a->panel_seed = s->seed;
+        a->panel_count = s->pool.count;
+        a->panel_refused = s->pool.births_refused;
+        a->panel_serial = a->input_serial;
+    }
+    return &a->panel_cache;
+}
+
 /* The world panel's lines that follow someone, as buttons. A line that did
  * not fit is not on screen, so it gets none. While following, the panel
  * lists that creature instead, and these lines are not there. */
@@ -1606,7 +1640,7 @@ static void draw_panel(App *a, const Creature *followed)
     if (world_away(a)) {
         panel_draw_facts(&a->glance.panel, 0, 0, l->panel_rows);
     } else {
-        panel_draw(&a->sim, 0, 0, l->panel_rows);
+        panel_draw_facts(panel_now(a), 0, 0, l->panel_rows);
     }
     panel_hits(a);
     draw_family(a);
@@ -2820,6 +2854,7 @@ static void pretend_keys(App *a)
                                  : keys[k];
         playlog_key(&a->playlog, key);
         handle_key(a, key);
+        a->input_serial++;
         a->redraw = true;
     }
 }
@@ -2903,6 +2938,7 @@ static void app_frame(void *arg)
     Event e;
     while (platform_poll(&e)) {
         handle_event(a, &e);
+        a->input_serial++;
     }
     pretend_keys(a);
     /* Before any ticks of this frame: a quit leaves the world as it stands.

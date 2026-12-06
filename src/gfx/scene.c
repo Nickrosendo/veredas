@@ -1032,10 +1032,18 @@ static WorldArea world_area(const Camera *cam, int view_x, int view_y)
  * place. What else may have changed is for place_ground to find out. */
 static bool ground_same_view(const Scene *sc, const Camera *cam)
 {
-    return sc->ground_valid && sc->ground.w == cam->view_w &&
-           sc->ground.h == cam->view_h && sc->ground_zoom == cam->zoom &&
-           sc->ground_level == cam->level && sc->ground_cx == cam->cx &&
-           sc->ground_cy == cam->cy;
+    if (!(sc->ground_valid && sc->ground.w == cam->view_w &&
+          sc->ground.h == cam->view_h && sc->ground_zoom == cam->zoom &&
+          sc->ground_level == cam->level)) {
+        return false;
+    }
+    /* The same cells at the same pixels: the ground drawn now would be the
+     * one in the layer, wherever exactly the camera's centre is. */
+    CameraCells v;
+    camera_cells(cam, &v);
+    const CameraCells *g = &sc->ground_cells;
+    return v.first_x == g->first_x && v.first_y == g->first_y && v.cols == g->cols &&
+           v.rows == g->rows && v.screen_x == g->screen_x && v.screen_y == g->screen_y;
 }
 
 /* Whether the terrain differs from the one the keys were worked out from. */
@@ -1173,8 +1181,7 @@ static bool place_ground(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
     sc->ground_colours_pending = false;
     sc->ground_zoom = cam->zoom;
     sc->ground_level = cam->level;
-    sc->ground_cx = cam->cx;
-    sc->ground_cy = cam->cy;
+    camera_cells(cam, &sc->ground_cells);
     canvas_copy_darkened(c, &sc->ground, view_x, view_y, keep);
     return true;
 }
@@ -1817,9 +1824,10 @@ static void paint_body(Canvas *c, const BodyDraw *d, int dx, int dy, CanvasClip 
     }
     /* A body seen through water mixes each pixel with the one under it, so
      * it takes the slower, careful path. */
-    bool inside = d->keep >= 256 && left >= clip.x && top >= clip.y &&
-                  right <= clip.x + clip.w && bottom <= clip.y + clip.h && left >= 0 &&
-                  top >= 0 && right <= c->w && bottom <= c->h;
+    bool fits = left >= clip.x && top >= clip.y && right <= clip.x + clip.w &&
+                bottom <= clip.y + clip.h && left >= 0 && top >= 0 && right <= c->w &&
+                bottom <= c->h;
+    bool inside = d->keep >= 256 && fits;
     int scale = d->scale;
     /* Across the picture, the canvas moves scale pixels a column, or back. */
     int step = d->flip ? -scale : scale;
@@ -1835,6 +1843,24 @@ static void paint_body(Canvas *c, const BodyDraw *d, int dx, int dy, CanvasClip 
                 uint8_t k = row[gx];
                 if (k != INK_NONE) {
                     *out = colours[k];
+                }
+            }
+        }
+        return;
+    }
+    if (fits && scale == 1 && d->keep < 256) {
+        /* A body seen from the next level, mixed with what is under it (in
+         * the sky every body on the ground, hundreds a frame): each pixel
+         * mixed right here, as canvas_mix_rect_clip would mix its one pixel,
+         * without a call and a clip for each (2026-12-06). */
+        int keep = d->keep < 0 ? 0 : d->keep;
+        for (int gy = p->y0; gy < p->y1; gy++) {
+            const uint8_t *row = p->ink + gy * p->w;
+            uint32_t *out = c->px + (body_row(d, gy) + dy) * c->w + body_column(d, p->x0) + dx;
+            for (int gx = p->x0; gx < p->x1; gx++, out += step) {
+                uint8_t k = row[gx];
+                if (k != INK_NONE) {
+                    *out = canvas_mix_pixel(*out, colours[k], keep);
                 }
             }
         }

@@ -97,6 +97,18 @@ static inline uint32_t canvas_darken_pixel(uint32_t p, int keep)
     uint32_t b = ((p & 0xFFu) * k) >> 8;
     return (p & 0xFF000000u) | (r << 16) | (g << 8) | b;
 }
+/* colour mixed over the pixel under: keep / 256 of colour, each channel
+ * rounded down, colour's top byte; what canvas_mix_rect_clip writes into each
+ * pixel it covers. keep must already be within 0..256. Inline for the bodies
+ * seen from the next level, mixed pixel by pixel (scene.c's paint_body). */
+static inline uint32_t canvas_mix_pixel(uint32_t under, uint32_t colour, int keep)
+{
+    uint32_t k = (uint32_t)keep, l = 256u - k;
+    uint32_t r = (((colour >> 16) & 0xFFu) * k + ((under >> 16) & 0xFFu) * l) >> 8;
+    uint32_t g = (((colour >> 8) & 0xFFu) * k + ((under >> 8) & 0xFFu) * l) >> 8;
+    uint32_t b = ((colour & 0xFFu) * k + (under & 0xFFu) * l) >> 8;
+    return (colour & 0xFF000000u) | (r << 16) | (g << 8) | b;
+}
 /* Writes the canvas as a PPM image, the simplest picture format there is:
  * a short text header, then three bytes per pixel. False if the file could
  * not be written. */

@@ -7,6 +7,12 @@
 #if defined(__SSE2__)
 #include <emmintrin.h> /* SSE2: four pixels at a time in darken_row */
 #endif
+#if defined(__SSE2__) && defined(__GNUC__)
+/* AVX2: eight at a time, on the processors that have it (darken_row). GCC
+ * and clang both define __GNUC__ and both know the target attribute. */
+#include <immintrin.h>
+#define CANVAS_AVX2 1
+#endif
 
 uint32_t canvas_rgb(uint8_t r, uint8_t g, uint8_t b)
 {
@@ -264,7 +270,7 @@ static uint32_t darkened(uint32_t p, int keep)
  * processors) the two-pixel version below gives the same bytes.
  */
 #if defined(__SSE2__)
-static void darken_row(uint32_t *row, int n, int keep)
+static void darken_row_sse2(uint32_t *row, int n, int keep)
 {
     const __m128i k = _mm_set1_epi16((short)keep);
     const __m128i zero = _mm_setzero_si128();
@@ -282,6 +288,54 @@ static void darken_row(uint32_t *row, int n, int keep)
     for (; px < n; px++) {
         row[px] = darkened(row[px], keep);
     }
+}
+
+#if defined(CANVAS_AVX2)
+/*
+ * The same with AVX2's 32-byte registers, reading from `from` (row itself
+ * for a darkening in place, the ground layer for canvas_copy_darkened's copy
+ * and darkening in one go): 8 pixels a step, the very same
+ * multiplies, shifts and packs, so the very same bytes (unpack and pack work
+ * within each 16-byte half, so the halves are two SSE2 steps side by side).
+ * In full HD about 2.4 times as fast as SSE2 on the machine of the faster
+ * drawing study (2026-12-06). target("avx2") lets the compiler use AVX2 in
+ * this one function only: the program still runs on a processor without it,
+ * as long as this function is never called there (darken_row asks first).
+ */
+__attribute__((target("avx2"))) static void darken_copy_avx2(uint32_t *row, const uint32_t *from,
+                                                             int n, int keep)
+{
+    const __m256i k = _mm256_set1_epi16((short)keep);
+    const __m256i zero = _mm256_setzero_si256();
+    const __m256i top = _mm256_set1_epi32((int)0xFF000000u);
+    int px = 0;
+    for (; px + 7 < n; px += 8) {
+        __m256i v = _mm256_loadu_si256((const __m256i *)&from[px]);
+        __m256i lo = _mm256_srli_epi16(_mm256_mullo_epi16(_mm256_unpacklo_epi8(v, zero), k), 8);
+        __m256i hi = _mm256_srli_epi16(_mm256_mullo_epi16(_mm256_unpackhi_epi8(v, zero), k), 8);
+        __m256i d = _mm256_packus_epi16(lo, hi);
+        d = _mm256_or_si256(_mm256_andnot_si256(top, d), _mm256_and_si256(top, v));
+        _mm256_storeu_si256((__m256i *)&row[px], d);
+    }
+    for (; px < n; px++) {
+        row[px] = darkened(from[px], keep);
+    }
+}
+#endif
+
+/* Long rows (the night's passes) go eight at a time where the processor can;
+ * short ones (a shadow's row) four, not worth the question.
+ * __builtin_cpu_supports reads what the processor said about itself when the
+ * program started: one load and a test. */
+static void darken_row(uint32_t *row, int n, int keep)
+{
+#if defined(CANVAS_AVX2)
+    if (n >= 64 && __builtin_cpu_supports("avx2")) {
+        darken_copy_avx2(row, row, n, keep);
+        return;
+    }
+#endif
+    darken_row_sse2(row, n, keep);
 }
 #else
 static void darken_row(uint32_t *row, int n, int keep)
@@ -446,7 +500,16 @@ void canvas_copy_darkened(Canvas *c, const Canvas *from, int x, int y, int keep)
      * memory once instead of twice (a copy, then a darkening pass). */
     for (int r = top; r < bottom; r++) {
         uint32_t *row = c->px + (y + r) * c->w + x + left;
-        memcpy(row, from->px + r * from->w + left, (size_t)(right - left) * sizeof(c->px[0]));
+        const uint32_t *src = from->px + r * from->w + left;
+#if defined(CANVAS_AVX2)
+        /* With AVX2, read from the layer and written darkened straight into
+         * the frame: no copy first. The two never overlap (two canvases). */
+        if (right - left >= 64 && __builtin_cpu_supports("avx2")) {
+            darken_copy_avx2(row, src, right - left, keep);
+            continue;
+        }
+#endif
+        memcpy(row, src, (size_t)(right - left) * sizeof(c->px[0]));
         darken_row(row, right - left, keep);
     }
 }
