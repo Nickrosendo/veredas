@@ -127,9 +127,9 @@
  * clang alike (rules 8 to 11 were never read on GitHub).
  * For rules 13 (noticing attacks, 2026-12-04) read from GitHub run
  * 47306902228's log, gcc and clang alike.
- * Rules 14's (longer fights, 2026-12-04) is still to read from a GitHub run:
- * until then this is rules 13's, which no world matches. */
-#define SEED_7_AFTER_500_CI 0xc17dd76bd4eef6f8ULL
+ * For rules 14 (longer fights, 2026-12-04) read from GitHub run
+ * 47661462104's log, gcc and clang alike. */
+#define SEED_7_AFTER_500_CI 0x325e7153401bfd73ULL
 
 /* One creature in a bare 16x16 world with the scripted brain, resting for a
  * tick, calling or not. Returns the energy it has left. */
