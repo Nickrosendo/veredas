@@ -26,6 +26,40 @@ static bool same_layer(const void *a, const void *b, size_t bytes)
     return memcmp(a, b, bytes) == 0;
 }
 
+static bool same_history(const History *a, const History *b)
+{
+    return a->pos == b->pos && a->len == b->len &&
+           memcmp(a->values, b->values, sizeof(a->values)) == 0;
+}
+
+/* Field by field, not memcmp: a PanelFacts and its Stats have padding bytes
+ * nothing writes, and the groups past n_groups are left as they were, so two
+ * equal facts can still differ in those bytes (clang's sanitizers showed it). */
+static bool same_facts(const PanelFacts *a, const PanelFacts *b)
+{
+    const Stats *x = &a->now, *y = &b->now;
+    bool same = x->tick == y->tick && x->creatures == y->creatures &&
+                x->lineages == y->lineages &&
+                memcmp(x->by_level, y->by_level, sizeof(x->by_level)) == 0 &&
+                x->oldest_age == y->oldest_age && x->planted == y->planted &&
+                x->veg_total == y->veg_total &&
+                x->withering == y->withering &&
+                x->carrion_cells == y->carrion_cells &&
+                x->carrion_total == y->carrion_total &&
+                same_history(&x->hist_plant_eaters, &y->hist_plant_eaters) &&
+                same_history(&x->hist_meat_eaters, &y->hist_meat_eaters) &&
+                same_history(&x->hist_planted, &y->hist_planted);
+    same = same && a->n_groups == b->n_groups &&
+           a->ticks_per_year == b->ticks_per_year &&
+           a->births_refused == b->births_refused && a->tactics == b->tactics;
+    for (int i = 0; same && i < a->n_groups; i++) {
+        same = a->groups[i].band == b->groups[i].band &&
+               a->groups[i].hue == b->groups[i].hue &&
+               a->groups[i].count == b->groups[i].count;
+    }
+    return same;
+}
+
 /* Everything the snapshot copies, checked against the world it came from. */
 static void check_same(const Sim *s, const Snapshot *snap)
 {
@@ -207,7 +241,7 @@ static void test_same_pictures_and_panel(void)
         PanelFacts pa, pb;
         panel_facts(&s, &pa);
         panel_facts(v, &pb);
-        facts_differ += memcmp(&pa, &pb, sizeof(pa)) != 0;
+        facts_differ += !same_facts(&pa, &pb);
         facts_differ += family_largest(&fa, &s) != family_largest(&fb, v);
         notices_differ += memcmp(&na, &nb, sizeof(na)) != 0;
     }
