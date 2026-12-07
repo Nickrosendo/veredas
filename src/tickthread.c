@@ -194,6 +194,10 @@ uint64_t tickthread_newest(TickThread *t, uint64_t up_to)
 
 bool tickthread_refresh(TickThread *t, bool whole)
 {
+#if !TICKTHREAD_THREADS
+    (void)whole;
+    return t->world != NULL; /* the world is drawn itself (tickthread_view) */
+#endif
     if (t->away) {
         return false; /* the world is the worker's: a caller's mistake */
     }

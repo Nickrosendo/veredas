@@ -95,10 +95,17 @@ uint64_t tickthread_newest(TickThread *t, uint64_t up_to);
  * it. whole: the world changed in a way a plain fill does not look for (a
  * gift of a gene, a new world: snapshot_whole). False when memory ran out. */
 bool tickthread_refresh(TickThread *t, bool whole);
-/* The snapshot to draw from. */
+/* The snapshot to draw from. In the browser build, which has no thread for
+ * the world and a fixed 128 MB of memory, a snapshot (about 40 MB with a full
+ * creature pool) would not fit: there the world itself is what is drawn, as
+ * before the world had a thread, and tickthread_refresh copies nothing. */
 static inline const Sim *tickthread_view(const TickThread *t)
 {
+#if TICKTHREAD_THREADS
     return snapshot_sim(&t->snaps[t->shown]);
+#else
+    return t->world;
+#endif
 }
 /* The world's tick as the worker last left it, and whether its world had
  * ended then; while not away, the world's own. */
