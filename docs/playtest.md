@@ -49,7 +49,9 @@ what the card says. Drive the game step by step:
 ```bash
 bash tests/playtest.sh start --sandbox            # or no --sandbox: Documentary
 bash tests/playtest.sh key F3                     # frames a second, top right
-bash tests/playtest.sh key Escape plus plus plus  # Sandbox: start the world, speed up
+bash tests/playtest.sh key Escape                 # Sandbox: start the world
+bash tests/playtest.sh settle                     # until its ancestors have evolved
+bash tests/playtest.sh key plus plus plus         # speed up
 bash tests/playtest.sh wait 25
 bash tests/playtest.sh key space                  # pause before choosing
 bash tests/playtest.sh shot look                  # prints build/playtest/look.png: look at it
@@ -153,6 +155,20 @@ faster machine should do as well or better.
 - The game is deterministic: the same seed and the same keys give the same
   world. Small timing differences move it a few ticks, so numbers can differ
   slightly from run to run.
+- A key pressed too early is used up, not lost loudly. While a new world's
+  ancestors are still evolving (the first half minute or more after a start),
+  any key only ends that phase: an `x` then does not split, and `v` finds one
+  world. While a skip runs, every key but `Escape` does nothing; `Escape`
+  stops it and opens its summary, and the next key only closes that summary.
+  Worlds grow slower since rules 14, so a 5-year skip takes 40 s to a minute
+  or more. Before a key that must count (`x` above all), run
+  `bash tests/playtest.sh settle`: it waits until both are over (the frame
+  log's `prelude` column is 0, and a frame ran no tick, which a skip never
+  allows), then press `Escape` once to close a summary the skip may have left
+  open (with nothing open, Escape does no harm). The auto pass does this
+  before its split. `settle` gives up after 300 s (`settle 600` waits longer):
+  on the start screen, which holds the ancestors until Enter or Escape, and at
+  a speed fast enough to tick in every frame, which looks like a skip to it.
 - One window at a time: `stop` before `start` again. The script uses display
   `:77`; set `PLAYTEST_DISPLAY=:78` if that one is taken.
 - If a window closes by itself, its output is in `build/playtest/NAME.out`.

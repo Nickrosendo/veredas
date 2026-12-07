@@ -19,6 +19,9 @@
 #   shot NAME            the whole screen to OUT/NAME.png; prints the path
 #   crop NAME WxH+X+Y    part of the screen, e.g. the card: 160x400+1120+20
 #   wait SECONDS         sleeps (for agents that cannot)
+#   settle [SECONDS]     waits until the ancestors have stopped evolving and no
+#                        skip is running (at most SECONDS, default 300): keys
+#                        pressed before then are used up by those (see below)
 #   report               how smooth it ran so far (tests/frame_report.sh)
 #   stop                 closes the window and the virtual screen
 #
@@ -137,6 +140,39 @@ cmd_report() {
     sh tests/frame_report.sh "$OUT/$PT_NAME-frames.log" 200
 }
 
+# The window's frame log says whether the ancestors are still evolving: its
+# prelude column is 1 while they are. Until they stop, any key only ends that
+# phase (handle_key, src/window/window_main.c), so an x pressed then does not
+# split. A skip has no column of its own, but it runs ticks in every frame,
+# however slow the world, while a world at the speeds the auto pass uses has
+# frames with none; while it runs every key but Escape does nothing, and
+# Escape stops it and opens its summary, which the next key only closes.
+# settle waits for frames that show neither. The log is written through a
+# buffer of about 50 lines, so only frames at least 64 lines after the call
+# count: they surely began after it. Then a summary may be open (a skip that
+# ended by itself leaves one): Escape closes it, and does no harm if none is.
+# A world run fast enough to tick in every frame looks like a skip here; then
+# settle gives up after SECONDS and says so.
+cmd_settle() {
+    load_state
+    local limit=${1:-300}
+    local log=$OUT/$PT_NAME-frames.log
+    local from end=$((SECONDS + limit))
+    from=$(( $(wc -l <"$log") + 64 ))
+    while [ $SECONDS -lt $end ]; do
+        # The last 30 frames after from: none with the prelude, one or more
+        # with no tick.
+        if tail -n +"$from" "$log" | tail -n 30 | awk '
+            { n++; if ($13 != 0) p = 1; if ($9 == 0) idle = 1 }
+            END { exit !(n == 30 && !p && idle) }'; then
+            return 0
+        fi
+        sleep 0.5
+        kill -0 "$PT_GAME" 2>/dev/null || die "the window has closed (see $OUT/$PT_NAME.out)"
+    done
+    die "not settled after $limit s: the ancestors or a skip still running, the start screen open, or a speed that ticks every frame"
+}
+
 cmd_stop() {
     [ -f "$STATE" ] || { echo "nothing running"; return 0; }
     . "$STATE"
@@ -182,7 +218,11 @@ cmd_auto() {
     sleep 15; s 02-running
     k plus plus plus; sleep 15; s 03-faster
     k w; sleep 1; s 04-weather-menu; k 2; sleep 12; s 05-weather
-    k k; sleep 1; s 06-skip-menu; k 2; sleep 3; s 07-skipping; sleep 40; s 08-after-skip
+    # The 5-year skip takes 40 s to a minute or more since rules 14. An x
+    # pressed while it runs, or into its summary, is used up and v finds one
+    # world, so settle waits for it to end; Escape then closes the summary.
+    k k; sleep 1; s 06-skip-menu; k 2; sleep 3; s 07-skipping
+    cmd_settle; sleep 1; s 08-after-skip
     k Escape; k x; sleep 15; k v; sleep 3; s 09-compare; k Escape
     sleep 10; s 10-end
     cmd_report >"$OUT/sandbox-report.txt"
@@ -198,7 +238,7 @@ cmd_auto() {
     echo "== Sandbox"; head -3 "$OUT/sandbox-report.txt"
 }
 
-[ $# -ge 1 ] || die "usage: bash tests/playtest.sh auto|start|key|click|shot|crop|wait|report|stop"
+[ $# -ge 1 ] || die "usage: bash tests/playtest.sh auto|start|key|click|shot|crop|wait|settle|report|stop"
 command=$1
 shift
 case $command in
@@ -209,6 +249,7 @@ click) cmd_click "$@" ;;
 shot) cmd_shot "$@" ;;
 crop) cmd_crop "$@" ;;
 wait) sleep "${1:-1}" ;;
+settle) cmd_settle "$@" ;;
 report) cmd_report ;;
 stop) cmd_stop ;;
 *) die "unknown command $command" ;;
