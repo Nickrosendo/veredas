@@ -28,6 +28,7 @@
 #include "lifepage.h"
 #include "lookahead.h"
 #include "lookthread.h"
+#include "tickthread.h"
 #include "preludethread.h"
 #include "menus.h"
 #include "notices.h"
@@ -348,6 +349,11 @@ typedef struct {
      * idle_frames counts frames with no key or mouse; look_now asks for a
      * pick at once (the followed creature died). */
     LookThread look;
+    /* The shown world's ticks on a thread of their own (tickthread.h). The
+     * screen reads the world only through its shown snapshot (view, below);
+     * a->sim itself is this thread's only while it is not away, and every
+     * change to it is followed by world_changed. */
+    TickThread tick;
     bool look_on;
     bool look_now;
     /* The camera's last two reasons (LookReason), newest first, so its next
@@ -467,16 +473,26 @@ static bool world_away(const App *a)
     return a->prelude_thread.away;
 }
 
+/* The world as the screen reads it this frame: the shown snapshot
+ * (tickthread.h), a copy of the world after its last tick shown. Never the
+ * world itself, which may be ticking on the world's own thread meanwhile. */
+static const Sim *screen_world(const App *a)
+{
+    return tickthread_view(&a->tick);
+}
+
 /* The world's top numbers, from wherever they may be read this frame. */
 static WorldTop world_top(const App *a)
 {
-    return world_away(a) ? a->glance.top : top_of(&a->sim);
+    return world_away(a) ? a->glance.top : top_of(screen_world(a));
 }
 
 /* The world back from the ancestors' thread, before anything that reads or
  * changes it: a key, a click, a quit. Waits for the tick under way, at most
  * one. The prelude stays on unless that tick was its last; the next frame
  * gives the world back to the thread if nothing then needs it here. */
+static void world_changed(App *a, bool whole);
+
 static void take_world(App *a)
 {
     if (!world_away(a)) {
@@ -484,6 +500,49 @@ static void take_world(App *a)
     }
     preludethread_take(&a->prelude_thread);
     app_prelude_settle(&a->prelude, &a->sim);
+    world_changed(a, false); /* its ticks ran there: the snapshot catches up */
+}
+
+
+/* The shown world moved on by moved ticks: those are owed no longer. */
+static void shown_moved(App *a, uint64_t moved)
+{
+    /* Compared before subtracting: ticks_due is an int, and moved is never
+     * more than a frame's few ticks, but a claim may show one more. */
+    uint64_t owed = (uint64_t)a->ticks_due;
+    uint64_t paid = moved * FRAMES_PER_SECOND;
+    a->ticks_due = paid >= owed ? 0 : (int)(owed - paid);
+}
+
+/* After this thread changed the world (or took it back changed): the shown
+ * snapshot filled again from it. whole: what a plain fill takes as fixed may
+ * have changed (snapshot_whole). */
+static void world_changed(App *a, bool whole)
+{
+    uint64_t before = screen_world(a)->tick;
+    if (!tickthread_refresh(&a->tick, whole)) {
+        platform_error("out of memory for the picture of the world");
+        a->failed = true;
+        a->running = false;
+        return;
+    }
+    if (screen_world(a)->tick > before) {
+        shown_moved(a, screen_world(a)->tick - before);
+    }
+}
+
+/* The world itself, on this thread: back from the ancestors' thread and from
+ * the world's own thread (waiting for the tick under way, at most one), and
+ * the shown snapshot brought level with it, so what this thread reads and
+ * what the screen shows are the same world. For whatever needs the world
+ * itself: a change to it, a save, a code, a split, the camera's copy. */
+static void claim_world(App *a)
+{
+    take_world(a);
+    tickthread_take(&a->tick);
+    if (screen_world(a)->tick != a->sim.tick) {
+        world_changed(a, false);
+    }
 }
 
 static void apply_window_size(App *a, int w, int h)
@@ -519,7 +578,7 @@ static bool water_under(const App *a, int sx, int sy)
     }
     float wx, wy;
     camera_to_world(&a->camera, sx, sy, &wx, &wy);
-    const World *w = &a->sim.world;
+    const World *w = &screen_world(a)->world;
     /* wx and wy are inside the world, never negative: (int) rounds down. */
     int terrain = w->terrain[(int)wy * w->w + (int)wx];
     return terrain == TERRAIN_WATER || terrain == TERRAIN_SHALLOW;
@@ -576,9 +635,9 @@ static void click(App *a, int x, int y)
     }
     float wx, wy;
     camera_to_world(&a->camera, sx, sy, &wx, &wy);
-    scene_click(&a->inspect, &a->sim, wx, wy);
+    scene_click(&a->inspect, screen_world(a), wx, wy);
     player_followed(a); /* a click on nobody follows nobody: not counted */
-    if ((a->hints & HINT_FOLLOW) == 0 && inspect_creature(&a->inspect, &a->sim) != NULL) {
+    if ((a->hints & HINT_FOLLOW) == 0 && inspect_creature(&a->inspect, screen_world(a)) != NULL) {
         a->hints |= HINT_FOLLOW;
 #ifdef VEREDAS_DEMO
         bool can_give = false; /* the demo has weather only */
@@ -599,18 +658,18 @@ static void follow_from_panel(App *a, int key)
     int slot;
     switch (key) {
     case UI_KEY_FOLLOW_TOP_HUNTER:
-        slot = inspect_highest_level(&a->sim);
+        slot = inspect_highest_level(screen_world(a));
         break;
     case UI_KEY_FOLLOW_OLDEST:
-        slot = inspect_oldest(&a->sim);
+        slot = inspect_oldest(screen_world(a));
         break;
     default: /* UI_KEY_FOLLOW_LARGEST_FAMILY */
-        slot = inspect_largest_of_family(&a->sim,
-                                         family_largest(&a->families, &a->sim));
+        slot = inspect_largest_of_family(screen_world(a),
+                                         family_largest(&a->families, screen_world(a)));
         break;
     }
     if (slot >= 0) {
-        inspect_follow(&a->inspect, &a->sim, slot);
+        inspect_follow(&a->inspect, screen_world(a), slot);
         player_followed(a);
     } else {
         say(a, "nobody to follow", NOTICE_FRAMES);
@@ -674,6 +733,7 @@ static void start_world(App *a, uint64_t seed)
     if (a->opt->frames > 0) {
         app_prelude_finish(&a->prelude, &a->sim); /* as at the start */
     }
+    world_changed(a, true);
 }
 
 static void new_world(App *a)
@@ -686,6 +746,8 @@ static void new_world(App *a)
  * only while the next is expected to fit. What does not fit waits for the
  * next frame, but no more than a frame's worth is kept waiting: a world that
  * cannot keep up runs slower than asked, rather than ever further behind. */
+static void after_ticks(App *a, int ran);
+
 static void run_due_ticks(App *a)
 {
     bool budgeted = a->opt->frames == 0;
@@ -711,6 +773,16 @@ static void run_due_ticks(App *a)
         a->tick_us = a->tick_us == 0 ? took : (3u * a->tick_us + took) / 4u;
     }
     a->ticks_spent_us = platform_now_us() - start;
+    if (ran > 0) {
+        world_changed(a, false);
+    }
+    after_ticks(a, ran);
+}
+
+/* After a frame's ticks, run here or shown from the world's thread: what is
+ * still owed is cut to a frame's worth, and the real rate is counted. */
+static void after_ticks(App *a, int ran)
+{
     /* A frame's worth on top of the part of a tick on its way: at 2 a second
      * the part alone takes 15 frames to grow into a tick, and must not be
      * cut. */
@@ -922,6 +994,7 @@ static bool open_code_text(App *a, const char *text, char *err, size_t len)
     if (a->opt->frames > 0) {
         app_prelude_finish(&a->prelude, &a->sim);
     }
+    world_changed(a, true);
     a->redraw = true;
     return true;
 }
@@ -953,8 +1026,8 @@ static void toggle_page(App *a)
     if (a->page.open) {
         life_page_close(&a->page);
     } else if (a->inspect.following) {
-        life_page_open(&a->page, &a->sim, a->inspect.id);
-    } else if (!life_page_open_most_notable(&a->page, &a->sim)) {
+        life_page_open(&a->page, screen_world(a), a->inspect.id);
+    } else if (!life_page_open_most_notable(&a->page, screen_world(a))) {
         say(a, "no life recorded yet", NOTICE_FRAMES);
     }
 }
@@ -975,11 +1048,11 @@ static const Notice *newest_with_creature(const Notices *n)
 static void follow_notice(App *a, const Notice *x)
 {
     int slot = x != NULL && x->creature != NOTICE_NOBODY
-                   ? life_find_slot(&a->sim, x->creature) : -1;
+                   ? life_find_slot(screen_world(a), x->creature) : -1;
     if (slot >= 0) {
         a->levels.cut_next = true; /* on another level: a cut, with a fade */
         a->levels.cut_level = -1;
-        inspect_follow(&a->inspect, &a->sim, slot);
+        inspect_follow(&a->inspect, screen_world(a), slot);
         player_followed(a);
         a->notices_open = false;
     } else {
@@ -994,11 +1067,11 @@ static void follow_notice(App *a, const Notice *x)
 static void jump(App *a)
 {
     if (a->page.open) {
-        int slot = a->page.alive ? life_find_slot(&a->sim, a->page.id) : -1;
+        int slot = a->page.alive ? life_find_slot(screen_world(a), a->page.id) : -1;
         if (slot >= 0) {
             a->levels.cut_next = true;
             a->levels.cut_level = -1;
-            inspect_follow(&a->inspect, &a->sim, slot);
+            inspect_follow(&a->inspect, screen_world(a), slot);
             player_followed(a);
         } else {
             say(a, "that creature is dead", NOTICE_FRAMES);
@@ -1040,6 +1113,7 @@ static void switch_branch(App *a)
         say(a, "the other branch is still catching up", NOTICE_FRAMES);
         return;
     }
+    world_changed(a, true); /* the other world is the one shown now */
     scene_reset(&a->scene);
     family_reset(&a->families);
     life_page_close(&a->page);
@@ -1092,6 +1166,35 @@ static void record_verb(App *a)
 /* Every key, from the keyboard or a button. The playlog counts keyboard keys
  * where they arrive (EV_KEY, --keys) and buttons in press_button, so a button's
  * click is not counted as its key as well. */
+/*
+ * Whether a key only changes the screen (the camera, the pages, the speed),
+ * reading the world through its snapshot: then the world may stay on its
+ * own thread. Every other key takes the world back first (claim_world), which
+ * may wait for the tick under way: a Sandbox tool, a new world, a save, a
+ * code, a split. An open Sandbox menu or a skip takes every key.
+ */
+static bool screen_key(const App *a, int key)
+{
+    if (a->sandbox.menu != SANDBOX_MENU_NONE || sandbox_skipping(&a->sandbox)) {
+        return false;
+    }
+    switch (key) {
+    case ' ': case '+': case '=': case '-': case ']': case '[':
+    case ',': case '<': case KEY_PAGE_UP: case '.': case '>': case KEY_PAGE_DOWN:
+    case KEY_LEFT: case KEY_RIGHT: case KEY_UP: case KEY_DOWN:
+    case 'l': case 'L': case 'j': case 'e': case 'E': case 'b': case 'B':
+    case '/': case '?': case 'h': case 'H': case 'p': case 'P':
+    case 'f': case 'F': case 'a': case 'A': case KEY_ESCAPE:
+    case '1': case '2': case '3': case '4': case '5': case '6':
+    case '7': case '8': case '9':
+        return true;
+    case 'v': case 'V': /* the comparison page reads both worlds' snapshots */
+        return true;
+    default:
+        return false;
+    }
+}
+
 static void handle_key(App *a, int key)
 {
     /* While the ancestors evolve, any key but q ends that where it got to,
@@ -1108,6 +1211,9 @@ static void handle_key(App *a, int key)
      * the ancestors' thread first: this waits for the tick under way. A key
      * that ends the prelude (below) then ends it where that tick left it. */
     take_world(a);
+    if (!screen_key(a, key)) {
+        claim_world(a);
+    }
 #ifndef VEREDAS_DEMO
     /* m while the ancestors evolve: Sandbox, and its setup screen, since a new
      * start is cheapest before anything has been watched. */
@@ -1134,12 +1240,18 @@ static void handle_key(App *a, int key)
     }
     /* The mode and the Sandbox tools first: an open menu takes the number
      * keys, which the lab would otherwise read. q always reaches the switch. */
-    if (key != 'q') {
+    /* A screen key is never a Sandbox tool's (screen_key), so the tools are
+     * asked only when the world is here. */
+    if (key != 'q' && !a->tick.away) {
         char line[256] = "";
-        const Creature *followed = inspect_creature(&a->inspect, &a->sim);
+        const Creature *followed = inspect_creature(&a->inspect, screen_world(a));
         bool was_sandbox = a->sandbox.on;
         int took = sandbox_key(&a->sandbox, &a->sim, key, followed,
                                platform_now_ms(), line, sizeof(line));
+        if (took != 0 && !a->tick.away) {
+            /* A tool may have changed the world: a gift, the weather. */
+            world_changed(a, true);
+        }
         record_verb(a);
         if (took == SANDBOX_RESTART) {
             restart_with_setup(a);
@@ -1216,7 +1328,7 @@ static void handle_key(App *a, int key)
         new_world(a);
         break;
     case 'n': /* only here, where it cannot end a living world by a slip */
-        if (sim_is_over(&a->sim)) {
+        if (sim_is_over(screen_world(a))) {
             new_world(a);
         }
         break;
@@ -1565,7 +1677,7 @@ static void draw_family(App *a)
         samples = a->glance.strip;
         n = a->glance.strip_n;
     } else {
-        lineage = family_largest(&a->families, &a->sim);
+        lineage = family_largest(&a->families, screen_world(a));
         n = family_strip(&a->families, lineage, own);
     }
     draw_enlarged(a, lineage, n > 0 ? &samples[n - 1] : NULL);
@@ -1581,7 +1693,7 @@ static void draw_family(App *a)
  * would give, so the same panel. */
 static const PanelFacts *panel_now(App *a)
 {
-    const Sim *s = &a->sim;
+    const Sim *s = screen_world(a);
     if (!a->panel_valid || a->panel_tick != s->tick || a->panel_seed != s->seed ||
         a->panel_count != s->pool.count || a->panel_refused != s->pool.births_refused ||
         a->panel_serial != a->input_serial) {
@@ -1632,7 +1744,7 @@ static void draw_panel(App *a, const Creature *followed)
     if (followed != NULL) {
         /* While following, the panel is that animal's card. */
         card_draw(&a->ui, &a->scene, &a->canvas, l->panel_x, l->panel_y,
-                  SCENE_PANEL_W, l->view_h, &a->sim, &a->families, followed,
+                  SCENE_PANEL_W, l->view_h, screen_world(a), &a->families, followed,
                   a->body_ms, a->sandbox.on);
         return;
     }
@@ -1667,7 +1779,7 @@ static void page_box(App *a, int x, int y, int w, int h)
 static void draw_page(App *a)
 {
     const Layout *l = &a->layout;
-    life_page_update(&a->page, &a->sim);
+    life_page_update(&a->page, screen_world(a));
     int x = l->view_x + FONT_W, y = l->view_y + FONT_H / 2;
     int w = l->view_w - 2 * FONT_W, h = l->view_h - FONT_H;
     if (w < FONT_W * 20 || h < FONT_H * 4) {
@@ -1681,7 +1793,7 @@ static void draw_page(App *a)
     /* static: about 7 KB, kept off the stack, which is small in the web
      * build. Only this function uses it, one frame at a time. */
     static char lines[LIFE_PAGE_MAX_LINES][LIFE_PAGE_LINE_BYTES];
-    int n = life_page_text(&a->page, a->sim.set.ticks_per_year, cols, lines,
+    int n = life_page_text(&a->page, screen_world(a)->set.ticks_per_year, cols, lines,
                            rows);
     page_box(a, x, y, w, h);
     cells_canvas_set(&a->canvas, x, y);
@@ -1716,11 +1828,11 @@ static void draw_sandbox(App *a)
         /* The four tool menus as buttons; the skip under way and its summary
          * stay lines of text, below. */
         menu_draw(&a->ui, &a->canvas, lay->view_x, lay->view_y, lay->view_w,
-                  lay->view_h, &a->sandbox, &a->sim, PLATFORM_IS_PAGE);
+                  lay->view_h, &a->sandbox, screen_world(a), PLATFORM_IS_PAGE);
         return;
     }
     static char lines[SKIP_LINES][SKIP_COLS]; /* static: off the small web stack */
-    int n = sandbox_menu_lines(&a->sandbox, &a->sim, platform_now_ms(), lines,
+    int n = sandbox_menu_lines(&a->sandbox, screen_world(a), platform_now_ms(), lines,
                                SKIP_LINES);
     if (n == 0) {
         return;
@@ -1842,7 +1954,7 @@ static void time_lapse(App *a, const Creature *c)
  * by the player keeps theirs (zoom_or_dive). */
 static void fight_zoom(App *a, const Creature *c, int slot)
 {
-    int goal = c != NULL ? intents_goal(&a->sim.intents, slot, c->id, a->sim.tick)
+    int goal = c != NULL ? intents_goal(&screen_world(a)->intents, slot, c->id, screen_world(a)->tick)
                          : -1;
     bool fighting = goal == GOAL_FIGHT || goal == GOAL_HIT;
     if (a->zoom_auto_from >= 0) {
@@ -1867,14 +1979,14 @@ static void fight_zoom(App *a, const Creature *c, int slot)
  * (look_may_pick). Sleep neither adds nor clears: it is time-lapsed. */
 static void count_dull(App *a, const Creature *c, int slot)
 {
-    uint64_t now = a->sim.tick;
+    uint64_t now = screen_world(a)->tick;
     uint64_t passed = now > a->dull_tick ? now - a->dull_tick : 0;
     a->dull_tick = now;
     if (c == NULL || c->id != a->look_id) {
         a->dull_ticks = 0;
         return;
     }
-    int goal = intents_goal(&a->sim.intents, slot, c->id, now);
+    int goal = intents_goal(&screen_world(a)->intents, slot, c->id, now);
     if (goal == GOAL_REST || goal == GOAL_LOOK || goal == GOAL_WANDER) {
         a->dull_ticks += (uint32_t)passed;
     } else if (goal != GOAL_SLEEP) {
@@ -1888,8 +2000,8 @@ static void update_documentary(App *a)
     const Creature *c = NULL;
     int slot = -1;
     if (a->inspect.following) {
-        slot = life_find_slot(&a->sim, a->inspect.id);
-        c = slot >= 0 ? &a->sim.pool.items[slot] : NULL;
+        slot = life_find_slot(screen_world(a), a->inspect.id);
+        c = slot >= 0 ? &screen_world(a)->pool.items[slot] : NULL;
     }
     tell_events(a, c);
     time_lapse(a, c);
@@ -1914,7 +2026,7 @@ static const Creature *update_following(App *a, float fraction)
     if (a->fall_watching) {
         float x, y;
         if (!a->inspect.following &&
-            scene_fall_of(&a->scene, &a->sim, a->fall_watch, &x, &y)) {
+            scene_fall_of(&a->scene, screen_world(a), a->fall_watch, &x, &y)) {
             camera_centre_on(&a->camera, x, y);
         } else {
             a->fall_watching = false;
@@ -1923,11 +2035,11 @@ static const Creature *update_following(App *a, float fraction)
     }
     bool was_following = a->inspect.following;
     const Creature *followed =
-        scene_follow(&a->scene, &a->camera, &a->inspect, &a->sim, fraction);
+        scene_follow(&a->scene, &a->camera, &a->inspect, screen_world(a), fraction);
     if (was_following && followed == NULL) {
         uint32_t dead_id = a->inspect.id; /* before inspect_stop forgets it */
         /* How it died, from its story when its life was kept, else plainly. */
-        const NotableLife *life = chronicle_find(&a->sim.chronicle, a->inspect.id);
+        const NotableLife *life = chronicle_find(&screen_world(a)->chronicle, a->inspect.id);
         char name[16], line[160] = "";
         name_from_id(a->inspect.id, name, sizeof(name));
         if (life != NULL && life->events_noted > 0) {
@@ -1947,7 +2059,7 @@ static const Creature *update_following(App *a, float fraction)
         /* A body falling: watch it fall first (above); else pick at once. */
         float x, y;
         a->fall_watch = dead_id;
-        a->fall_watching = scene_fall_of(&a->scene, &a->sim, a->fall_watch, &x, &y);
+        a->fall_watching = scene_fall_of(&a->scene, screen_world(a), a->fall_watch, &x, &y);
         a->look_now = !a->fall_watching;
     }
     return followed;
@@ -1965,10 +2077,10 @@ static bool giant_notice(const App *a, uint32_t fresh, uint32_t *back)
     for (uint32_t b = 0; b < fresh; b++) {
         const Notice *x = notices_get(&a->notices, b);
         int slot = x != NULL && x->creature != NOTICE_NOBODY
-                       ? life_find_slot(&a->sim, x->creature) : -1;
+                       ? life_find_slot(screen_world(a), x->creature) : -1;
         /* Floats compared with == on purpose: the same sum, not a nearby one. */
         if (slot >= 0 &&
-            creature_size(&a->sim.pool.items[slot], &a->sim.set) ==
+            creature_size(&screen_world(a)->pool.items[slot], &screen_world(a)->set) ==
                 a->notices.record_size) {
             *back = b;
             return true;
@@ -1986,7 +2098,7 @@ static void update_notices(App *a)
     }
     uint32_t before = a->notices.total;
     float record_before = a->notices.record_size;
-    notices_check(&a->notices, &a->sim);
+    notices_check(&a->notices, screen_world(a));
     uint32_t fresh = a->notices.total - before;
     if (fresh == 0) {
         return;
@@ -2024,7 +2136,7 @@ static void update_notices(App *a)
 static bool look_wanted(const App *a)
 {
     return a->look_on && !a->branches.split && !a->prelude.active &&
-           !sandbox_skipping(&a->sandbox) && !sim_is_over(&a->sim);
+           !sandbox_skipping(&a->sandbox) && !sim_is_over(screen_world(a));
 }
 
 /* Nothing on screen the player is reading that a new pick would change, and
@@ -2051,7 +2163,7 @@ static bool look_may_pick(const App *a, const Lookahead *look)
     if (a->dull_ticks >= DOC_DULL_TICKS) {
         return true;
     }
-    return lookahead_repick_due(look, &a->sim, a->look_id, a->look_picked_at);
+    return lookahead_repick_due(look, screen_world(a), a->look_id, a->look_picked_at);
 }
 
 /* Keeps the copy a season ahead and, when the camera may, follows the best
@@ -2061,6 +2173,17 @@ static bool look_may_pick(const App *a, const Lookahead *look)
  * reads a file top to bottom and needs a function's type before its first
  * call. */
 static void pick_from(App *a, const Lookahead *look);
+
+/* What lookthread_sync reads: the snapshot, unless it is to make a new copy,
+ * which needs the world itself (sim_copy), taken back for it. */
+static const Sim *look_source(App *a)
+{
+    if (!lookthread_wants_copy(&a->look, screen_world(a))) {
+        return screen_world(a);
+    }
+    claim_world(a);
+    return &a->sim;
+}
 
 static void update_look(App *a)
 {
@@ -2075,7 +2198,7 @@ static void update_look(App *a)
         /* Tests and screenshots: to the end, so each run is the same. No
          * worker was started for these runs, so the copy is this thread's. */
         lookahead_sync_all(&a->look.look, &a->sim);
-    } else if (!lookthread_sync(&a->look, &a->sim, platform_now_ms,
+    } else if (!lookthread_sync(&a->look, look_source(a), platform_now_ms,
                                 APP_PRELUDE_FRAME_MS / 2, err, sizeof(err))) {
         a->look_on = false;
         say(a, "camera off: no memory for its copy of the world", NOTICE_FRAMES);
@@ -2107,7 +2230,7 @@ static void pick_from(App *a, const Lookahead *look)
     int reason;
     int n_families = a->look_families_n < DOC_FAMILIES ? (int)a->look_families_n
                                                          : DOC_FAMILIES;
-    uint32_t id = lookahead_pick_among(look, &a->sim, tired, a->look_sea_sky_last,
+    uint32_t id = lookahead_pick_among(look, screen_world(a), tired, a->look_sea_sky_last,
                                        a->look_families, n_families, &reason, why,
                                        sizeof(why));
     if (id == LOOKAHEAD_NOBODY) {
@@ -2118,11 +2241,11 @@ static void pick_from(App *a, const Lookahead *look)
     a->look_last[0] = reason;
     a->look_now = false;
     a->look_id = id;
-    a->look_picked_at = a->sim.tick;
+    a->look_picked_at = screen_world(a)->tick;
     a->dull_ticks = 0;
-    int picked = life_find_slot(&a->sim, id);
+    int picked = life_find_slot(screen_world(a), id);
     if (picked >= 0) {
-        uint32_t lineage = a->sim.pool.items[picked].lineage;
+        uint32_t lineage = screen_world(a)->pool.items[picked].lineage;
         bool known = false;
         for (int k = 0; k < n_families; k++) {
             known = known || a->look_families[k] == lineage;
@@ -2146,7 +2269,7 @@ static void pick_from(App *a, const Lookahead *look)
     /* A dive is seen where it ends, on the ground: the view goes to the
      * surface and waits there for the flyer to come down. */
     a->levels.cut_level = reason == LOOK_DIVE ? LEVEL_SURFACE : -1;
-    inspect_follow(&a->inspect, &a->sim, life_find_slot(&a->sim, id));
+    inspect_follow(&a->inspect, screen_world(a), life_find_slot(screen_world(a), id));
     char line[LOOKAHEAD_WHY + 32];
     snprintf(line, sizeof(line), "camera: %s (f: camera off)", why);
     say(a, line, 3 * NOTICE_FRAMES);
@@ -2177,9 +2300,9 @@ static void draw_notices(App *a)
         const Notice *n = notices_get(&a->notices, (uint32_t)r);
         char line[NOTICE_TEXT + 32];
         /* Counted as the title line counts, from year 0. */
-        int year = years_whole(n->tick, a->sim.set.ticks_per_year);
+        int year = years_whole(n->tick, screen_world(a)->set.ticks_per_year);
         snprintf(line, sizeof(line), "%d  y%-4d %s%s", r + 1, year, n->text,
-                 n->creature != NOTICE_NOBODY && life_find_slot(&a->sim, n->creature) < 0
+                 n->creature != NOTICE_NOBODY && life_find_slot(screen_world(a), n->creature) < 0
                      ? " (dead)" : "");
         render_text(0, r + 1, line, cols);
     }
@@ -2198,7 +2321,7 @@ static void draw_compare(App *a)
     static char lines[COMPARE_LINES][COMPARE_COLS];
     char me = a->branches.shown == 0 ? 'A' : 'B';
     char them = a->branches.shown == 0 ? 'B' : 'A';
-    int n = compare_lines(&a->sim, me, &a->branches.other, them,
+    int n = compare_lines(screen_world(a), me, &a->branches.other, them,
                           a->branches.split_at, lines, COMPARE_LINES);
     const Layout *l = &a->layout;
     int cols = 0;
@@ -2424,15 +2547,15 @@ static void draw_frame(App *a, float fraction)
         ui_end(&a->ui);
         return;
     }
-    scene_draw_world(&a->scene, &a->canvas, &a->camera, &a->sim, fraction,
+    scene_draw_world(&a->scene, &a->canvas, &a->camera, screen_world(a), fraction,
                      a->last_ms, a->body_ms, l->view_x, l->view_y);
     /* Over the ground and the bodies, under the names and the cursor, so
      * those stay as clear in a snowstorm as without one. */
     weather_fx_draw(&a->canvas, l->view_x, l->view_y, l->view_w, l->view_h,
                     a->weather_fx_kind, a->weather_fx, a->weather_fx_ms);
-    scene_draw_cursor(&a->scene, &a->canvas, &a->camera, &a->sim, followed,
+    scene_draw_cursor(&a->scene, &a->canvas, &a->camera, screen_world(a), followed,
                       fraction, l->view_x, l->view_y);
-    scene_draw_names(&a->scene, &a->canvas, &a->camera, &a->sim, followed,
+    scene_draw_names(&a->scene, &a->canvas, &a->camera, screen_world(a), followed,
                      fraction, l->view_x, l->view_y);
     /* A camera's cut to another level: the map darkens, and lightens again. */
     int fade = levels_fade_keep(&a->levels, a->last_ms);
@@ -2440,8 +2563,8 @@ static void draw_frame(App *a, float fraction)
         canvas_darken_clip(&a->canvas, fade,
                            (CanvasClip){l->view_x, l->view_y, l->view_w, l->view_h});
     }
-    if (sim_is_over(&a->sim)) {
-        scene_draw_game_over(&a->canvas, &a->sim,
+    if (sim_is_over(screen_world(a))) {
+        scene_draw_game_over(&a->canvas, screen_world(a),
                              PLATFORM_IS_PAGE ? "n new world"
                                               : "n new world | q quit",
                              l->view_x, l->view_y, l->view_w, l->view_h);
@@ -2589,16 +2712,16 @@ static int pounce_slot(const App *a)
     float best_size = 0.0f;
     for (int i = 0; i < a->scene.anim.capacity; i++) {
         const AnimSlot *m = &a->scene.anim.slots[i];
-        const Creature *c = &a->sim.pool.items[i];
+        const Creature *c = &screen_world(a)->pool.items[i];
         /* A hunter's leap, not a grazer fighting back; and grown, a year old
          * or more: a young body is drawn too small for its leap to read. */
         if (!c->alive || m->id != c->id || m->fight != FIGHT_ON ||
             m->fight_c < POSE_POUNCE_AT || m->fight_c >= POSE_IMPACT_AT ||
             !creature_is_hunter(c) ||
-            c->age < (uint32_t)a->sim.set.ticks_per_year) {
+            c->age < (uint32_t)screen_world(a)->set.ticks_per_year) {
             continue;
         }
-        float size = creature_size(c, &a->sim.set);
+        float size = creature_size(c, &screen_world(a)->set);
         if (size > best_size) {
             best_size = size;
             best = i;
@@ -2620,7 +2743,7 @@ static int drawn_species(const Creature *c, const Settings *set)
  * named ("fight:eagle"), a fight hits one of that species, of any kind. */
 static int fight_slot(const App *a)
 {
-    const Sim *s = &a->sim;
+    const Sim *s = screen_world(a);
     uint64_t now = a->scene.body_ms;
     int best = -1;
     float best_size = 0.0f;
@@ -2664,7 +2787,7 @@ static int fight_slot(const App *a)
  * pool slot, or -1. */
 static int stance_slot(const App *a)
 {
-    const Sim *s = &a->sim;
+    const Sim *s = screen_world(a);
     uint64_t now = a->scene.body_ms;
     int best = -1;
     float best_size = 0.0f;
@@ -2698,7 +2821,7 @@ static int stance_slot(const App *a)
  * hit on the ground that took off before its flinch was over. */
 static int air_hurt_slot(const App *a)
 {
-    const Sim *s = &a->sim;
+    const Sim *s = screen_world(a);
     uint64_t now = a->scene.body_ms;
     int best = -1;
     float best_size = 0.0f;
@@ -2729,15 +2852,15 @@ static bool fall_place(const App *a, float *x, float *y)
         AnimPose p;
         float fade;
         const Creature *c;
-        if (!anim_fall(&a->scene.anim, &a->sim, k, a->scene.body_ms, &p, &fade, &c) ||
+        if (!anim_fall(&a->scene.anim, screen_world(a), k, a->scene.body_ms, &p, &fade, &c) ||
             fade > 0.0f || p.eyes > 0.0f) {
             continue;
         }
-        if (a->until_species >= 0 ? drawn_species(c, &a->sim.set) != a->until_species
+        if (a->until_species >= 0 ? drawn_species(c, &screen_world(a)->set) != a->until_species
                                   : creature_habitat(c) != HABITAT_LAND) {
             continue;
         }
-        float size = creature_size(c, &a->sim.set);
+        float size = creature_size(c, &screen_world(a)->set);
         if (size > best_size) {
             best_size = size;
             *x = p.x;
@@ -2769,7 +2892,7 @@ static int until_subject(const App *a)
         return -1;
     }
     const Notice *x = notices_get(&a->notices, a->giant_back);
-    return life_find_slot(&a->sim, x->creature);
+    return life_find_slot(screen_world(a), x->creature);
 }
 
 /* At the end of every frame from the --frames'th on: stop there, or with
@@ -2809,7 +2932,7 @@ static void check_stop(App *a)
     int slot = a->until == UNTIL_FALL ? -1 : until_subject(a);
     if (slot >= 0) {
         const AnimSlot *m = &a->scene.anim.slots[slot];
-        inspect_follow(&a->inspect, &a->sim, slot);
+        inspect_follow(&a->inspect, screen_world(a), slot);
         if (a->until == UNTIL_GIANT) {
             /* The top line tells of the giant, whatever else came with it. */
             say(a, notices_get(&a->notices, a->giant_back)->text,
@@ -2887,6 +3010,7 @@ static void prelude_frame(App *a)
     } else {
         app_prelude_step(&a->prelude, &a->sim, platform_now_ms,
                          APP_PRELUDE_FRAME_MS);
+        world_changed(a, false);
     }
     if (a->prelude.active) {
         WorldTop w = world_top(a);
@@ -2899,16 +3023,68 @@ static void prelude_frame(App *a)
     a->redraw = true;
 }
 
-/* The running world's ticks for this frame: a frame's worth is added to
- * what is owed, and run as far as the frame has room (run_due_ticks). */
+/*
+ * The running world's ticks for this frame, on the world's own thread
+ * (tickthread.h). The world is given to it (once, or again after this thread
+ * took it back), a frame's worth is added to what is owed, and the newest
+ * snapshot is shown once its tick is owed. The worker is then asked for what
+ * is still owed and one tick more, so the next tick is usually ready before
+ * it is due: at the default 2 a second, the tick is worked out in the half
+ * second before it is shown, while the frames go on being drawn. Paused, it
+ * is asked for nothing more. Never waits.
+ */
+static void thread_frame_ticks(App *a)
+{
+    if (!a->tick.away) {
+        (void)tickthread_give(&a->tick, a->sim.tick);
+    }
+    bool over = sim_is_over(screen_world(a));
+    if (!a->paused && !over) {
+        a->ticks_due += APP_SPEEDS[a->speed];
+    }
+    uint64_t shown = screen_world(a)->tick;
+    uint64_t owed = (uint64_t)(a->ticks_due / FRAMES_PER_SECOND);
+    uint64_t moved = tickthread_newest(&a->tick, shown + owed);
+    shown_moved(a, moved);
+    if (tickthread_failed(&a->tick)) {
+        platform_error("out of memory for the picture of the world");
+        a->failed = true;
+        a->running = false;
+        return;
+    }
+    over = sim_is_over(screen_world(a));
+    /* A frame runs a handful of ticks: the cast is safe. */
+    after_ticks(a, (int)moved);
+    uint64_t ahead = a->paused || over ? 0 : 1;
+    tickthread_ask(&a->tick, screen_world(a)->tick +
+                                 (uint64_t)(a->ticks_due / FRAMES_PER_SECOND) + ahead);
+    if (over) {
+        a->ticks_due = 0; /* nothing is on its way any more */
+        a->redraw = true;
+    }
+}
+
+/* The world's thread hands the world back here, for a prelude or a skip,
+ * which step it on this thread or the ancestors'. */
+static void ticks_home(App *a)
+{
+    if (a->tick.away) {
+        claim_world(a);
+    }
+}
+
+/* The running world's ticks for this frame, on this thread: a frame's worth
+ * is added to what is owed, and run as far as the frame has room
+ * (run_due_ticks). For --frames runs and the browser, which have no thread
+ * for the world. */
 static void run_frame_ticks(App *a)
 {
-    if (a->paused || sim_is_over(&a->sim)) {
+    if (a->paused || sim_is_over(screen_world(a))) {
         return;
     }
     a->ticks_due += APP_SPEEDS[a->speed];
     run_due_ticks(a);
-    if (sim_is_over(&a->sim)) {
+    if (sim_is_over(screen_world(a))) {
         a->ticks_due = 0;  /* nothing is on its way any more */
         a->redraw = true;  /* the frame that shows the screen */
     }
@@ -2969,28 +3145,35 @@ static void app_frame(void *arg)
         a->notice_frames = 0;
     } else if (a->prelude.active) {
         /* Pausing does not hold it. */
+        ticks_home(a);
         prelude_frame(a);
     } else if (sandbox_skipping(&a->sandbox)) {
+        ticks_home(a);
         /* A skip runs like the prelude, a slice a frame, paused or not. */
         /* Split, the other branch gets half the frame (below), so both
          * move ahead together and the skip covers both. */
         sandbox_skip_step(&a->sandbox, &a->sim, platform_now_ms,
                           a->branches.split ? APP_PRELUDE_FRAME_MS / 2
                                             : APP_PRELUDE_FRAME_MS);
+        world_changed(a, false);
         a->ticks_due = 0;
         a->redraw = true;
     } else if (a->opt->frames > 0) {
         /* A --frames run ticks here, before drawing, as it always has: its
          * pictures and screenshots are pinned by the tests. */
         run_frame_ticks(a);
+    } else if (a->tick.started) {
+        /* The open window: its ticks run on the world's thread, beside the
+         * frames, and this frame shows the newest that is due. */
+        thread_frame_ticks(a);
     } else {
-        ticks_after = true; /* the open window: after its picture (below) */
+        ticks_after = true; /* the browser: after its picture (below) */
     }
     frame_log_part(&a->frame_log, FRAME_PART_WORLD, platform_now_us());
     /* The world behind the one on screen keeps level with it: the ticks the
      * shown world ran this frame, or as many as half a frame allows. */
-    if (!world_away(a) && !branch_caught_up(&a->branches, &a->sim)) {
-        branch_catch_up(&a->branches, &a->sim, platform_now_ms,
+    if (!world_away(a) && !branch_caught_up(&a->branches, screen_world(a))) {
+        branch_catch_up(&a->branches, screen_world(a), platform_now_ms,
                         APP_PRELUDE_FRAME_MS / 2);
     }
     /* A skip that ended this frame while split: the comparison is what the
@@ -3029,7 +3212,7 @@ static void app_frame(void *arg)
     /* While the world is away, the ancestors' thread looks at the families
      * itself, after each tick (glance_fill). */
     if (!world_away(a)) {
-        family_update(&a->families, &a->sim);
+        family_update(&a->families, screen_world(a));
     }
     update_notices(a);
     if (!world_away(a) && !a->prelude.active) {
@@ -3037,7 +3220,7 @@ static void app_frame(void *arg)
     }
     char weather_line[200];
     if (!a->prelude.active &&
-        sandbox_weather_check(&a->sandbox, &a->sim, weather_line, sizeof(weather_line))) {
+        sandbox_weather_check(&a->sandbox, screen_world(a), weather_line, sizeof(weather_line))) {
         say(a, weather_line, 3 * NOTICE_FRAMES);
     }
     /* The bodies' motion is worked out on the body clock as it was before
@@ -3056,7 +3239,7 @@ static void app_frame(void *arg)
          * the world is away. The first update after it sees many ticks at
          * once, and the bodies jump to their places (anim.h). */
         if (!world_away(a)) {
-            scene_update(&a->scene, &a->sim, APP_SPEEDS[a->speed], body_before);
+            scene_update(&a->scene, screen_world(a), APP_SPEEDS[a->speed], body_before);
         }
         draw_frame(a, tick_fraction(a));
         frame_log_part(&a->frame_log, FRAME_PART_DRAW, platform_now_us());
@@ -3370,6 +3553,16 @@ int main(int argc, char **argv)
                 app.layout.view_w, app.layout.view_h);
     app.camera.zoom = zoom;
     levels_follow_init(&app.levels);
+    /* The screen's first snapshot of the world, and the world's own thread:
+     * not for --frames runs, whose pictures must be the same every time, and
+     * not in the browser, which has no threads (tickthread.h). */
+    if (!tickthread_init(&app.tick, &app.sim)) {
+        platform_error("out of memory");
+        return EXIT_FAILED;
+    }
+    if (opt.frames == 0) {
+        (void)tickthread_start(&app.tick);
+    }
     if (opt.code != NULL && !open_code_text(&app, opt.code, err, sizeof(err))) {
 #ifdef __EMSCRIPTEN__
         /* A link that will not open should not leave a dead page: the visitor
@@ -3415,8 +3608,9 @@ int main(int argc, char **argv)
     platform_run(app_frame, &app, opt.frames > 0 ? 0 : FRAMES_PER_SECOND);
 
     /* A quit during the ancestors' years: the world comes back before it is
-     * saved or fingerprinted, where the worker's last tick left it. */
-    take_world(&app);
+     * saved or fingerprinted, where the worker's last tick left it; and from
+     * the world's own thread, where its last tick left it. */
+    claim_world(&app);
     int result = app_leave(&app);
     frame_log_close(&app.frame_log);
     platform_close();
@@ -3427,6 +3621,7 @@ int main(int argc, char **argv)
     branch_free(&app.branches);
     lookthread_stop(&app.look);
     preludethread_stop(&app.prelude_thread);
+    tickthread_stop(&app.tick);
     sim_free(&app.sim);
     return result;
 }

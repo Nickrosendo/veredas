@@ -150,6 +150,17 @@ bool lookthread_sync(LookThread *t, const Sim *shown, uint64_t (*now_ms)(void),
     return ok;
 }
 
+bool lookthread_wants_copy(LookThread *t, const Sim *shown)
+{
+    lock(t);
+    /* && stops at the first false: look.ahead.tick is read only when there
+     * is a copy that is the future, and only while not busy. */
+    bool wants = !t->busy && !(lookahead_is_future(&t->look, shown) &&
+                               t->look.ahead.tick >= shown->tick);
+    unlock(t);
+    return wants;
+}
+
 const Lookahead *lookthread_borrow(LookThread *t)
 {
     lock(t);

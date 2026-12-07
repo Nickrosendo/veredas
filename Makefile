@@ -215,7 +215,8 @@ run-tests: $(TEST_BIN) $(WTEST_BIN)
 
 # The threaded tests again under the thread checker, which is slower and
 # cannot run with the memory checkers, so it has a build of its own.
-THREAD_TESTS = $(OUT)/tests/test_lookthread$(EXE) $(OUT)/tests/test_preludethread$(EXE)
+THREAD_TESTS = $(OUT)/tests/test_lookthread$(EXE) $(OUT)/tests/test_preludethread$(EXE) \
+	$(OUT)/tests/test_tickthread$(EXE)
 
 test-threads:
 	$(MAKE) MODE=tsan run-thread-tests
@@ -259,6 +260,12 @@ $(OUT)/tick_report$(EXE): tests/tick_report.c $(LIB_OBJ)
 
 # The hunting verdict's camera tool: the Documentary camera's picks on a
 # headless world, by the window's rule.
+snapshots:
+	$(MAKE) MODE=release $(RELEASE_OUT)/snapshot_report
+
+$(OUT)/snapshot_report$(EXE): tests/snapshot_report.c $(LIB_OBJ)
+	$(CC) $(CFLAGS) -MMD -MP $< $(LIB_OBJ) -o $@ $(LDLIBS)
+
 camera:
 	$(MAKE) MODE=release $(RELEASE_OUT)/camera_picks
 
@@ -301,5 +308,5 @@ clean:
 # else; a bare .SECONDARY: keeps them, so objects survive between runs.
 .SECONDARY:
 
-.PHONY: all release balance speed ticks camera alarm fight window web test-window run-window-smoke test run-tests test-threads run-thread-tests test-slow run-slow-tests install uninstall \
+.PHONY: all release balance speed ticks snapshots camera alarm fight window web test-window run-window-smoke test run-tests test-threads run-thread-tests test-slow run-slow-tests install uninstall \
 	clean

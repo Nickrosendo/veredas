@@ -74,6 +74,12 @@ bool lookthread_start(LookThread *t);
  * could not be made (memory ran out). */
 bool lookthread_sync(LookThread *t, const Sim *shown, uint64_t (*now_ms)(void),
                      uint64_t budget_ms, char *err, size_t len);
+/* Whether lookthread_sync would make a new copy now: the copy is missing, or
+ * is not the future of shown any more, or has fallen behind it, and the worker
+ * is not stepping it. Reads only shown's seed, tick and action count, so a
+ * snapshot of the world will do (snapshot.h); the copy itself, when wanted,
+ * must be made from the world. */
+bool lookthread_wants_copy(LookThread *t, const Sim *shown);
 /* The copy for the main thread to read (lookahead_pick, lookahead_quiet...),
  * or NULL when the worker is stepping it: then try again next frame. A
  * non-NULL borrow holds the lock, so it must be given back with
