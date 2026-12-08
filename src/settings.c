@@ -373,6 +373,7 @@ Settings settings_default(void)
          * sight) did not change that (2026-12-08). */
         .room_scale = 0.45f,
         .follow_help = 0.2f,
+        .territory_spare_below = 0.5f,
     };
     return s;
 }
@@ -681,6 +682,8 @@ static const SettingInfo TABLE[] = {
                                    "and founders times this (1: before rules 15)"),
     FLOAT_ROW(follow_help, 0, 0.9, "share of upkeep and of hits a followed "
                                    "creature is spared (0: no help)"),
+    FLOAT_ROW(territory_spare_below, 0, 1, "health share under which the territorial "
+                                           "drive spares a warned stranger (0: never)"),
 };
 
 int settings_count(void)

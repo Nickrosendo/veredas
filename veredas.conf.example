@@ -676,3 +676,6 @@ room_scale = 0.45
 
 # share of upkeep and of hits a followed creature is spared (0: no help) (0 to 0.9)
 follow_help = 0.2
+
+# health share under which the territorial drive spares a warned stranger (0: never) (0 to 1)
+territory_spare_below = 0.5

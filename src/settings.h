@@ -597,6 +597,11 @@ typedef struct {
      * world and the seasons still swing with the plants. 1 is the room before
      * rules 15 (about 2,000 to 3,600 animals on the 256 by 144 map). */
     float room_scale;
+    /* The territorial drive spares a warned stranger whose health is below
+     * this share of its unhurt health (rules 15): at room 0.45 its strikes
+     * were 30 % of the deaths by one hit, nearly all on the weak or
+     * starving. 0: it strikes anyone still there, as before. */
+    float territory_spare_below;
     /* The followed creature's quiet help (rules 15): while the player follows
      * it (ACTION_FOLLOW, actions.h), it pays follow_help less of its upkeep
      * and of every hit it takes. Nothing shows it. 0: no help. */

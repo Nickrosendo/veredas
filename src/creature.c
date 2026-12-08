@@ -2540,6 +2540,12 @@ static bool settle_warning(const World *w, Pool *p, int idx, const Settings *s,
     }
     uint8_t own_heading = c->heading;
     const Creature *t = &p->items[stranger];
+    /* A stranger already down to territory_spare_below of its unhurt health
+     * (wounded, or starving) is not struck: the drive chases rivals off, it
+     * does not finish the weak (rules 15). */
+    if (t->health < s->territory_spare_below * creature_max_health(t, s)) {
+        return false;
+    }
     if (face_side_cell(w, c, t->x, t->y) &&
         creature_attack_target(w, p, idx, s) == stranger) {
         act_attack(w, p, idx, s, r, false);

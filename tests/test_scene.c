@@ -596,8 +596,8 @@ static void test_known_world_pixels(void)
          * 0.45): another world, under half the animals; no drawing file
          * changed; not compared side by side. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0xf23577c0678add3fu, 0xc982066dfd7b9f4eu,
-            0xf6ab41ca0bc54eebu, 0x21dd96b12ae21db5u,
+            0xf3147cfca8e458bbu, 0xdfcef2ea3facab88u,
+            0xdf228bf24d420cb0u, 0x11e889b23b555f15u,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1670,7 +1670,7 @@ static void test_underwater_pixels(void)
      * sea animals drawn falling; compared side by side. Rules 15
      * (2026-12-08): another world, fewer animals; no drawing file changed. */
     static const uint64_t EXPECTED[3] = {
-        0x2e80326ba9ac2becu, 0x4b5f2012479607bfu, 0x3fa544215875a01eu,
+        0x3006c21b406ce3cdu, 0x6a801b7b114c4c4bu, 0x05fd2f85a28be76fu,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -2990,7 +2990,7 @@ static void test_sky_pixels(void)
      * compared side by side. Rules 15 (2026-12-08): another world, fewer
      * animals; no drawing file changed. */
     static const uint64_t EXPECTED[3] = {
-        0x93b8db78f716dc38u, 0xe5219192e8991e0eu, 0x2e9395d4ae1f6e04u,
+        0x05eb5f092f1a5313u, 0xfc1799e2e1b052b9u, 0x6a6471fc0b12ee8fu,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
