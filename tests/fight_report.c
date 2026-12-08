@@ -61,6 +61,8 @@ typedef struct {
     uint32_t start;  /* tick of the fight's first hit */
     uint32_t last;   /* tick of its latest hit */
     uint32_t fight_hits; /* landed hits in this fight so far */
+    float health;    /* health as a share of its most, at the end of the tick */
+    bool starving;   /* energy at 0 at the end of the tick */
 } Track;
 
 enum { KILL_HUNT, KILL_DRIVE, KILL_PLANT, KILL_UNKNOWN, KILL_KINDS };
@@ -137,6 +139,11 @@ int main(int argc, char **argv)
     long wound_deaths = 0, one_hit = 0, escapes = 0, ended_other = 0;
     long escapes_two = 0, deaths_two = 0, warnings = 0;
     long deadly_known = 0, underdog = 0;
+    /* The deaths by one hit, taken apart (2026-12-08): who struck, how hurt
+     * the victim was the tick before, whether it was young or starving, and
+     * whether the killer was twice its size or more, or struck from the air. */
+    long oh_kind[KILL_KINDS] = {0}, oh_health[3] = {0};
+    long oh_young = 0, oh_starving = 0, oh_big = 0, oh_air = 0;
     long killers[KILL_KINDS] = {0}, adult_killers[KILL_KINDS] = {0};
     long adult_deaths = 0, adult_wounds = 0, unread = 0;
     double adult_age = 0.0;
@@ -215,6 +222,10 @@ int main(int argc, char **argv)
                         }
                         float a = creature_size(killer, &s.set);
                         float v = creature_size(c, &s.set);
+                        if (n == 1) {
+                            oh_big += a >= 2.0f * v;
+                            oh_air += killer->up > 0;
+                        }
                         deadly_known++;
                         underdog += a < v;
                         float big = a > v ? a : v, small = a > v ? v : a;
@@ -224,6 +235,12 @@ int main(int argc, char **argv)
                         }
                     }
                     killers[kind]++;
+                    if (n == 1) {
+                        oh_kind[kind]++;
+                        oh_health[k->health >= 0.9f ? 0 : k->health >= 0.5f ? 1 : 2]++;
+                        oh_young += !adult;
+                        oh_starving += k->starving;
+                    }
                     if (adult) {
                         adult_killers[kind]++;
                     }
@@ -245,6 +262,8 @@ int main(int argc, char **argv)
                 }
                 k->hits = c->hits_taken;
                 k->age = c->age;
+                k->health = c->health / creature_max_health(c, &s.set);
+                k->starving = c->energy <= 0.0f;
                 meat += c->level >= LEVEL_MEAT;
 #if VEREDAS_RULES >= 14
                 /* A warning given this very tick. */
@@ -289,6 +308,12 @@ int main(int argc, char **argv)
            wound_deaths, share(by_hits[0], wound_deaths), share(by_hits[1], wound_deaths),
            share(by_hits[2], wound_deaths), share(by_hits[3], wound_deaths), by_hits[4],
            n_lengths, escapes, ended_other, unread);
+    printf("ONEHIT deaths %ld hunting %ld territory %ld plant %ld unknown %ld | "
+           "health before: 90%%+ %ld 50-90%% %ld under 50%% %ld | young %ld starving %ld "
+           "killer twice its size %ld from the air %ld\n",
+           one_hit, oh_kind[KILL_HUNT], oh_kind[KILL_DRIVE], oh_kind[KILL_PLANT],
+           oh_kind[KILL_UNKNOWN], oh_health[0], oh_health[1], oh_health[2], oh_young,
+           oh_starving, oh_big, oh_air);
     printf("KILLERS all");
     for (int k = 0; k < KILL_KINDS; k++) {
         printf(" %s %ld (%.1f %%)", KILL_NAMES[k], killers[k],
