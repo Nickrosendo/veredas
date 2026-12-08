@@ -1818,7 +1818,8 @@ static void test_drawing_large_leaves_fingerprint_equal(void)
 }
 
 /* How many pixels scene_draw_names changes on a magenta canvas. */
-static int name_pixels(Sim *s, Camera *cam, const Creature *followed)
+static int name_pixels(Sim *s, Camera *cam, const Creature *followed,
+                       const Creature *storied)
 {
     Scene sc;
     CHECK(scene_init(&sc, s));
@@ -1827,7 +1828,7 @@ static int name_pixels(Sim *s, Camera *cam, const Creature *followed)
     CHECK(canvas_init(&c, cam->view_w, cam->view_h));
     uint32_t magenta = canvas_rgb(255, 0, 255);
     canvas_fill(&c, magenta);
-    scene_draw_names(&sc, &c, cam, s, followed, 0.0f, 0, 0);
+    scene_draw_names(&sc, &c, cam, s, followed, storied, 0.0f, 0, 0);
     int changed = 0;
     for (int i = 0; i < c.w * c.h; i++) {
         changed += c.px[i] != magenta;
@@ -1837,39 +1838,46 @@ static int name_pixels(Sim *s, Camera *cam, const Creature *followed)
     return changed;
 }
 
-/* A giant's name shows under it at Normal zoom, not at Far; an ordinary body
- * gets one only while followed. */
-static void test_names_beside_giants(void)
+/* Only two creatures are named: the followed one and the one whose life
+ * story is open, at Normal zoom, not at Far. A giant gets no name for being a
+ * giant. Underwater a land animal's story names nothing, unless it is
+ * followed; a sea animal's does. */
+static void test_names_only_followed_and_story(void)
 {
     Sim s;
     make_empty_sim(&s, 64, 64);
     int slot = place_body(&s, 32, 32, 6.0f);
+    Creature *cr = &s.pool.items[slot];
     Camera cam;
     camera_init(&cam, 64, 64, VIEW_W, VIEW_H);
     camera_centre_on(&cam, 32.5f, 32.5f);
-    CHECK(name_pixels(&s, &cam, NULL) == 0); /* not a giant yet */
-    s.pool.items[slot].tally.flags |= TALLY_GIANT;
-    CHECK(name_pixels(&s, &cam, NULL) > 0);
+    CHECK(name_pixels(&s, &cam, NULL, NULL) == 0);
+    cr->tally.flags |= TALLY_GIANT;
+    CHECK(name_pixels(&s, &cam, NULL, NULL) == 0); /* a giant, unnamed */
+    CHECK(name_pixels(&s, &cam, cr, NULL) > 0);    /* followed */
+    CHECK(name_pixels(&s, &cam, NULL, cr) > 0);    /* its story open */
+    /* Followed with its story open: one name, not two. */
+    CHECK(name_pixels(&s, &cam, cr, cr) == name_pixels(&s, &cam, cr, NULL));
     cam.zoom = CAMERA_FAR;
-    CHECK(name_pixels(&s, &cam, NULL) == 0);
+    CHECK(name_pixels(&s, &cam, cr, cr) == 0);
     cam.zoom = CAMERA_NORMAL;
-    /* Underwater a land giant is on another level: no name, unless followed;
-     * a sea giant keeps its name there. */
     cam.level = LEVEL_UNDERWATER;
-    CHECK(name_pixels(&s, &cam, NULL) == 0);
-    CHECK(name_pixels(&s, &cam, &s.pool.items[slot]) > 0);
-    s.pool.items[slot].genome.g[GENE_SWIM] = 1.0f;
-    CHECK(name_pixels(&s, &cam, NULL) > 0);
-    s.pool.items[slot].genome.g[GENE_SWIM] = 0.0f;
+    CHECK(name_pixels(&s, &cam, NULL, cr) == 0);
+    CHECK(name_pixels(&s, &cam, cr, NULL) > 0);
+    cr->genome.g[GENE_SWIM] = 1.0f;
+    CHECK(name_pixels(&s, &cam, NULL, cr) > 0);
+    cr->genome.g[GENE_SWIM] = 0.0f;
     cam.level = LEVEL_SURFACE;
-    s.pool.items[slot].tally.flags = 0;
-    CHECK(name_pixels(&s, &cam, &s.pool.items[slot]) > 0);
+    /* A story of a life that has ended names nobody. */
+    cr->alive = false;
+    CHECK(name_pixels(&s, &cam, NULL, cr) == 0);
     sim_free(&s);
 }
 
 /* The names drawn on a magenta canvas, into c (made here, freed by the
  * caller), and how many pixels they changed. */
-static int names_on(Sim *s, Camera *cam, const Creature *followed, Canvas *c)
+static int names_on(Sim *s, Camera *cam, const Creature *followed,
+                    const Creature *storied, Canvas *c)
 {
     Scene sc;
     CHECK(scene_init(&sc, s));
@@ -1877,7 +1885,7 @@ static int names_on(Sim *s, Camera *cam, const Creature *followed, Canvas *c)
     CHECK(canvas_init(c, cam->view_w, cam->view_h));
     uint32_t magenta = canvas_rgb(255, 0, 255);
     canvas_fill(c, magenta);
-    scene_draw_names(&sc, c, cam, s, followed, 0.0f, 0, 0);
+    scene_draw_names(&sc, c, cam, s, followed, storied, 0.0f, 0, 0);
     int changed = 0;
     for (int i = 0; i < c->w * c->h; i++) {
         changed += c->px[i] != magenta;
@@ -1886,33 +1894,28 @@ static int names_on(Sim *s, Camera *cam, const Creature *followed, Canvas *c)
     return changed;
 }
 
-/* Two giants side by side, whose names under them would run into each
- * other: both names show and none covers the other (each name is a solid box,
- * so the two together change exactly as many pixels as each alone), and the
- * followed one keeps its place under its body, as when it is alone. */
+/* Two creatures side by side, one followed and the other's story open,
+ * whose names under them would run into each other: both names show and none
+ * covers the other (each name is a solid box, so the two together change
+ * exactly as many pixels as each alone), and the followed one keeps its place
+ * under its body, as when it is alone. */
 static void test_names_never_overlap(void)
 {
     Sim s;
     make_empty_sim(&s, 64, 64);
     int a = place_body(&s, 32, 32, 6.0f);
     int b = place_body(&s, 33, 32, 6.0f);
+    const Creature *ca = &s.pool.items[a], *cb = &s.pool.items[b];
     Camera cam;
     camera_init(&cam, 64, 64, VIEW_W, VIEW_H);
     camera_centre_on(&cam, 32.5f, 32.5f);
     Canvas both, alone_a, alone_b;
-    s.pool.items[a].tally.flags |= TALLY_GIANT;
-    int count_a = names_on(&s, &cam, NULL, &alone_a);
-    s.pool.items[a].tally.flags = 0;
-    s.pool.items[b].tally.flags |= TALLY_GIANT;
-    int count_b = names_on(&s, &cam, NULL, &alone_b);
-    s.pool.items[a].tally.flags |= TALLY_GIANT;
-    int count_both = names_on(&s, &cam, NULL, &both);
+    int count_a = names_on(&s, &cam, NULL, ca, &alone_a);
+    int count_b = names_on(&s, &cam, cb, NULL, &alone_b);
+    int count_both = names_on(&s, &cam, cb, ca, &both);
     CHECK(count_a > 0 && count_b > 0);
     CHECK(count_both == count_a + count_b);
-    canvas_free(&both);
     /* Followed, b's name is where it is alone, whoever stands beside it. */
-    count_both = names_on(&s, &cam, &s.pool.items[b], &both);
-    CHECK(count_both == count_a + count_b);
     uint32_t magenta = canvas_rgb(255, 0, 255);
     int moved = 0;
     for (int i = 0; i < both.w * both.h; i++) {
@@ -3089,7 +3092,7 @@ int main(void)
     test_giant_over_map_edge();
     test_scars_follow_recent_hits();
     test_drawing_large_leaves_fingerprint_equal();
-    test_names_beside_giants();
+    test_names_only_followed_and_story();
     test_names_never_overlap();
     test_water_meets_across_the_wrap();
     test_bare_in_autumn();

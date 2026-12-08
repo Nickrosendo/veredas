@@ -86,8 +86,8 @@ speeds up through 5, 10, 15, 30, 60 and 120, and `--speed` starts at any of them
 
 When a creature first grows to giant size (`giant_size`, 6 by default) the title
 line announces it, with its name, family and year, for ten seconds; `j` jumps to
-it. At the two closest zooms, every living giant and the followed creature have
-their names under them.
+it. At the two closest zooms, the followed creature and the one whose life story
+page is open (`l`) have their names under them; nobody else is named.
 
 | Key or mouse | What it does |
 |---|---|

@@ -134,7 +134,9 @@ faster machine should do as well or better.
   on the indented line below. Nothing should run off the panel's edge.
 - **Notices and years.** The year in the notices list (`e`) matches the
   title bar's year when it happened. Years count from 0.
-- **Names on the map.** Labels may sit close together but do not overlap.
+- **Names on the map.** Only the followed creature and the one whose life
+  story is open (`l`) are named; the two labels may sit close together but do
+  not overlap.
 - **Underwater and sky.** No visible seams or lines between tiles in the
   water or the clouds.
 - **A gift.** In the comparison (`v`), the row "wings 0.90 given" counts the

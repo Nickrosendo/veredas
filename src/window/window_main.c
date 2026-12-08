@@ -2555,8 +2555,15 @@ static void draw_frame(App *a, float fraction)
                     a->weather_fx_kind, a->weather_fx, a->weather_fx_ms);
     scene_draw_cursor(&a->scene, &a->canvas, &a->camera, screen_world(a), followed,
                       fraction, l->view_x, l->view_y);
+    /* The life story page's creature is named too, followed or not (the
+     * most notable life, say, while following nobody); while it lives. */
+    const Creature *storied = NULL;
+    if (a->page.open && !world_away(a)) {
+        int story_slot = life_find_slot(screen_world(a), a->page.id);
+        storied = story_slot >= 0 ? &screen_world(a)->pool.items[story_slot] : NULL;
+    }
     scene_draw_names(&a->scene, &a->canvas, &a->camera, screen_world(a), followed,
-                     fraction, l->view_x, l->view_y);
+                     storied, fraction, l->view_x, l->view_y);
     /* A camera's cut to another level: the map darkens, and lightens again. */
     int fade = levels_fade_keep(&a->levels, a->last_ms);
     if (fade < 256) {
