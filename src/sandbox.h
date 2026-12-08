@@ -36,6 +36,9 @@ enum { SANDBOX_DID_NONE, SANDBOX_DID_TRAIT, SANDBOX_DID_WEATHER, SANDBOX_DID_SKI
 /* The steps the setup screen offers: how many times a body trait's usual
  * change (trait_mutation_scale), and the chance a change is a jump. */
 enum { SANDBOX_WILD_STEPS = 6, SANDBOX_JUMP_STEPS = 5 };
+/* And how much room for animals (room_scale): SANDBOX_ROOM_STEPS steps, each
+ * with the number of animals a 256 by 144 world holds at it, about. */
+enum { SANDBOX_ROOM_STEPS = 5 };
 
 /* The step of the trait menu's value: , and . move it by this. */
 #define SANDBOX_VALUE_STEP 0.05f
@@ -73,6 +76,8 @@ typedef struct {
      * the genes that may jump, as bits of jump_genes (settings.h). */
     int wild_step, jump_step;
     int jump_genes;
+    int room_step;     /* room for animals, a step into the table in sandbox.c */
+    bool follow_help;  /* the quiet help for the creature followed */
     WeatherWatch weather;
     int did;          /* a SANDBOX_DID_ value, for the last key only */
     /* The setup screen is holding a world that has not started: its
@@ -85,7 +90,8 @@ typedef struct {
 /* Opens the setup screen at the values set has now (the nearest steps). */
 void sandbox_open_setup(Sandbox *b, const Settings *set);
 /* Writes the setup screen's choices into set: trait_mutation_scale,
- * jump_chance and jump_genes. */
+ * jump_chance, jump_genes, room_scale, and follow_help (its default when on,
+ * 0 when off). */
 void sandbox_setup_apply(const Sandbox *b, Settings *set);
 
 /* Handles a key: m switches modes in either; the rest only in Sandbox. The
@@ -120,6 +126,8 @@ void sandbox_weather_forget(Sandbox *b);
 int sandbox_skip_years(int i);
 float sandbox_wild_scale(int step);
 float sandbox_jump_chance(int step);
+float sandbox_room_scale(int step);
+int sandbox_room_animals(int step); /* about how many animals, 256 by 144 */
 
 /* The keys line for the bottom of the window. */
 const char *sandbox_help(const Sandbox *b);

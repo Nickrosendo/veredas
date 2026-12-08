@@ -436,7 +436,14 @@ typedef struct {
      * whether a level key won over the followed animal's level, and the fade
      * of a camera's cut between levels. */
     LevelFollow levels;
+    /* Whom this window last told the world it follows (actions_follow), or
+     * FOLLOW_UNSENT when the world on screen is new and has not been told. */
+    uint32_t follow_sent;
 } App;
+
+/* App.follow_sent before the shown world has been told anything: no id, and
+ * not NOBODY_FOLLOWED either, so the next frame tells it. */
+#define FOLLOW_UNSENT (UINT32_MAX - 1u)
 
 static WorldTop top_of(const Sim *s)
 {
@@ -519,6 +526,9 @@ static void shown_moved(App *a, uint64_t moved)
  * have changed (snapshot_whole). */
 static void world_changed(App *a, bool whole)
 {
+    if (whole) {
+        a->follow_sent = FOLLOW_UNSENT; /* another world: tell it afresh */
+    }
     uint64_t before = screen_world(a)->tick;
     if (!tickthread_refresh(&a->tick, whole)) {
         platform_error("out of memory for the picture of the world");
@@ -3024,6 +3034,27 @@ static void prelude_frame(App *a)
 }
 
 /*
+ * Whom the window follows, told to the world as an action (actions_follow)
+ * whenever it changes: a click, Tab, Esc, the Documentary camera's own pick
+ * or a death alike, so the follow help (settings.h) is in the world's log and
+ * a code or a save replays it. Taking the world back waits for the tick under
+ * way, at most one; follows change a few times a minute.
+ */
+static void sync_follow(App *a)
+{
+    uint32_t want = a->inspect.following ? a->inspect.id : NOBODY_FOLLOWED;
+    if (want == a->follow_sent) {
+        return;
+    }
+    if (a->prelude.active && a->sandbox.menu == SANDBOX_MENU_SETUP) {
+        return; /* the world has not started: nobody to follow yet */
+    }
+    claim_world(a);
+    (void)actions_follow(&a->sim, want);
+    a->follow_sent = want;
+}
+
+/*
  * The running world's ticks for this frame, on the world's own thread
  * (tickthread.h). The world is given to it (once, or again after this thread
  * took it back), a frame's worth is added to what is owed, and the newest
@@ -3136,6 +3167,7 @@ static void app_frame(void *arg)
             3 * NOTICE_FRAMES);
         a->idle_frames = LOOK_IDLE_FRAMES - 5 * FRAMES_PER_SECOND;
     }
+    sync_follow(a);
     if (a->prelude.active && a->sandbox.menu == SANDBOX_MENU_SETUP) {
         /* The setup screen holds the ancestors: Enter starts them with its
          * rules, Esc as they were. Said on the top line, every frame, so the
@@ -3469,6 +3501,7 @@ int main(int argc, char **argv)
      * stack, and starts as all zeros. */
     static App app;
     app.opt = &opt;
+    app.follow_sent = FOLLOW_UNSENT;
     ui_init(&app.ui);
     app.paused = opt.paused;
     app.until = until;

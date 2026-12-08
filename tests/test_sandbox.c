@@ -215,6 +215,33 @@ static void test_setup_screen(void)
     CHECK(after.jump_chance == 0.05f);
     CHECK(after.jump_genes == 1 << GENE_ARMOUR);
 
+    CHECK(after.room_scale == set.room_scale);  /* untouched: the default */
+    CHECK(after.follow_help == set.follow_help);
+
+    /* Room for animals and the follow help (rules 15), and the screen opens
+     * in Documentary too. */
+    b.on = false;
+    CHECK(press(&b, &s, 'u', NULL) == SANDBOX_TAKEN);
+    CHECK(b.menu == SANDBOX_MENU_SETUP);
+    CHECK(press(&b, &s, ']', NULL) == SANDBOX_TAKEN); /* more animals */
+    CHECK(press(&b, &s, 'h', NULL) == SANDBOX_TAKEN); /* help off */
+    CHECK(sandbox_menu_lines(&b, &s, 0, lines, SKIP_LINES) > 0);
+    CHECK(strstr(lines[3], "about 1000") != NULL);
+    CHECK(strstr(lines[4], "[ ]") != NULL);
+    CHECK(press(&b, &s, '\r', NULL) == SANDBOX_RESTART);
+    sandbox_setup_apply(&b, &after);
+    CHECK(after.room_scale == 0.4f);
+    CHECK(after.follow_help == 0.0f);
+    CHECK(press(&b, &s, 'u', NULL) == SANDBOX_TAKEN);
+    CHECK(press(&b, &s, '[', NULL) == SANDBOX_TAKEN);
+    CHECK(press(&b, &s, '[', NULL) == SANDBOX_TAKEN);
+    /* opened again from the world's settings: the help is on there */
+    CHECK(press(&b, &s, '\r', NULL) == SANDBOX_RESTART);
+    sandbox_setup_apply(&b, &after);
+    CHECK(after.room_scale == 0.1f);
+    CHECK(after.follow_help == settings_default().follow_help);
+    b.on = true;
+
     /* Esc leaves the world as it is. */
     CHECK(press(&b, &s, 'u', NULL) == SANDBOX_TAKEN);
     CHECK(press(&b, &s, KEY_ESCAPE, NULL) == SANDBOX_TAKEN);

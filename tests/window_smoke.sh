@@ -181,14 +181,27 @@ if [ $HAVE_VEREDAS -eq 1 ]; then
     esac
 fi
 
-# 7. The life story page and jumping to a giant are only looking: pressing l, j,
-# Esc and l again leaves the world exactly as a run without keys. Each run's
-# keys come in its last frames, so the screenshot shows the page open.
+# 7. The life story page and jumping to a giant are only looking, but for the
+# follow help (rules 15): j follows the giant, a follow is an action in the
+# world's log, and the one followed is quietly helped. With the help off,
+# pressing l, j, Esc and l again leaves the world exactly as a run without
+# keys; with it on (the default), j changes the world. Each run's keys come in
+# its last frames, so the screenshot shows the page open.
+printf 'follow_help = 0\n' > "$TMP/no_help.conf"
+unhelped=$("$OUT/veredas-window" --seed 3 --size 64x32 --speed 30 --frames 500 \
+    --config "$TMP/no_help.conf" --checksum) ||
+    fail "the run without the follow help failed"
 keyed=$("$OUT/veredas-window" --seed 3 --size 64x32 --speed 30 --frames 500 \
-    --keys "ljlj" --screenshot "$TMP/page.ppm" --checksum) ||
+    --config "$TMP/no_help.conf" --keys "ljlj" --screenshot "$TMP/page.ppm" \
+    --checksum) ||
     fail "the run with --keys failed"
-[ -n "$keyed" ] && [ "$keyed" = "$window" ] ||
-    fail "pressing l and j changed the world: '$keyed' against '$window'"
+[ -n "$keyed" ] && [ "$keyed" = "$unhelped" ] ||
+    fail "pressing l and j changed the world: '$keyed' against '$unhelped'"
+helped=$("$OUT/veredas-window" --seed 3 --size 64x32 --speed 30 --frames 500 \
+    --keys "ljlj" --checksum) ||
+    fail "the run with --keys and the follow help failed"
+[ -n "$helped" ] && [ "$helped" != "$window" ] ||
+    fail "following with the help on left the world unchanged: '$helped'"
 [ "$(head -c 16 "$TMP/page.ppm" | tr '\n' ' ')" = "P6 1280 720 255 " ] ||
     fail "the screenshot with the page open has the wrong header"
 if [ $HAVE_VEREDAS -eq 1 ]; then

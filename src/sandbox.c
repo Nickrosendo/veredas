@@ -23,6 +23,11 @@ static const float WILD_STEPS[SANDBOX_WILD_STEPS] = {0.5f, 1.0f, 2.0f, 3.0f,
                                                      5.0f, 10.0f};
 static const float JUMP_STEPS[SANDBOX_JUMP_STEPS] = {0.01f, 0.02f, 0.05f,
                                                      0.1f, 0.2f};
+/* Room for animals: 0.2 is the default (settings.c); 1 the room before rules
+ * 15. Beside each, the animals a 256 by 144 world held on average over years
+ * 1 to 23 at it, rounded, on seeds 1 to 5 (study 2026-12-08). */
+static const float ROOM_STEPS[SANDBOX_ROOM_STEPS] = {0.1f, 0.2f, 0.4f, 0.7f, 1.0f};
+static const int ROOM_ANIMALS[SANDBOX_ROOM_STEPS] = {250, 500, 1000, 1700, 2500};
 
 /* The browser demo (the player agency design, section 9) keeps weather only:
  * this says so when a cut tool's key is pressed. #ifdef keeps it out of the
@@ -218,6 +223,16 @@ float sandbox_wild_scale(int step)
     return WILD_STEPS[held(step, SANDBOX_WILD_STEPS)];
 }
 
+float sandbox_room_scale(int step)
+{
+    return ROOM_STEPS[held(step, SANDBOX_ROOM_STEPS)];
+}
+
+int sandbox_room_animals(int step)
+{
+    return ROOM_ANIMALS[held(step, SANDBOX_ROOM_STEPS)];
+}
+
 float sandbox_jump_chance(int step)
 {
     return JUMP_STEPS[held(step, SANDBOX_JUMP_STEPS)];
@@ -243,6 +258,8 @@ void sandbox_open_setup(Sandbox *b, const Settings *set)
                            set->trait_mutation_scale);
     b->jump_step = nearest(JUMP_STEPS, SANDBOX_JUMP_STEPS, set->jump_chance);
     b->jump_genes = set->jump_genes;
+    b->room_step = nearest(ROOM_STEPS, SANDBOX_ROOM_STEPS, set->room_scale);
+    b->follow_help = set->follow_help > 0.0f;
 }
 
 void sandbox_setup_apply(const Sandbox *b, Settings *set)
@@ -250,6 +267,9 @@ void sandbox_setup_apply(const Sandbox *b, Settings *set)
     set->trait_mutation_scale = WILD_STEPS[b->wild_step];
     set->jump_chance = JUMP_STEPS[b->jump_step];
     set->jump_genes = b->jump_genes;
+    set->room_scale = ROOM_STEPS[b->room_step];
+    /* On: the default's help, whatever a settings file had; off: none. */
+    set->follow_help = b->follow_help ? settings_default().follow_help : 0.0f;
 }
 
 static int setup_key(Sandbox *b, int key)
@@ -267,6 +287,12 @@ static int setup_key(Sandbox *b, int key)
         b->jump_step--;
     } else if ((key == '+' || key == '=') && b->jump_step < SANDBOX_JUMP_STEPS - 1) {
         b->jump_step++;
+    } else if (key == '[' && b->room_step > 0) {
+        b->room_step--;
+    } else if (key == ']' && b->room_step < SANDBOX_ROOM_STEPS - 1) {
+        b->room_step++;
+    } else if (key == 'h' || key == 'H') {
+        b->follow_help = !b->follow_help;
     } else if (key == KEY_ENTER) {
         b->menu = SANDBOX_MENU_NONE;
         return SANDBOX_RESTART;
@@ -315,6 +341,14 @@ int sandbox_key(Sandbox *b, Sim *s, int key, const Creature *followed,
 #endif
         return SANDBOX_TAKEN;
     }
+#ifndef VEREDAS_DEMO
+    /* The setup screen in either mode (rules 15): how many animals and the
+     * follow help are a watcher's choices too. */
+    if (key == 'u' || key == 'U') {
+        sandbox_open_setup(b, &s->set);
+        return SANDBOX_TAKEN;
+    }
+#endif
     if (!b->on) {
         return SANDBOX_IGNORED;
     }
@@ -324,10 +358,6 @@ int sandbox_key(Sandbox *b, Sim *s, int key, const Creature *followed,
         return not_in_demo(notice, size);
     }
 #endif
-    if (key == 'u' || key == 'U') {
-        sandbox_open_setup(b, &s->set);
-        return SANDBOX_TAKEN;
-    }
     if (key == 'g' || key == 'G') {
         if (followed == NULL) {
             snprintf(notice, size, "click a creature first, then g");
@@ -367,17 +397,21 @@ bool sandbox_skip_step(Sandbox *b, Sim *s, uint64_t (*now_ms)(void),
 static int setup_lines(const Sandbox *b, char lines[][SKIP_COLS], int max)
 {
     int n = 0;
-    if (max < ACTIONS_GIVABLE_COUNT + 6) {
+    if (max < ACTIONS_GIVABLE_COUNT + 8) {
         return 0; /* the screen is all or nothing */
     }
-    snprintf(lines[n++], SKIP_COLS, "A new start: how bodies change from "
-                                    "parent to young");
+    snprintf(lines[n++], SKIP_COLS, "A new start: how many animals, and how "
+                                    "bodies change from parent to young");
     snprintf(lines[n++], SKIP_COLS, " wildness  x%.1f  (, and . change it; "
                                     "1 is nature's own)",
              (double)WILD_STEPS[b->wild_step]);
     snprintf(lines[n++], SKIP_COLS, " jumps     %.0f %% of changes  "
                                     "(- and + change it)",
              (double)(JUMP_STEPS[b->jump_step] * 100.0f));
+    snprintf(lines[n++], SKIP_COLS, " animals   about %d  ([ and ] change it)",
+             ROOM_ANIMALS[b->room_step]);
+    snprintf(lines[n++], SKIP_COLS, " [%c] help the one I follow, quietly  (h)",
+             b->follow_help ? 'x' : ' ');
     snprintf(lines[n++], SKIP_COLS, " traits that may jump to any value:");
     for (int i = 0; i < ACTIONS_GIVABLE_COUNT; i++) {
         int gene = ACTIONS_GIVABLE[i];

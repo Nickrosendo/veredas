@@ -80,10 +80,10 @@ static int menu_height(int menu)
     case SANDBOX_MENU_WEATHER:
         return title + (WEATHER_COUNT - 1) * (ROW + TEXT_H + 4) + PAD;
     case SANDBOX_MENU_SKIP: return title + 2 * ROW + PAD;
-    /* wildness, jumps, the heading, the traits, half a row of air, the two
-     * buttons */
+    /* animals, the follow help, wildness, jumps, the heading, the traits,
+     * half a row of air, the two buttons */
     case SANDBOX_MENU_SETUP:
-        return title + (3 + ACTIONS_GIVABLE_COUNT) * ROW + ROW / 2 + ROW + PAD;
+        return title + (5 + ACTIONS_GIVABLE_COUNT) * ROW + ROW / 2 + ROW + PAD;
     default: return 0;
     }
 }
@@ -162,16 +162,15 @@ static void draw_skip(Ui *u, Canvas *c, int x, int y)
     line(c, x + PAD, row + ROW, "20 years takes a minute or two");
 }
 
-/* A row of the setup's traits: a button with a checkbox drawn in its left end. */
-static void check_row(Ui *u, Canvas *c, int x, int y, int i, bool checked)
+/* A button of width w with a checkbox drawn in its left end. */
+static void check_button(Ui *u, Canvas *c, int x, int y, int w, const char *label,
+                         const char *tip, int key, bool checked)
 {
-    char word[48], tip[48];
-    const char *gene = actions_gene_name(ACTIONS_GIVABLE[i]);
+    char word[64];
     /* Six spaces: the checkbox's room, the font's space being 4 pixels. */
-    snprintf(word, sizeof(word), "      %d %s", i + 1, gene);
-    snprintf(tip, sizeof(tip), "%s may jump (%d)", gene, i + 1);
-    UiButton btn = {-1, word, tip, '1' + i, false, false, true};
-    ui_button_sized(u, c, x, y, 200, &btn);
+    snprintf(word, sizeof(word), "      %s", label);
+    UiButton btn = {-1, word, tip, key, false, false, true};
+    ui_button_sized(u, c, x, y, w, &btn);
     int bx = x + 4, by = y + 5;
     ui_box(c, bx, by, MENU_CHECK_SIZE, MENU_CHECK_SIZE, px_of(PALETTE_TEXT_BACKGROUND),
            px_of(PALETTE_SANDBOX_EDGE));
@@ -181,15 +180,36 @@ static void check_row(Ui *u, Canvas *c, int x, int y, int i, bool checked)
     }
 }
 
+/* A row of the setup's traits. */
+static void check_row(Ui *u, Canvas *c, int x, int y, int i, bool checked)
+{
+    char label[48], tip[48];
+    const char *gene = actions_gene_name(ACTIONS_GIVABLE[i]);
+    snprintf(label, sizeof(label), "%d %s", i + 1, gene);
+    snprintf(tip, sizeof(tip), "%s may jump (%d)", gene, i + 1);
+    check_button(u, c, x, y, 200, label, tip, '1' + i, checked);
+}
+
 static void draw_setup(Ui *u, Canvas *c, int x, int y, const Sandbox *b)
 {
     int h = menu_height(SANDBOX_MENU_SETUP);
     int row = frame(u, c, x, y, h,
-                    b->before_start ? "Before the world starts: how bodies change"
-                                    : "A new start: how bodies change",
+                    b->before_start ? "Before the world starts"
+                                    : "A new start",
                     false);
     char text[64];
     int at = x + PAD;
+    at += word_button(u, c, at, row, "-", "fewer animals ([)", '[', false) + 4;
+    at += word_button(u, c, at, row, "+", "more animals (])", ']', false) + 8;
+    snprintf(text, sizeof(text), "animals: about %d",
+             sandbox_room_animals(b->room_step));
+    line(c, at, row, text);
+    row += ROW;
+    check_button(u, c, x + PAD, row, 260, "help the one I follow, quietly",
+                 "the creature you follow gets by a little easier (h)", 'h',
+                 b->follow_help);
+    row += ROW;
+    at = x + PAD;
     at += word_button(u, c, at, row, "-", "less wild (,)", ',', false) + 4;
     at += word_button(u, c, at, row, "+", "wilder (.)", '.', false) + 8;
     snprintf(text, sizeof(text), "wildness x%.1f (1 is nature's own)",
