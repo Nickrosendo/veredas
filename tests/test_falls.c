@@ -173,10 +173,22 @@ static void test_fallbacks(void)
         CHECK(art_fallback(a) == a);
     }
     BodyTraits t = {0};
-    /* No species has fight art yet: every one falls back. */
+    /* A species without a fight clip falls back. The public build has none;
+     * a pack with fight clips (make CONTENT=...) shows its own, or the
+     * fallback where the body is drawn in parts. */
     for (int sp = 0; sp < SPECIES_COUNT; sp++) {
-        CHECK(art_action(sp, ACTION_FALL, &t) == ACTION_SLEEP);
-        CHECK(art_action(sp, ACTION_STANCE, &t) == ACTION_REST);
+        if (art_clip(sp, ACTION_FALL, &t) == NULL) {
+            CHECK(art_action(sp, ACTION_FALL, &t) == ACTION_SLEEP);
+        } else {
+            int a = art_action(sp, ACTION_FALL, &t);
+            CHECK(a == ACTION_FALL || a == ACTION_SLEEP);
+        }
+        if (art_clip(sp, ACTION_STANCE, &t) == NULL) {
+            CHECK(art_action(sp, ACTION_STANCE, &t) == ACTION_REST);
+        } else {
+            int a = art_action(sp, ACTION_STANCE, &t);
+            CHECK(a == ACTION_STANCE || a == ACTION_REST);
+        }
         CHECK(art_action(sp, ACTION_WALK, &t) == ACTION_WALK);
     }
 }
