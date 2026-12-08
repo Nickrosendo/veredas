@@ -84,7 +84,9 @@ static int changing(unsigned flags, const char **lines, int max)
         buttons(lines, max, &n);
         return n;
     }
-    add(lines, max, &n, "  g          give the one followed a trait");
+    add(lines, max, &n, "  g          give the one followed a trait: body,");
+    add(lines, max, &n, "             senses, diet, behaviour or a bundle");
+    add(lines, max, &n, "             (Tab or [ ] the group, 1-7 the trait)");
     add(lines, max, &n, "  k          skip 1, 5 or 20 years ahead, then see");
     add(lines, max, &n, "             what happened (Esc stops)");
     add(lines, max, &n, "  x          split the world in two to compare;");

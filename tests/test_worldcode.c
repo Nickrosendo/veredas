@@ -117,6 +117,9 @@ static void test_follows_replay(void)
     if (second != first) {
         CHECK(actions_follow(&s, second));
     }
+    /* A gift of several genes (ACTION_GIFT) in the same tick as a follow:
+     * both kinds go into the code and replay. */
+    CHECK(actions_give_gift(&s, second, GIFT_PACK_HUNTER, 0.0f));
     for (int i = 0; i < 150; i++) {
         sim_step(&s);
     }
@@ -131,7 +134,7 @@ static void test_follows_replay(void)
     WorldCode code;
     char err[128];
     CHECK(worldcode_read(text, &code, err, sizeof(err)));
-    CHECK(code.log.count == 2); /* the gift and the drought */
+    CHECK(code.log.count == 3); /* the trait, the drought, the pack hunter */
     CHECK(code.follows.count == s.follows.count && code.follows.count >= 2);
     worldcode_free(&code);
     Sim again;

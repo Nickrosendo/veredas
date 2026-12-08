@@ -59,6 +59,7 @@ bash tests/playtest.sh click 233 437              # a creature you saw there
 bash tests/playtest.sh crop card 160x400+1120+20  # its card, on the right
 bash tests/playtest.sh key x                      # split the world in two
 bash tests/playtest.sh key g w                    # give it wings (g, then a trait)
+bash tests/playtest.sh key g Tab Tab 9 Return     # a meat diet (the diet group, the slider's end)
 bash tests/playtest.sh key space
 bash tests/playtest.sh wait 45
 bash tests/playtest.sh key v                      # compare the two halves
@@ -102,7 +103,7 @@ playtest uses:
 | `x` | Sandbox: split the world in two |
 | `Tab` | Sandbox, after a split: show the other half |
 | `v` | Sandbox, after a split: the two halves side by side |
-| `g` | Sandbox: give the followed creature a trait. In the menu, `1` to `7` choose a trait (the slider starts at the creature's own value); `comma` / `period` move the slider, `0` and `9` set it to 0 or 1; `Return` gives it. `w` gives wings and `s` a sea body at once. A trait chosen but not given changes nothing |
+| `g` | Sandbox: give the followed creature a trait. The menu has five groups, `body` (`1` size, `2` armour, `3` horn, `4` swimming, `5` long legs, `6` speed, `7` lifespan), `senses` (`1` sight, `2` night eyes), `diet` (`1` diet: one slider, 0 leaf, 0.5 fruit, 1 meat; past 0.75 it hunts), `behaviour` (`1` temper, `2` learning, `3` memory) and `bundles` (`1` Pack hunter, `2` Armoured grazer, `3` Night stalker, each one gift of several genes); `Tab` or `]` the next group, `[` the one before, or click a group's button. The digits choose in the group shown (the slider starts at the creature's own value); `comma` / `period` move the slider, `0` and `9` set it to 0 or 1; `Return` gives it. `w` gives wings and `s` a sea body at once. A trait chosen but not given changes nothing |
 
 ## What good looks like
 
@@ -133,7 +134,9 @@ faster machine should do as well or better.
   on the indented line below. Nothing should run off the panel's edge.
 - **Notices and years.** The year in the notices list (`e`) matches the
   title bar's year when it happened. Years count from 0.
-- **Names on the map.** Labels may sit close together but do not overlap.
+- **Names on the map.** Only the followed creature and the one whose life
+  story is open (`l`) are named; the two labels may sit close together but do
+  not overlap.
 - **Underwater and sky.** No visible seams or lines between tiles in the
   water or the clouds.
 - **A gift.** In the comparison (`v`), the row "wings 0.90 given" counts the

@@ -73,8 +73,10 @@ static void test_give_by_keys(void)
     CHECK(b.did == SANDBOX_DID_NONE); /* moving through the menu is no verb */
     char lines[SKIP_LINES][SKIP_COLS];
     int n = sandbox_menu_lines(&b, &s, 0, lines, SKIP_LINES);
-    CHECK(n == ACTIONS_GIVABLE_COUNT + 2);
-    CHECK(strstr(lines[2], "> 2 armour") != NULL);
+    /* the title, the groups, body's seven items, the value */
+    CHECK(n == sandbox_group_size(SANDBOX_GROUP_BODY) + 3);
+    CHECK(strstr(lines[1], "[body]") != NULL);
+    CHECK(strstr(lines[3], "> 2 armour") != NULL);
     press(&b, &s, '\r', c);
     CHECK(b.did == SANDBOX_DID_TRAIT);
     CHECK(b.menu == SANDBOX_MENU_NONE);

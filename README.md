@@ -86,8 +86,8 @@ speeds up through 5, 10, 15, 30, 60 and 120, and `--speed` starts at any of them
 
 When a creature first grows to giant size (`giant_size`, 6 by default) the title
 line announces it, with its name, family and year, for ten seconds; `j` jumps to
-it. At the two closest zooms, every living giant and the followed creature have
-their names under them.
+it. At the two closest zooms, the followed creature and the one whose life story
+page is open (`l`) have their names under them; nobody else is named.
 
 | Key or mouse | What it does |
 |---|---|
@@ -106,6 +106,31 @@ their names under them.
 | `n` | a new world, after game over |
 | `s` | save, if started with `--save` |
 | `q`, the window's X | quit (and save, if started with `--save`) |
+
+### Sandbox
+
+`m` switches between Documentary, where you only watch, and Sandbox, where you
+can change the world: `w` weather for a season, `k` skip years ahead, `x` split
+the world in two and `v` compare the halves, `u` a new start with other rules
+for how bodies change. Everything you do is recorded, so a world code or a save
+replays it exactly.
+
+`g` gives the creature you follow a trait, which its young inherit. The menu
+has five groups (`Tab` or `[` `]` move between them, the digits choose inside
+one):
+
+- **body**: size, armour, horn, swimming, long legs, speed and lifespan (more
+  is a longer life); `s` gives a sea body and `w` wings at once;
+- **senses**: sight and night eyes;
+- **diet**: one slider from leaf (0) through fruit (0.5) to meat (1), setting
+  the three digestion genes together; past 0.75 the creature is a hunter;
+- **behaviour**: temper (how readily it turns on a stranger), learning and
+  memory (how long it remembers where it ate well);
+- **bundles**, each one gift of several genes: *Pack hunter* (meat diet, speed
+  and sight at least 0.75), *Armoured grazer* (leaf diet, armour at least 0.8,
+  size at least 0.7) and *Night stalker* (meat diet, full night eyes).
+
+After a split, the comparison (`v`) counts each gift's carriers in both halves.
 
 To play the window on a machine with no display, as an agent would for a
 playtest, see [docs/playtest.md](docs/playtest.md) (`tests/playtest.sh`).

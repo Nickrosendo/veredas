@@ -311,17 +311,16 @@ int skip_summary_lines(const Skip *k, const Sim *s, char lines[][SKIP_COLS],
     const ActionLog *log = &s->actions;
     for (int i = 0; i < log->count && n < max; i++) {
         const PlayerAction *a = &log->items[i];
-        if (a->kind != ACTION_TRAIT || actions_gift_repeats(log, i)) {
+        if (!actions_is_gift(a) || actions_gift_repeats(log, i)) {
             continue;
         }
-        int now = actions_carriers(s, a->gene, a->value);
+        int now = actions_entry_carriers(s, a);
+        char what[64];
+        actions_gift_phrase(a, what, sizeof(what));
         if (now == 0) {
-            snprintf(lines[n++], SKIP_COLS, "The %s you gave (%.2f) died out.",
-                     actions_gene_name(a->gene), (double)a->value);
+            snprintf(lines[n++], SKIP_COLS, "The %s died out.", what);
         } else {
-            snprintf(lines[n++], SKIP_COLS,
-                     "The %s you gave (%.2f): %d carry it now.",
-                     actions_gene_name(a->gene), (double)a->value, now);
+            snprintf(lines[n++], SKIP_COLS, "The %s: %d carry it now.", what, now);
         }
     }
     return n;
