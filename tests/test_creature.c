@@ -3754,9 +3754,9 @@ static void test_big_bites_more(void)
     p.items[i].grown = 2.0f;
     p.items[i].energy = 0.0f;
     p.items[i].genome.g[GENE_MEAT] = 1.0f;
-    carrion_add(&w, ahead, 100.0f, 2.0f);
+    carrion_add(&w, ahead, 200.0f, 2.0f); /* more than one bite (40 * 3) */
     creature_act(&w, &p, i, (Action){.kind = ACT_BITE, .hold = 1}, &s, &r);
-    CHECK(near(w.carrion[ahead], 100.0f - s.bite_meat_energy * 3.0f));
+    CHECK(near(w.carrion[ahead], 200.0f - s.bite_meat_energy * 3.0f));
     p.items[i].grown = 1000.0f;
     creature_act(&w, &p, i, (Action){.kind = ACT_BITE, .hold = 1}, &s, &r);
     CHECK(w.carrion[ahead] == 0.0f);

@@ -154,6 +154,16 @@ enum {
     SENSE_DANGER_AHEAD,
     SENSE_DANGER_RIGHT,
     SENSE_DANGER_NEAR,
+    /* The smell of prey (rules 15, "gorge, then hunt"): for a hunter by its
+     * genes (creature_is_hunter) only, all 0 for anyone else, so prey gain
+     * nothing from it. Plant-eaters within prey_smell_cells, beyond sight,
+     * each counting more the nearer it is: which way most of them lie, as
+     * SENSE_HOME_ reads, at the smell's strength times hunger, so a fed hunter
+     * is not pulled; and how near the nearest is, 1 - cells / (range + 1). */
+    SENSE_PREY_LEFT,
+    SENSE_PREY_AHEAD,
+    SENSE_PREY_RIGHT,
+    SENSE_PREY_NEAR,
     SENSE_MEMORY,
     SENSE_COUNT = SENSE_MEMORY + MEMORY_VALUES
 };

@@ -77,7 +77,7 @@ enum {
  * values, which plus a constant 1 feed NET_OUT outputs, one per action and
  * one per memory value. NET_IN must equal SENSE_COUNT and NET_OUT
  * ACT_COUNT + MEMORY_VALUES (brain.h); brain_net.c checks both when compiled. */
-#define NET_IN 78
+#define NET_IN 82
 #define NET_HIDDEN 10
 #define NET_OUT 12
 /* The parentheses matter: a macro is pasted as text, and without them

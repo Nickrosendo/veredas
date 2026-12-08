@@ -107,9 +107,10 @@
  * warns before it strikes, wounds heal faster, and a flyer that stoops grips
  * its prey, and a sea hunter's jaws hold (rules 14); then room for animals
  * cut to 0.45 by default, the follow help, and a territorial drive that
- * spares the weak (rules 15).
+ * spares the weak, and gorge then hunt: bigger meals, a
+ * hunter's smell of prey and cheap rest while digesting (rules 15).
  */
-#define SEED_7_AFTER_500 0x830965382b528f19ULL
+#define SEED_7_AFTER_500 0xf5c516e7ddb07289ULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
  * (found 2026-11-19: the runner image changed, and the old code's pin failed

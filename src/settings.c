@@ -194,7 +194,9 @@ Settings settings_default(void)
         .sight_upkeep = 0.01f,
         /* Doubled for the seasons (task 8), the design's "larger rise" for meat.
          * Measured alone it changed little: 6 worlds of 15 alive against 7. */
-        .bite_meat_energy = 16.0f,
+        /* Gorge, then hunt (rules 15): 40 from 16, and a body leaves 25 per
+         * unit of size from 10, so a kill fills a hunter for long. */
+        .bite_meat_energy = 40.0f,
         .digest_floor = 0.25f,
         .digest_upkeep = 0.025f,
         .digest_tradeoff = 0.3f,
@@ -266,7 +268,7 @@ Settings settings_default(void)
         .crowd_upkeep = 0.08f,
         .crowd_radius = 2,
         .crowd_free = 1,
-        .body_energy = 10.0f,
+        .body_energy = 25.0f, /* 10 before rules 15: gorge, then hunt */
         .carrion_decay = 0.01f,
         /* Off: at 0.002, rotting carrion slowly enriched the soil and plants
          * crept up to 17 to 20 % of it by tick 150,000. Off, they hold at 10
@@ -374,6 +376,9 @@ Settings settings_default(void)
         .room_scale = 0.45f,
         .follow_help = 0.2f,
         .territory_spare_below = 0.5f,
+        .prey_smell_cells = 12,
+        .digest_rest_ticks = 150,
+        .digest_rest_cut = 0.6f,
     };
     return s;
 }
@@ -684,6 +689,11 @@ static const SettingInfo TABLE[] = {
                                    "creature is spared (0: no help)"),
     FLOAT_ROW(territory_spare_below, 0, 1, "health share under which the territorial "
                                            "drive spares a warned stranger (0: never)"),
+    INT_ROW(prey_smell_cells, 0, 32, "how far a hunter by its genes smells plant-eaters "
+                                     "(0: no smell)"),
+    INT_ROW(digest_rest_ticks, 0, 65535, "ticks after a meal a hunter rests cheaply"),
+    FLOAT_ROW(digest_rest_cut, 0, 1, "share of resting upkeep a full meat gene saves "
+                                     "while digesting"),
 };
 
 int settings_count(void)

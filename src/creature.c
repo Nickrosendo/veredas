@@ -1219,6 +1219,63 @@ static void sense_mother(const World *w, const Pool *p, const Creature *c,
     }
 }
 
+/* The SENSE_PREY_ senses (brain.h): a hunter by its genes smells the
+ * plant-eaters around it, out to prey_smell_cells on the ground, each weighing
+ * 1 - cells / (range + 1). The direction is that of their weighted middle.
+ * Strength: the weights summed, 1 at most, times hunger. */
+static void sense_prey(const World *w, const Pool *p, const Creature *c,
+                       const Settings *s, float hunger, Senses *out)
+{
+    int range = s->prey_smell_cells;
+    if (range <= 0 || !creature_is_hunter(c)) {
+        return;
+    }
+    float sum = 0.0f, sum_x = 0.0f, sum_y = 0.0f;
+    int nearest = range + 1;
+    for (int dy = -range; dy <= range; dy++) {
+        for (int dx = -range; dx <= range; dx++) {
+            if (dx == 0 && dy == 0) {
+                continue;
+            }
+            /* The map wraps: + w->w before % keeps the cell inside it. */
+            int x = (c->x + dx + w->w) % w->w;
+            int y = (c->y + dy + w->h) % w->h;
+            int slot = w->occupant[world_idx(w, x, y)];
+            if (slot < 0) {
+                continue;
+            }
+            const Creature *o = &p->items[slot];
+            if (!o->alive || creature_is_hunter(o)) {
+                continue;
+            }
+            int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+            int cells = ax > ay ? ax : ay;
+            float weight = 1.0f - (float)cells / (float)(range + 1);
+            sum += weight;
+            sum_x += weight * (float)dx;
+            sum_y += weight * (float)dy;
+            if (cells < nearest) {
+                nearest = cells;
+            }
+        }
+    }
+    if (sum <= 0.0f) {
+        return;
+    }
+    out->v[SENSE_PREY_NEAR] = 1.0f - (float)nearest / (float)(range + 1);
+    /* lroundf would need -lm's rounding; + 0.5 then floor by casting works
+     * only for positive numbers, so the sign is handled apart. */
+    float mx = sum_x / sum, my = sum_y / sum;
+    int tx = (int)(mx < 0.0f ? mx - 0.5f : mx + 0.5f);
+    int ty = (int)(my < 0.0f ? my - 0.5f : my + 0.5f);
+    if (tx == 0 && ty == 0) {
+        return; /* all round it: no one way */
+    }
+    float strength = sum < 1.0f ? sum : 1.0f;
+    sense_toward(w, c, (c->x + tx + w->w) % w->w, (c->y + ty + w->h) % w->h,
+                 strength * hunger, out, SENSE_PREY_LEFT);
+}
+
 /* SENSE_TIRED and the SENSE_HOME_ senses (B8). */
 static void sense_tired_home(const World *w, const Creature *c, const Settings *s,
                              Senses *out)
@@ -1377,6 +1434,7 @@ static void sense_all(const World *w, const Pool *p, int idx,
     int ahead = cell_towards(w, c->x, c->y, c->heading);
     out->v[SENSE_BLOCKED] = can_enter(w, c, ahead) ? 0.0f : 1.0f;
     sense_neighbours(w, p, c, s, out);
+    sense_prey(w, p, c, s, out->v[SENSE_HUNGER], out);
     hear_calls(w, p, c, s, out);
 
     BiteChoice bite = creature_bite_choice(w, p, idx, s);
@@ -2951,8 +3009,15 @@ static float upkeep_share(const Creature *c, const Settings *s)
     if (creature_asleep(c) && c->hibernating) {
         return s->sleep_upkeep;
     }
-    return c->current.kind == ACT_REST || creature_asleep(c) ? s->rest_upkeep
-                                                             : 1.0f;
+    if (c->current.kind != ACT_REST && !creature_asleep(c)) {
+        return 1.0f;
+    }
+    /* Digesting (rules 15): a hunter lying up after a meal pays less, by its
+     * meat gene, so a plant-eater gains almost nothing. */
+    if (c->since_meal < s->digest_rest_ticks) {
+        return s->rest_upkeep * (1.0f - s->digest_rest_cut * c->genome.g[GENE_MEAT]);
+    }
+    return s->rest_upkeep;
 }
 
 bool creature_upkeep(Creature *c, const Settings *s)

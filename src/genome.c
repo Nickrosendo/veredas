@@ -92,6 +92,12 @@ static const InstinctWeight INSTINCT[] = {
     {true, 1, HUNTER_IN(VIEW_LEFT), -3.0f},
     {true, 1, HUNTER_IN(VIEW_RIGHT), 3.0f},
     {true, 1, HUNTER_IN(VIEW_AHEAD), 2.0f},
+    /* Gorge, then hunt (rules 15): a hunter turns towards prey it smells,
+     * and walks on when the smell lies ahead. The senses are 0 for everyone
+     * but hunters by genes, so plant-eaters are not moved by these. */
+    {true, 1, SENSE_PREY_LEFT, 3.0f},
+    {true, 1, SENSE_PREY_RIGHT, -3.0f},
+    {true, 2, SENSE_PREY_AHEAD, 3.0f},
     /* hidden 2: the way ahead is good */
     {true, 2, PLANT_IN(VIEW_AHEAD), 4.0f},
     {true, 2, SENSE_PLACE_AHEAD, 2.0f},

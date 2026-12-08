@@ -327,7 +327,7 @@ speed_upkeep = 0.1
 sight_upkeep = 0.01
 
 # most energy in a bite of carrion (0 to 1e+06)
-bite_meat_energy = 16
+bite_meat_energy = 40
 
 # digestion with a gene of 0 (0 to 1)
 digest_floor = 0.25
@@ -444,7 +444,7 @@ crowd_radius = 2
 crowd_free = 1
 
 # carrion a body leaves, by size (0 to 1e+06)
-body_energy = 10
+body_energy = 25
 
 # share of carrion lost per tick (0 to 1)
 carrion_decay = 0.01
@@ -679,3 +679,12 @@ follow_help = 0.2
 
 # health share under which the territorial drive spares a warned stranger (0: never) (0 to 1)
 territory_spare_below = 0.5
+
+# how far a hunter by its genes smells plant-eaters (0: no smell) (0 to 32)
+prey_smell_cells = 12
+
+# ticks after a meal a hunter rests cheaply (0 to 65535)
+digest_rest_ticks = 150
+
+# share of resting upkeep a full meat gene saves while digesting (0 to 1)
+digest_rest_cut = 0.6

@@ -602,6 +602,14 @@ typedef struct {
      * were 30 % of the deaths by one hit, nearly all on the weak or
      * starving. 0: it strikes anyone still there, as before. */
     float territory_spare_below;
+    /* Gorge, then hunt (rules 15, Nicolas 2026-12-08): a hunter by its genes
+     * smells plant-eaters out to prey_smell_cells (SENSE_PREY_, brain.h; 0:
+     * no smell); and for digest_rest_ticks after a meal, resting or asleep
+     * costs it (1 - digest_rest_cut * its meat gene) of the usual share, as a
+     * fed predator lies up. 0: no such saving. */
+    int prey_smell_cells;
+    int digest_rest_ticks;
+    float digest_rest_cut;
     /* The followed creature's quiet help (rules 15): while the player follows
      * it (ACTION_FOLLOW, actions.h), it pays follow_help less of its upkeep
      * and of every hit it takes. Nothing shows it. 0: no help. */

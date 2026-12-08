@@ -94,7 +94,9 @@ _Static_assert(sizeof(SAVE_MAGIC_OLD) == SAVE_MAGIC_LEN + 1, "old save marker le
 /* 42: rules 15, room for animals and the follow help (two settings), whom the
  * player follows (Pool.followed) and the follows log after the weather. Older
  * files are refused for the same reason. */
-#define SAVE_VERSION 42u
+/* 43: the smell of prey, four more senses, so longer genomes, and three
+ * settings (rules 15, gorge then hunt). */
+#define SAVE_VERSION 43u
 
 /* No value in a healthy world comes near this. Bounding them keeps sums
  * from reaching infinity, and float-to-int conversions defined. */

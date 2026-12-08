@@ -111,7 +111,7 @@ static void test_save_keeps_log(void)
     run_to(&a, 50);
     uint32_t id = some_living(&a);
     CHECK(actions_add(&a.actions, trait(20, id, GENE_ARMOUR, 0.9f))); /* past */
-    CHECK(actions_add(&a.actions, trait(100, id, GENE_ARMOUR, 1.0f)));
+    CHECK(actions_add(&a.actions, trait(60, id, GENE_ARMOUR, 1.0f)));
     a.actions.next = 1; /* the first already happened, as if made then */
     char err[256];
     CHECK(save_write(&a, SAVE_FILE, err, sizeof(err)));
@@ -120,8 +120,8 @@ static void test_save_keeps_log(void)
     CHECK(b.actions.count == 2 && b.actions.next == 1);
     CHECK(b.actions.items[1].creature == id);
     CHECK(b.actions.items[1].value == 1.0f);
-    run_to(&a, 150); /* the line still lives; by 200 it has died out (rules 13) */
-    run_to(&b, 150);
+    run_to(&a, 80); /* the line still lives (rules 15: the gift comes at 60) */
+    run_to(&b, 80);
     CHECK(sim_checksum(&a) == sim_checksum(&b));
     /* The gift's line (Creature.gifts) is saved too, for the carriers count:
      * saved now, loaded, the same. */
