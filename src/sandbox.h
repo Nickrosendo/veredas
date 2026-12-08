@@ -48,6 +48,51 @@ enum { SANDBOX_WILD_STEPS = 6, SANDBOX_JUMP_STEPS = 5 };
 #define SANDBOX_WINGS 0.9f
 #define SANDBOX_HALF_WINGS 0.3f
 
+/*
+ * The gift menu (g), in groups: body, senses, diet, behaviour and bundles.
+ * Tab or ] moves to the next group, [ to the one before, and the digits pick
+ * inside the group shown, so 1 to 7 keep working as before on body (1 size, 2
+ * armour, 3 horn, 4 swimming, 5 long legs). A button for a group sends
+ * SANDBOX_KEY_GROUP plus its number: a key code no keyboard makes, as the
+ * window's own codes start at 1000 (window/platform.h).
+ */
+enum {
+    SANDBOX_GROUP_BODY,
+    SANDBOX_GROUP_SENSES,
+    SANDBOX_GROUP_DIET,
+    SANDBOX_GROUP_BEHAVIOUR,
+    SANDBOX_GROUP_BUNDLES,
+    SANDBOX_GROUP_COUNT
+};
+/* The most items in one group (body), for drawing the menu at one height. */
+enum { SANDBOX_GROUP_MOST = 7 };
+#define SANDBOX_KEY_GROUP 2000
+
+/* One item of the menu: a single gene (a gene number, genome.h) on a slider,
+ * or a gift of several genes (a GIFT_ value, actions.h). */
+enum { SANDBOX_ITEM_TRAIT, SANDBOX_ITEM_GIFT };
+typedef struct {
+    int kind;  /* SANDBOX_ITEM_ */
+    int what;  /* the gene, or the gift */
+} SandboxItem;
+
+/* A group's name ("body", ...) and number of items; "?" and 0 outside. */
+const char *sandbox_group_name(int group);
+int sandbox_group_size(int group);
+/* Item i of a group; i is held inside the group. */
+SandboxItem sandbox_item(int group, int i);
+/* The item's word in the menu: the gene's (actions_gene_name) or the gift's. */
+const char *sandbox_item_name(SandboxItem it);
+/* Whether the item has a value to set (every trait and the diet), or is
+ * given whole (a bundle). */
+bool sandbox_item_has_value(SandboxItem it);
+/* One line on what a bundle sets, or on the diet slider's ends; "" for a
+ * plain trait. */
+const char *sandbox_item_about(SandboxItem it);
+/* What the value shown means, for the diet: "leaf", "leaf and fruit",
+ * "fruit", "fruit and meat (a hunter)", "meat (a hunter)"; "" for others. */
+const char *sandbox_diet_words(float place);
+
 /* A weather event watched from its start, to say when it ends what changed in
  * its season (sandbox_weather_check). */
 typedef struct {
@@ -64,8 +109,9 @@ typedef struct {
 typedef struct {
     bool on;          /* Sandbox mode; false is Documentary */
     int menu;         /* a SANDBOX_MENU_ value */
-    int trait;        /* the trait menu's choice: an index into ACTIONS_GIVABLE */
-    float value;      /* and its value, 0..1 */
+    int group;        /* the gift menu's group shown: a SANDBOX_GROUP_ */
+    int trait;        /* its choice: an item of that group (sandbox_item) */
+    float value;      /* and its value, 0..1, as shown (lifespan, not ageing) */
     uint32_t target;  /* the creature the trait menu is for */
     Skip skip;        /* a skip under way, or the last one's summary */
     uint64_t skip_started_ms;
@@ -81,6 +127,9 @@ typedef struct {
      * to start it again. */
     bool before_start;
 } Sandbox;
+
+/* The item the open gift menu points at. */
+SandboxItem sandbox_chosen(const Sandbox *b);
 
 /* Opens the setup screen at the values set has now (the nearest steps). */
 void sandbox_open_setup(Sandbox *b, const Settings *set);

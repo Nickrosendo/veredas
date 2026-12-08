@@ -76,7 +76,10 @@ static int menu_height(int menu)
 {
     int title = 4 + TEXT_H + 6;
     switch (menu) {
-    case SANDBOX_MENU_TRAIT: return title + (ACTIONS_GIVABLE_COUNT + 2) * ROW + PAD;
+    /* the groups, the largest group's items (every group draws at this one
+     * height, so the box does not jump as the groups change), the value, the
+     * buttons */
+    case SANDBOX_MENU_TRAIT: return title + (1 + SANDBOX_GROUP_MOST + 2) * ROW + PAD;
     case SANDBOX_MENU_WEATHER:
         return title + (WEATHER_COUNT - 1) * (ROW + TEXT_H + 4) + PAD;
     case SANDBOX_MENU_SKIP: return title + 2 * ROW + PAD;
@@ -88,6 +91,30 @@ static int menu_height(int menu)
     }
 }
 
+/* The gift menu's group buttons, one row of them, the shown one pressed. */
+static void group_row(Ui *u, Canvas *c, int x, int y, const Sandbox *b)
+{
+    UiButton btn[SANDBOX_GROUP_COUNT];
+    char tip[SANDBOX_GROUP_COUNT][48];
+    int words = 0;
+    for (int g = 0; g < SANDBOX_GROUP_COUNT; g++) {
+        snprintf(tip[g], sizeof(tip[g]), "%s (Tab, [ and ])", sandbox_group_name(g));
+        btn[g] = (UiButton){-1, sandbox_group_name(g), tip[g], SANDBOX_KEY_GROUP + g,
+                            false, g == b->group, true};
+        words += ui_button_width(&btn[g]);
+    }
+    /* Each button as wide as its word, and the room left over shared out
+     * among them, so the row fills the menu and no word is cut or overlaps. */
+    int gap = 2;
+    int spare = MENU_W - 2 * PAD - words - (SANDBOX_GROUP_COUNT - 1) * gap;
+    int extra = spare > 0 ? spare / SANDBOX_GROUP_COUNT : 0;
+    int at = x + PAD;
+    for (int g = 0; g < SANDBOX_GROUP_COUNT; g++) {
+        at += ui_button_sized(u, c, at, y, ui_button_width(&btn[g]) + extra, &btn[g]) +
+              gap;
+    }
+}
+
 static void draw_trait(Ui *u, Canvas *c, int x, int y, const Sandbox *b)
 {
     int h = menu_height(SANDBOX_MENU_TRAIT);
@@ -95,28 +122,48 @@ static void draw_trait(Ui *u, Canvas *c, int x, int y, const Sandbox *b)
     name_from_id(b->target, name, sizeof(name));
     snprintf(title, sizeof(title), "Give %s a trait. Its young inherit it.", name);
     int row = frame(u, c, x, y, h, title, true);
-    /* One button per trait, its digit in the word so the key is learnt too. */
-    for (int i = 0; i < ACTIONS_GIVABLE_COUNT; i++) {
+    group_row(u, c, x, row, b);
+    row += ROW;
+    /* One button per item of the group shown, its digit in the word so the
+     * key is learnt too; the rows a smaller group leaves are left empty. */
+    int items = row;
+    for (int i = 0; i < sandbox_group_size(b->group); i++) {
         char word[40], tip[48];
-        const char *gene = actions_gene_name(ACTIONS_GIVABLE[i]);
-        snprintf(word, sizeof(word), "%d %s", i + 1, gene);
-        snprintf(tip, sizeof(tip), "%s (%d)", gene, i + 1);
+        const char *what = sandbox_item_name(sandbox_item(b->group, i));
+        snprintf(word, sizeof(word), "%d %s", i + 1, what);
+        snprintf(tip, sizeof(tip), "%s (%d)", what, i + 1);
         UiButton btn = {-1, word, tip, '1' + i, false, i == b->trait, true};
         ui_button_sized(u, c, x + PAD, row, 160, &btn);
         row += ROW;
     }
-    /* The value: - bar + */
+    row = items + SANDBOX_GROUP_MOST * ROW;
+    SandboxItem it = sandbox_chosen(b);
     int at = x + PAD;
-    at += word_button(u, c, at, row, "-", "less (,)", ',', false) + 4;
-    at += value_bar(c, at, row, b->value) + 4;
-    word_button(u, c, at, row, "+", "more (.)", '.', false);
+    if (sandbox_item_has_value(it)) {
+        /* The value: - bar + , and for the diet what it means. */
+        at += word_button(u, c, at, row, "-", "less (,)", ',', false) + 4;
+        at += value_bar(c, at, row, b->value) + 4;
+        at += word_button(u, c, at, row, "+", "more (.)", '.', false) + 6;
+        if (it.kind == SANDBOX_ITEM_GIFT) {
+            line(c, at, row, sandbox_diet_words(b->value));
+        }
+    } else {
+        line(c, at, row, sandbox_item_about(it));
+    }
+    /* What a gift sets, beside its items where there is room. */
+    if (it.kind == SANDBOX_ITEM_GIFT && sandbox_item_has_value(it)) {
+        line(c, x + PAD + 168, items, "0 leaf, 0.5 fruit,");
+        line(c, x + PAD + 168, items + ROW, "1 meat; past 0.75 it hunts");
+    }
     row += ROW;
     at = x + PAD;
     at += word_button(u, c, at, row, "Give", "give it (Enter)", '\r', false) + 8;
-    at += word_button(u, c, at, row, "s sea body",
-                      "a sea body, or a land body back (s)", 's', false) + 8;
-    word_button(u, c, at, row, "w wings", "wings to fly, or half-wings back (w)",
-                'w', false);
+    if (b->group == SANDBOX_GROUP_BODY) {
+        at += word_button(u, c, at, row, "s sea body",
+                          "a sea body, or a land body back (s)", 's', false) + 8;
+        word_button(u, c, at, row, "w wings", "wings to fly, or half-wings back (w)",
+                    'w', false);
+    }
 }
 
 static void draw_weather(Ui *u, Canvas *c, int x, int y)

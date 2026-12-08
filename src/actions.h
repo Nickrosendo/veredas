@@ -12,6 +12,7 @@
 #define VEREDAS_ACTIONS_H
 
 #include <stdbool.h>
+#include <stddef.h> /* size_t */
 #include <stdint.h>
 
 /* Only a name: "a struct called Sim exists". The full definition is in sim.h,
@@ -23,6 +24,11 @@ struct Sim;
 enum ActionKind {
     ACTION_TRAIT,   /* creature's gene set to value */
     ACTION_WEATHER, /* a weather event (weather.h) for one season */
+    /* A gift that sets several genes at once: gene holds which (a GIFT_
+     * value), value its slider where it has one (the diet). Added after the
+     * other two, so their numbers, and every older file and code, stay as
+     * they were; a build from before it refuses an entry of this kind. */
+    ACTION_GIFT,
     ACTION_KIND_COUNT
 };
 
@@ -35,10 +41,12 @@ enum ActionKind {
 typedef struct {
     uint64_t tick;     /* applied at the start of this tick */
     uint8_t kind;      /* an ActionKind */
-    uint8_t gene;      /* ACTION_TRAIT: which gene (genome.h) */
+    uint8_t gene;      /* ACTION_TRAIT: which gene (genome.h); ACTION_GIFT:
+                        * which gift (GIFT_) */
     uint8_t weather;   /* ACTION_WEATHER: which event */
     uint32_t creature; /* ACTION_TRAIT: the creature's id */
-    float value;       /* ACTION_TRAIT: the gene's new value, 0..1 */
+    float value;       /* ACTION_TRAIT: the gene's new value, 0..1;
+                        * ACTION_GIFT: the diet's place, 0..1, else 0 */
 } PlayerAction;
 
 /*
@@ -74,12 +82,73 @@ extern const int ACTIONS_GIVABLE[];
 enum { ACTIONS_GIVABLE_COUNT = 7 };
 
 /* The word for a givable gene, for menus and summaries: "size", "armour",
- * "horn", "swimming", "long legs", "night eyes", "learning"; "?" for another. */
+ * "horn", "swimming", "long legs", "night eyes", "learning", "wings", and the
+ * gift menu's "speed", "sight", "temper", "lifespan", "memory"; "?" for
+ * another. */
 const char *actions_gene_name(int gene);
+
+/*
+ * The gifts that set several genes in one action (ACTION_GIFT). The diet is
+ * one slider over the three digestion genes; the other three are bundles,
+ * fixed recipes (actions.c says what each sets, and why).
+ */
+enum {
+    GIFT_DIET,             /* leaf, fruit and meat from one value, 0..1 */
+    GIFT_PACK_HUNTER,      /* meat diet, more speed, more sight */
+    GIFT_ARMOURED_GRAZER,  /* more armour, more size, leaf diet */
+    GIFT_NIGHT_STALKER,    /* meat diet, full night eyes */
+    GIFT_COUNT
+};
+
+/* The diet slider's place as the three digestion genes: 0 is all leaf, 0.5
+ * all fruit, 1 all meat, and between two of them a mix of those two. The
+ * three always add up to 1, so the digestion upkeep (which grows with their
+ * sum) is the same all along the slider, and digest_tradeoff still makes a
+ * mixed eater worse at each food (creature.c). A place past 0.75 makes meat
+ * the strongest of the three: a hunter, by creature_is_hunter's own rule. */
+void actions_diet_genes(float place, float *leaf, float *fruit, float *meat);
+/* The other way: the place whose genes come nearest to these (their
+ * weighted middle; 0.5 when all three are 0). Exact for genes the slider
+ * made. */
+float actions_diet_place(float leaf, float fruit, float meat);
+
+/* Records the gift (a GIFT_ value) for creature, at the next tick, as one
+ * action. place is the diet's, 0..1; the bundles ignore it and record 0.
+ * False, and nothing recorded, for another gift, a place outside 0..1, no
+ * living creature with that id, or no memory. */
+bool actions_give_gift(struct Sim *s, uint32_t creature, int gift, float place);
+/* The gift's name: "diet", "Pack hunter", "Armoured grazer", "Night
+ * stalker"; "?" for another. */
+const char *actions_gift_name(int gift);
+
+/* Whether a log entry is a gift to a creature (a trait or a GIFT_). */
+bool actions_is_gift(const PlayerAction *a);
+/* Whether two entries give the same thing: the same kind, gene (or gift) and
+ * value. A gift given to several creatures is one row, one notice. */
+bool actions_same_gift(const PlayerAction *a, const PlayerAction *b);
+/* The gene a gift is followed by, and the value its carriers keep near: for
+ * a trait its own; for the diet the strongest of its three genes; for a
+ * bundle the gene that marks it (meat for Pack hunter, armour for Armoured
+ * grazer, night eyes for Night stalker). */
+void actions_gift_mark(const PlayerAction *a, int *gene, float *value);
+/* A short label for an entry: "wings 0.90", "lifespan 0.80" (shown as
+ * longer life, 1 - the ageing gene), "meat diet", "diet 0.65", "Pack
+ * hunter". */
+void actions_gift_label(const PlayerAction *a, char *out, size_t size);
+/* The same as the subject of "...you gave": "armour you gave (0.88)", "meat
+ * diet you gave", "Pack hunter you gave". */
+void actions_gift_phrase(const PlayerAction *a, char *out, size_t size);
+/* actions_gift_mask, actions_carriers for any gift entry: the lines of every
+ * applied entry that gives the same thing, and the living carriers (of such
+ * a line, their mark gene still near its value). */
+uint64_t actions_entry_mask(const struct Sim *s, const PlayerAction *a,
+                            bool *untracked);
+int actions_entry_carriers(const struct Sim *s, const PlayerAction *a);
 
 /* Records "give creature this gene at value", to happen at the start of the
  * next tick the Sim runs (s->tick, which has not run yet). False, and nothing
- * recorded, for a gene not in ACTIONS_GIVABLE, a value outside 0..1, no living
+ * recorded, for a gene not in ACTIONS_GIVABLE, wings or the gift menu's own
+ * (speed, sight, territory, ageing, place memory), a value outside 0..1, no living
  * creature with that id, or no memory. */
 bool actions_give_trait(struct Sim *s, uint32_t creature, int gene, float value);
 /* How far (in rings of cells) a gift may move a body that it puts on the

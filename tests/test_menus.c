@@ -62,13 +62,26 @@ int main(void)
     b.value = 0.5f;
     CHECK(menu_is_drawn(&b));
     draw(&c, &b, &s);
-    for (int k = '1'; k < '1' + ACTIONS_GIVABLE_COUNT; k++) {
+    /* body, shown first: its seven items, a button per group */
+    for (int k = '1'; k < '1' + sandbox_group_size(SANDBOX_GROUP_BODY); k++) {
         CHECK(hits_with_key(k) == 1);
+    }
+    for (int g = 0; g < SANDBOX_GROUP_COUNT; g++) {
+        CHECK(hits_with_key(SANDBOX_KEY_GROUP + g) == 1);
     }
     CHECK(hits_with_key(',') == 1 && hits_with_key('.') == 1);
     CHECK(hits_with_key('\r') == 1 && hits_with_key(KEY_ESCAPE) == 1);
+    CHECK(hits_with_key('s') == 1 && hits_with_key('w') == 1);
     CHECK(hits_with_key('8') == 0 && hits_with_key('9') == 0 &&
           hits_with_key('0') == 0);
+    /* bundles: three items, no value to change, no sea body or wings */
+    b.group = SANDBOX_GROUP_BUNDLES;
+    b.trait = 0;
+    draw(&c, &b, &s);
+    CHECK(hits_with_key('3') == 1 && hits_with_key('4') == 0);
+    CHECK(hits_with_key(',') == 0 && hits_with_key('.') == 0);
+    CHECK(hits_with_key('\r') == 1 && hits_with_key('s') == 0);
+    b.group = SANDBOX_GROUP_BODY;
 
     b.menu = SANDBOX_MENU_WEATHER;
     draw(&c, &b, &s);

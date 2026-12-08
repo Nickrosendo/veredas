@@ -141,7 +141,7 @@ static bool told_already(const ActionLog *log, int i, const ActionLog *other)
     const PlayerAction *x = &log->items[i];
     for (int j = 0; j < other->count; j++) {
         const PlayerAction *y = &other->items[j];
-        if (y->kind == ACTION_TRAIT && y->gene == x->gene && y->value == x->value) {
+        if (actions_same_gift(y, x)) {
             return true;
         }
     }
@@ -159,14 +159,15 @@ static int gift_rows(const Sim *a, const Sim *b, char lines[][COMPARE_COLS], int
         const ActionLog *before = w == 1 ? &a->actions : NULL;
         for (int i = 0; i < log->count && n < max; i++) {
             const PlayerAction *x = &log->items[i];
-            if (x->kind != ACTION_TRAIT || told_already(log, i, before)) {
+            if (!actions_is_gift(x) || told_already(log, i, before)) {
                 continue;
             }
-            char label[48];
-            snprintf(label, sizeof(label), "%s %.2f given", actions_gene_name(x->gene),
-                     (double)x->value);
-            count_row(lines[n++], label, actions_carriers(a, x->gene, x->value),
-                      actions_carriers(b, x->gene, x->value));
+            /* "wings 0.90 given", "meat diet given", "Pack hunter given". */
+            char what[40], label[48];
+            actions_gift_label(x, what, sizeof(what));
+            snprintf(label, sizeof(label), "%s given", what);
+            count_row(lines[n++], label, actions_entry_carriers(a, x),
+                      actions_entry_carriers(b, x));
         }
     }
     return n;

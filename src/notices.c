@@ -358,11 +358,14 @@ static void check_unlike(Notices *n, const Sim *s)
 static uint32_t a_carrier(const Sim *s, const PlayerAction *a)
 {
     bool untracked = false;
-    uint64_t mask = actions_gift_mask(s, a->gene, a->value, &untracked);
+    uint64_t mask = actions_entry_mask(s, a, &untracked);
+    int gene;
+    float value;
+    actions_gift_mark(a, &gene, &value);
     for (int i = 0; i < s->pool.capacity; i++) {
         const Creature *c = &s->pool.items[i];
         if (c->alive &&
-            actions_carries_gift(c->genome.g[a->gene], c->gifts, a->value, mask,
+            actions_carries_gift(c->genome.g[gene], c->gifts, value, mask,
                                  untracked)) {
             return c->id;
         }
@@ -377,10 +380,10 @@ static void check_gifts(Notices *n, const Sim *s)
     int upto = log->next < NOTICE_GIFTS ? log->next : NOTICE_GIFTS;
     for (int i = 0; i < upto; i++) {
         const PlayerAction *a = &log->items[i];
-        if (a->kind != ACTION_TRAIT || actions_gift_repeats(log, i)) {
+        if (!actions_is_gift(a) || actions_gift_repeats(log, i)) {
             continue;
         }
-        int now = actions_carriers(s, a->gene, a->value);
+        int now = actions_entry_carriers(s, a);
         uint8_t *state = &n->gifts[i];
         if (now > 0) {
             *state |= GIFT_CARRIED;
@@ -390,19 +393,18 @@ static void check_gifts(Notices *n, const Sim *s)
             *state |= now > NOTICE_GIFT_SPREAD ? GIFT_SPREAD : 0;
             continue;
         }
-        char text[NOTICE_TEXT];
+        /* what is kept short enough that the longest line still fits text:
+         * the compiler checks the widths and warns if it might not. */
+        char text[NOTICE_TEXT], what[48];
+        actions_gift_phrase(a, what, sizeof(what));
         if (now > NOTICE_GIFT_SPREAD && !(*state & GIFT_SPREAD)) {
             *state |= GIFT_SPREAD;
-            snprintf(text, sizeof(text),
-                     "the %s you gave (%.2f) spreads: %d carry it",
-                     actions_gene_name(a->gene), (double)a->value, now);
+            snprintf(text, sizeof(text), "the %s spreads: %d carry it", what, now);
             notices_add(n, s->tick, a_carrier(s, a), text);
         } else if (now == 0 && (*state & GIFT_CARRIED) &&
                    !(*state & GIFT_GONE)) {
             *state |= GIFT_GONE;
-            snprintf(text, sizeof(text),
-                     "the %s you gave (%.2f) died out",
-                     actions_gene_name(a->gene), (double)a->value);
+            snprintf(text, sizeof(text), "the %s died out", what);
             notices_add(n, s->tick, NOTICE_NOBODY, text);
         }
     }

@@ -61,12 +61,134 @@ static const Creature *find_creature(const Sim *s, uint32_t id)
     return NULL;
 }
 
-static void open_trait(Sandbox *b, const Creature *followed)
+/* ---- the gift menu's groups ---- */
+
+#define TRAIT(g) {SANDBOX_ITEM_TRAIT, (g)}
+#define GIFT(g) {SANDBOX_ITEM_GIFT, (g)}
+
+/* Each group's items, in menu order. Body keeps the old menu's first five in
+ * their old places, so 2 is still armour. A row shorter than
+ * SANDBOX_GROUP_MOST leaves the rest of it zero, and GROUP_SIZE says how many
+ * are real. */
+static const SandboxItem GROUPS[SANDBOX_GROUP_COUNT][SANDBOX_GROUP_MOST] = {
+    [SANDBOX_GROUP_BODY] = {TRAIT(GENE_SIZE), TRAIT(GENE_ARMOUR),
+                            TRAIT(GENE_WEAPON), TRAIT(GENE_SWIM),
+                            TRAIT(GENE_LEGS), TRAIT(GENE_SPEED),
+                            TRAIT(GENE_AGEING)},
+    [SANDBOX_GROUP_SENSES] = {TRAIT(GENE_SIGHT), TRAIT(GENE_NIGHT_EYES)},
+    [SANDBOX_GROUP_DIET] = {GIFT(GIFT_DIET)},
+    [SANDBOX_GROUP_BEHAVIOUR] = {TRAIT(GENE_TERRITORY), TRAIT(GENE_LEARN),
+                                 TRAIT(GENE_PLACE_MEMORY)},
+    [SANDBOX_GROUP_BUNDLES] = {GIFT(GIFT_PACK_HUNTER), GIFT(GIFT_ARMOURED_GRAZER),
+                               GIFT(GIFT_NIGHT_STALKER)},
+};
+static const int GROUP_SIZE[SANDBOX_GROUP_COUNT] = {7, 2, 1, 3, 3};
+static const char *const GROUP_NAMES[SANDBOX_GROUP_COUNT] = {
+    "body", "senses", "diet", "behaviour", "bundles"};
+
+const char *sandbox_group_name(int group)
+{
+    return group >= 0 && group < SANDBOX_GROUP_COUNT ? GROUP_NAMES[group] : "?";
+}
+
+int sandbox_group_size(int group)
+{
+    return group >= 0 && group < SANDBOX_GROUP_COUNT ? GROUP_SIZE[group] : 0;
+}
+
+SandboxItem sandbox_item(int group, int i)
+{
+    if (group < 0 || group >= SANDBOX_GROUP_COUNT) {
+        group = SANDBOX_GROUP_BODY;
+    }
+    int n = GROUP_SIZE[group];
+    return GROUPS[group][i < 0 ? 0 : i >= n ? n - 1 : i];
+}
+
+const char *sandbox_item_name(SandboxItem it)
+{
+    return it.kind == SANDBOX_ITEM_GIFT ? actions_gift_name(it.what)
+                                        : actions_gene_name(it.what);
+}
+
+bool sandbox_item_has_value(SandboxItem it)
+{
+    return it.kind == SANDBOX_ITEM_TRAIT || it.what == GIFT_DIET;
+}
+
+const char *sandbox_item_about(SandboxItem it)
+{
+    if (it.kind != SANDBOX_ITEM_GIFT) {
+        return "";
+    }
+    switch (it.what) {
+    case GIFT_DIET: return "0 leaf, 0.5 fruit, 1 meat; past 0.75 it hunts";
+    case GIFT_PACK_HUNTER: return "meat diet, speed and sight at least 0.75";
+    case GIFT_ARMOURED_GRAZER: return "leaf diet, armour at least 0.8, size 0.7";
+    case GIFT_NIGHT_STALKER: return "meat diet, full night eyes (1.00)";
+    default: return "";
+    }
+}
+
+const char *sandbox_diet_words(float place)
+{
+    if (place <= 0.1f) {
+        return "leaf";
+    }
+    if (place < 0.4f) {
+        return "leaf and fruit";
+    }
+    if (place <= 0.6f) {
+        return "fruit";
+    }
+    /* creature_is_hunter: meat over the stronger plant gene, from 0.75 up. */
+    if (place <= 0.75f) {
+        return "fruit and meat";
+    }
+    return place < 0.9f ? "fruit and meat (a hunter)" : "meat (a hunter)";
+}
+
+SandboxItem sandbox_chosen(const Sandbox *b)
+{
+    return sandbox_item(b->group, b->trait);
+}
+
+/* The value the slider starts at for item it of creature c: what c has now,
+ * so Enter alone changes nothing (the diet's genes may be put in order). */
+static float start_value(SandboxItem it, const Creature *c)
+{
+    const float *g = c->genome.g;
+    if (it.kind == SANDBOX_ITEM_GIFT) {
+        return it.what == GIFT_DIET
+                   ? actions_diet_place(g[GENE_LEAF], g[GENE_FRUIT], g[GENE_MEAT])
+                   : 0.0f;
+    }
+    /* The ageing gene is shown as a lifespan: more is a longer life. */
+    return it.what == GENE_AGEING ? 1.0f - g[GENE_AGEING] : g[it.what];
+}
+
+static void pick(Sandbox *b, const Sim *s, int group, int i)
+{
+    b->group = group;
+    b->trait = i;
+    const Creature *c = find_creature(s, b->target);
+    if (c != NULL) {
+        b->value = start_value(sandbox_chosen(b), c);
+    }
+}
+
+static void open_trait(Sandbox *b, const Sim *s, const Creature *followed)
 {
     b->menu = SANDBOX_MENU_TRAIT;
     b->target = followed->id;
-    /* Start from the creature's own value, so Enter alone changes nothing. */
-    b->value = followed->genome.g[ACTIONS_GIVABLE[b->trait]];
+    /* The group and item last used stay chosen, held inside what exists. */
+    if (b->group < 0 || b->group >= SANDBOX_GROUP_COUNT) {
+        b->group = SANDBOX_GROUP_BODY;
+    }
+    if (b->trait < 0 || b->trait >= GROUP_SIZE[b->group]) {
+        b->trait = 0;
+    }
+    pick(b, s, b->group, b->trait);
 }
 
 /* The words for a gift refused: dead, or no ground for the new body. */
@@ -86,17 +208,29 @@ static void refused(const Sim *s, uint32_t target, int gene, float value,
     }
 }
 
+/* Gives the chosen item: a trait at the slider's value (a lifespan as the
+ * ageing gene under it), or a gift of several genes, as one action. */
 static void give(Sandbox *b, Sim *s, char *notice, size_t size)
 {
-    int gene = ACTIONS_GIVABLE[b->trait];
+    SandboxItem it = sandbox_chosen(b);
     char name[16];
     name_from_id(b->target, name, sizeof(name));
-    if (actions_give_trait(s, b->target, gene, b->value)) {
-        b->did = SANDBOX_DID_TRAIT;
-        snprintf(notice, size, "gave %s %s %.2f", name,
-                 actions_gene_name(gene), (double)b->value);
+    bool ok;
+    if (it.kind == SANDBOX_ITEM_GIFT) {
+        ok = actions_give_gift(s, b->target, it.what, b->value);
     } else {
-        refused(s, b->target, gene, b->value, notice, size);
+        float gene = it.what == GENE_AGEING ? 1.0f - b->value : b->value;
+        ok = actions_give_trait(s, b->target, it.what, gene);
+    }
+    if (ok) {
+        b->did = SANDBOX_DID_TRAIT;
+        /* The label the comparison and the notices use, so the three agree. */
+        char label[48];
+        actions_gift_label(&s->actions.items[s->actions.count - 1], label,
+                           sizeof(label));
+        snprintf(notice, size, "gave %s %s", name, label);
+    } else {
+        refused(s, b->target, it.what, b->value, notice, size);
     }
     b->menu = SANDBOX_MENU_NONE;
 }
@@ -143,23 +277,26 @@ static void give_wings(Sandbox *b, Sim *s, char *notice, size_t size)
 
 static int trait_key(Sandbox *b, Sim *s, int key, char *notice, size_t size)
 {
-    int d = digit(key, ACTIONS_GIVABLE_COUNT);
+    int d = digit(key, GROUP_SIZE[b->group]);
+    bool has_value = sandbox_item_has_value(sandbox_chosen(b));
     if (d >= 0) {
-        b->trait = d;
-        /* The new trait's value as the creature has it now. */
-        for (int i = 0; i < s->pool.capacity; i++) {
-            const Creature *c = &s->pool.items[i];
-            if (c->alive && c->id == b->target) {
-                b->value = c->genome.g[ACTIONS_GIVABLE[d]];
-            }
-        }
-    } else if (key == ',' || key == '<') {
+        pick(b, s, b->group, d);
+    } else if (key == '\t' || key == ']') {
+        pick(b, s, (b->group + 1) % SANDBOX_GROUP_COUNT, 0);
+    } else if (key == '[') {
+        /* + COUNT - 1 rather than - 1: % of a negative number is negative in
+         * C, so (0 - 1) % 5 would be -1, not 4. */
+        pick(b, s, (b->group + SANDBOX_GROUP_COUNT - 1) % SANDBOX_GROUP_COUNT, 0);
+    } else if (key >= SANDBOX_KEY_GROUP &&
+               key < SANDBOX_KEY_GROUP + SANDBOX_GROUP_COUNT) {
+        pick(b, s, key - SANDBOX_KEY_GROUP, 0);
+    } else if (has_value && (key == ',' || key == '<')) {
         b->value = clamp01(b->value - SANDBOX_VALUE_STEP);
-    } else if (key == '.' || key == '>') {
+    } else if (has_value && (key == '.' || key == '>')) {
         b->value = clamp01(b->value + SANDBOX_VALUE_STEP);
-    } else if (key == '0') {
+    } else if (has_value && key == '0') {
         b->value = 0.0f;
-    } else if (key == '9') {
+    } else if (has_value && key == '9') {
         b->value = 1.0f;
     } else if (key == KEY_ENTER) {
         give(b, s, notice, size);
@@ -332,7 +469,7 @@ int sandbox_key(Sandbox *b, Sim *s, int key, const Creature *followed,
         if (followed == NULL) {
             snprintf(notice, size, "click a creature first, then g");
         } else {
-            open_trait(b, followed);
+            open_trait(b, s, followed);
         }
         return SANDBOX_TAKEN;
     }
@@ -390,6 +527,55 @@ static int setup_lines(const Sandbox *b, char lines[][SKIP_COLS], int max)
     return n;
 }
 
+/* The gift menu as text: the title, the groups with the one shown in
+ * brackets, its items, and the value (or what a bundle sets). */
+static int trait_lines(const Sandbox *b, const Sim *s, char lines[][SKIP_COLS],
+                       int max)
+{
+    (void)s;
+    int n = 0;
+    if (max < 3) {
+        return 0;
+    }
+    char name[16];
+    name_from_id(b->target, name, sizeof(name));
+    snprintf(lines[n++], SKIP_COLS, "Give %s a trait. Its young inherit it.", name);
+    /* The groups on one line, built a piece at a time: at says how far the
+     * line is written, and each snprintf goes on from there. */
+    int at = 0;
+    for (int g = 0; g < SANDBOX_GROUP_COUNT && at < SKIP_COLS; g++) {
+        at += snprintf(lines[n] + at, (size_t)(SKIP_COLS - at),
+                       g == b->group ? " [%s]" : "  %s ", GROUP_NAMES[g]);
+    }
+    if (at < SKIP_COLS) {
+        snprintf(lines[n] + at, (size_t)(SKIP_COLS - at), "  (Tab, [ and ] change group)");
+    }
+    n++;
+    for (int i = 0; i < GROUP_SIZE[b->group] && n < max - 1; i++) {
+        snprintf(lines[n++], SKIP_COLS, " %c %d %s", i == b->trait ? '>' : ' ',
+                 i + 1, sandbox_item_name(GROUPS[b->group][i]));
+    }
+    SandboxItem it = sandbox_chosen(b);
+    if (n >= max) {
+        return n;
+    }
+    if (!sandbox_item_has_value(it)) {
+        snprintf(lines[n++], SKIP_COLS, "%s  (Enter gives, Esc closes)",
+                 sandbox_item_about(it));
+    } else if (it.kind == SANDBOX_ITEM_GIFT) {
+        snprintf(lines[n++], SKIP_COLS, "value %.2f: %s  (%s; , and . change it, "
+                                        "Enter gives, Esc closes)",
+                 (double)b->value, sandbox_diet_words(b->value),
+                 sandbox_item_about(it));
+    } else {
+        snprintf(lines[n++], SKIP_COLS,
+                 "value %.2f  (, and . change it, 0 and 9 the ends; "
+                 "Enter gives, s a sea body, w wings, Esc closes)",
+                 (double)b->value);
+    }
+    return n;
+}
+
 int sandbox_menu_lines(const Sandbox *b, const Sim *s, uint64_t now_ms,
                        char lines[][SKIP_COLS], int max)
 {
@@ -402,23 +588,9 @@ int sandbox_menu_lines(const Sandbox *b, const Sim *s, uint64_t now_ms,
         return n;
     }
     switch (b->menu) {
-    case SANDBOX_MENU_TRAIT: {
-        char name[16];
-        name_from_id(b->target, name, sizeof(name));
-        snprintf(lines[n++], SKIP_COLS, "Give %s a trait. Its young inherit it.",
-                 name);
-        for (int i = 0; i < ACTIONS_GIVABLE_COUNT && n < max - 1; i++) {
-            snprintf(lines[n++], SKIP_COLS, " %c %d %s", i == b->trait ? '>' : ' ',
-                     i + 1, actions_gene_name(ACTIONS_GIVABLE[i]));
-        }
-        if (n < max) {
-            snprintf(lines[n++], SKIP_COLS,
-                     "value %.2f  (, and . change it, 0 and 9 the ends; "
-                     "Enter gives, s a sea body, w wings, Esc closes)",
-                     (double)b->value);
-        }
+    case SANDBOX_MENU_TRAIT:
+        n = trait_lines(b, s, lines, max);
         break;
-    }
     case SANDBOX_MENU_WEATHER:
         snprintf(lines[n++], SKIP_COLS, "Weather for one season:");
         for (int k = 1; k < WEATHER_COUNT && n < max; k++) {

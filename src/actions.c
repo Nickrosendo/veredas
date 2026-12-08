@@ -2,6 +2,7 @@
 
 #include <math.h>   /* fabsf */
 #include <stddef.h> /* ptrdiff_t */
+#include <stdio.h>  /* snprintf */
 #include <stdlib.h> /* realloc, free */
 
 #include "genome.h"
@@ -90,6 +91,11 @@ static int gift_cell(const World *w, const Creature *c, BodyKind body)
     return creature_nearest_ground(w, c->x, c->y, body, GIFT_MOVE_RADIUS);
 }
 
+/* Declared before apply_trait, which calls it; defined after. C reads a file
+ * top to bottom, and a function used before the compiler has seen it is an
+ * error (C99 dropped the old guess that it returns int). */
+static void after_gift(Sim *s, Creature *c, const PlayerAction *a);
+
 static void apply_trait(Sim *s, const PlayerAction *a)
 {
     int idx = find_living(&s->pool, a->creature);
@@ -116,7 +122,16 @@ static void apply_trait(Sim *s, const PlayerAction *a)
         c->x = to % s->world.w;
         c->y = to / s->world.w;
     }
-    /* The gift marks its line (Creature.gifts): a is in the log at this index. */
+    after_gift(s, c, a);
+}
+
+/* What every gift does after changing genes: marks the creature's line, keeps
+ * its health inside the new body's limit, and forgets the kinship cache. */
+static void after_gift(Sim *s, Creature *c, const PlayerAction *a)
+{
+    /* The gift marks its line (Creature.gifts): a is in the log at this index.
+     * Subtracting two pointers into one array gives how many elements apart
+     * they are (a ptrdiff_t), not how many bytes. */
     ptrdiff_t entry = a - s->actions.items;
     if (entry >= 0 && entry < ACTIONS_GIFT_LINES) {
         c->gifts |= UINT64_C(1) << entry;
@@ -144,14 +159,24 @@ const char *actions_gene_name(int gene)
     case GENE_NIGHT_EYES: return "night eyes";
     case GENE_LEARN: return "learning";
     case GENE_WINGS: return "wings";
+    case GENE_SPEED: return "speed";
+    case GENE_SIGHT: return "sight";
+    case GENE_TERRITORY: return "temper";
+    case GENE_AGEING: return "lifespan";
+    case GENE_PLACE_MEMORY: return "memory";
     default: return "?";
     }
 }
 
-/* The slider's traits, and wings, which are given only whole (the w key). */
+/* The slider's traits, wings, which are given only whole (the w key), and
+ * the gift menu's own single genes, which the setup screen and the card do
+ * not list (so they are not in ACTIONS_GIVABLE). The ageing gene is given as
+ * a lifespan, but the action holds the gene itself. */
 static bool givable(int gene)
 {
-    if (gene == GENE_WINGS) {
+    if (gene == GENE_WINGS || gene == GENE_SPEED || gene == GENE_SIGHT ||
+        gene == GENE_TERRITORY || gene == GENE_AGEING ||
+        gene == GENE_PLACE_MEMORY) {
         return true;
     }
     for (int i = 0; i < ACTIONS_GIVABLE_COUNT; i++) {
@@ -215,31 +240,221 @@ static void apply_weather(Sim *s, const PlayerAction *a)
     s->weather = (Weather){.kind = a->weather, .until = s->tick + season};
 }
 
-void actions_apply_due(Sim *s)
+/* ---- gifts of several genes ---- */
+
+/*
+ * The bundles' values. A gene the bundle raises ("more") is set to at least
+ * this, never lowered: a creature already faster keeps its speed. A gene that
+ * marks the bundle (its carriers are counted by it) is set to exactly this,
+ * so every carrier starts from the same value.
+ *
+ * Pack hunter: a hunter needs to reach its prey and to see it first. 0.75 is
+ * in the top quarter of what founders are born with, fast and far-sighted,
+ * and leaves room above it for the line to evolve; speed's upkeep grows with
+ * it, so a full 1 would cost the most.
+ * Armoured grazer: 0.8 armour takes off most of a hit (fight.c), and a body
+ * of 0.7 has the health to outlast a hunter's opening; both cost upkeep, which
+ * the leaf diet (the commonest food) is there to pay.
+ * Night stalker: night eyes at 1, full, so it sees in the dark as well as any
+ * creature can; it pays for that with glare by day (creature.c), so it is a
+ * hunter of the night, not of every hour.
+ */
+#define PACK_SPEED 0.75f
+#define PACK_SIGHT 0.75f
+#define GRAZER_ARMOUR 0.8f
+#define GRAZER_SIZE 0.7f
+#define STALKER_NIGHT_EYES 1.0f
+#define DIET_LEAF 0.0f
+#define DIET_MEAT 1.0f
+
+void actions_diet_genes(float place, float *leaf, float *fruit, float *meat)
 {
-    ActionLog *log = &s->actions;
-    while (log->next < log->count && log->items[log->next].tick <= s->tick) {
-        const PlayerAction *a = &log->items[log->next];
-        /* An entry for a tick already gone (only a damaged log has one) is
-         * skipped rather than applied late. */
-        if (a->tick == s->tick && a->kind == ACTION_TRAIT) {
-            apply_trait(s, a);
-        } else if (a->tick == s->tick && a->kind == ACTION_WEATHER) {
-            apply_weather(s, a);
-        }
-        log->next++;
+    float p = place < 0.0f ? 0.0f : place > 1.0f ? 1.0f : place;
+    if (p <= 0.5f) {
+        *leaf = 1.0f - 2.0f * p;
+        *fruit = 2.0f * p;
+        *meat = 0.0f;
+    } else {
+        *leaf = 0.0f;
+        *fruit = 2.0f - 2.0f * p;
+        *meat = 2.0f * p - 1.0f;
     }
 }
 
-uint64_t actions_gift_mask(const Sim *s, int gene, float value, bool *untracked)
+float actions_diet_place(float leaf, float fruit, float meat)
+{
+    float sum = leaf + fruit + meat;
+    if (!(sum > 0.0f)) {
+        return 0.5f;
+    }
+    float p = (0.5f * fruit + meat) / sum;
+    return p < 0.0f ? 0.0f : p > 1.0f ? 1.0f : p;
+}
+
+static void set_diet(Creature *c, float place)
+{
+    actions_diet_genes(place, &c->genome.g[GENE_LEAF], &c->genome.g[GENE_FRUIT],
+                       &c->genome.g[GENE_MEAT]);
+}
+
+/* Raises a gene to at least v. */
+static void at_least(Creature *c, int gene, float v)
+{
+    if (c->genome.g[gene] < v) {
+        c->genome.g[gene] = v;
+    }
+}
+
+static void apply_gift(Sim *s, const PlayerAction *a)
+{
+    int idx = find_living(&s->pool, a->creature);
+    if (idx < 0 || a->gene >= GIFT_COUNT) {
+        return;
+    }
+    Creature *c = &s->pool.items[idx];
+    /* No gift here touches swimming or wings, so the body stays on ground it
+     * can use and never has to move, unlike apply_trait. */
+    switch (a->gene) {
+    case GIFT_DIET: set_diet(c, a->value); break;
+    case GIFT_PACK_HUNTER:
+        set_diet(c, DIET_MEAT);
+        at_least(c, GENE_SPEED, PACK_SPEED);
+        at_least(c, GENE_SIGHT, PACK_SIGHT);
+        break;
+    case GIFT_ARMOURED_GRAZER:
+        set_diet(c, DIET_LEAF);
+        at_least(c, GENE_ARMOUR, GRAZER_ARMOUR);
+        at_least(c, GENE_SIZE, GRAZER_SIZE);
+        break;
+    case GIFT_NIGHT_STALKER:
+        set_diet(c, DIET_MEAT);
+        c->genome.g[GENE_NIGHT_EYES] = STALKER_NIGHT_EYES;
+        break;
+    default: return;
+    }
+    after_gift(s, c, a);
+}
+
+bool actions_give_gift(Sim *s, uint32_t creature, int gift, float place)
+{
+    int idx = find_living(&s->pool, creature);
+    if (gift < 0 || gift >= GIFT_COUNT || !(place >= 0.0f && place <= 1.0f) ||
+        idx < 0) {
+        return false;
+    }
+    PlayerAction a = {.tick = s->tick, .kind = ACTION_GIFT,
+                      .gene = (uint8_t)gift, .creature = creature,
+                      .value = gift == GIFT_DIET ? place : 0.0f};
+    return actions_add(&s->actions, a);
+}
+
+const char *actions_gift_name(int gift)
+{
+    switch (gift) {
+    case GIFT_DIET: return "diet";
+    case GIFT_PACK_HUNTER: return "Pack hunter";
+    case GIFT_ARMOURED_GRAZER: return "Armoured grazer";
+    case GIFT_NIGHT_STALKER: return "Night stalker";
+    default: return "?";
+    }
+}
+
+bool actions_is_gift(const PlayerAction *a)
+{
+    return a->kind == ACTION_TRAIT || a->kind == ACTION_GIFT;
+}
+
+bool actions_same_gift(const PlayerAction *a, const PlayerAction *b)
+{
+    return actions_is_gift(a) && a->kind == b->kind && a->gene == b->gene &&
+           a->value == b->value;
+}
+
+void actions_gift_mark(const PlayerAction *a, int *gene, float *value)
+{
+    if (a->kind != ACTION_GIFT) {
+        *gene = a->gene;
+        *value = a->value;
+        return;
+    }
+    float leaf, fruit, meat;
+    switch (a->gene) {
+    case GIFT_PACK_HUNTER: *gene = GENE_MEAT; *value = DIET_MEAT; return;
+    case GIFT_ARMOURED_GRAZER: *gene = GENE_LEAF; *value = 1.0f - DIET_LEAF; return;
+    case GIFT_NIGHT_STALKER:
+        *gene = GENE_NIGHT_EYES;
+        *value = STALKER_NIGHT_EYES;
+        return;
+    default:
+        /* The diet: the strongest of its three genes; on a tie (0.25, 0.75)
+         * the plant one, leaf before fruit. */
+        actions_diet_genes(a->value, &leaf, &fruit, &meat);
+        if (meat > leaf && meat > fruit) {
+            *gene = GENE_MEAT;
+            *value = meat;
+        } else if (fruit > leaf) {
+            *gene = GENE_FRUIT;
+            *value = fruit;
+        } else {
+            *gene = GENE_LEAF;
+            *value = leaf;
+        }
+        return;
+    }
+}
+
+/* "meat diet" at the ends and the middle, else "diet 0.65". */
+static void diet_label(float place, char *out, size_t size)
+{
+    if (place == 0.0f) {
+        snprintf(out, size, "leaf diet");
+    } else if (place == 0.5f) {
+        snprintf(out, size, "fruit diet");
+    } else if (place == 1.0f) {
+        snprintf(out, size, "meat diet");
+    } else {
+        snprintf(out, size, "diet %.2f", (double)place);
+    }
+}
+
+/* The value a trait's slider shows: the gene, but for the ageing gene, shown
+ * as a lifespan, where more means a longer life. */
+static float shown_value(int gene, float value)
+{
+    return gene == GENE_AGEING ? 1.0f - value : value;
+}
+
+void actions_gift_label(const PlayerAction *a, char *out, size_t size)
+{
+    if (a->kind == ACTION_GIFT && a->gene == GIFT_DIET) {
+        diet_label(a->value, out, size);
+    } else if (a->kind == ACTION_GIFT) {
+        snprintf(out, size, "%s", actions_gift_name(a->gene));
+    } else {
+        snprintf(out, size, "%s %.2f", actions_gene_name(a->gene),
+                 (double)shown_value(a->gene, a->value));
+    }
+}
+
+void actions_gift_phrase(const PlayerAction *a, char *out, size_t size)
+{
+    if (a->kind == ACTION_GIFT) {
+        char label[48];
+        actions_gift_label(a, label, sizeof(label));
+        snprintf(out, size, "%s you gave", label);
+    } else {
+        snprintf(out, size, "%s you gave (%.2f)", actions_gene_name(a->gene),
+                 (double)shown_value(a->gene, a->value));
+    }
+}
+
+uint64_t actions_entry_mask(const Sim *s, const PlayerAction *a, bool *untracked)
 {
     const ActionLog *log = &s->actions;
     uint64_t mask = 0;
     bool past = false;
-    /* Only entries already applied (before next) can have marked anyone. */
     for (int i = 0; i < log->next; i++) {
-        const PlayerAction *a = &log->items[i];
-        if (a->kind != ACTION_TRAIT || a->gene != gene || a->value != value) {
+        if (!actions_same_gift(&log->items[i], a)) {
             continue;
         }
         if (i < ACTIONS_GIFT_LINES) {
@@ -254,21 +469,16 @@ uint64_t actions_gift_mask(const Sim *s, int gene, float value, bool *untracked)
     return mask;
 }
 
-bool actions_carries_gift(float gene_now, uint64_t gifts, float value,
-                          uint64_t mask, bool untracked)
-{
-    float d = gene_now - value;
-    bool near = d < ACTIONS_CARRIER_TOLERANCE && d > -ACTIONS_CARRIER_TOLERANCE;
-    return near && (untracked || (gifts & mask) != 0);
-}
-
-int actions_carriers(const Sim *s, int gene, float value)
+int actions_entry_carriers(const Sim *s, const PlayerAction *a)
 {
     bool untracked = false;
-    uint64_t mask = actions_gift_mask(s, gene, value, &untracked);
+    uint64_t mask = actions_entry_mask(s, a, &untracked);
     if (mask == 0 && !untracked) {
         return 0;
     }
+    int gene;
+    float value;
+    actions_gift_mark(a, &gene, &value);
     int n = 0;
     for (int i = 0; i < s->pool.capacity; i++) {
         const Creature *c = &s->pool.items[i];
@@ -279,13 +489,50 @@ int actions_carriers(const Sim *s, int gene, float value)
     return n;
 }
 
+void actions_apply_due(Sim *s)
+{
+    ActionLog *log = &s->actions;
+    while (log->next < log->count && log->items[log->next].tick <= s->tick) {
+        const PlayerAction *a = &log->items[log->next];
+        /* An entry for a tick already gone (only a damaged log has one) is
+         * skipped rather than applied late. */
+        if (a->tick == s->tick && a->kind == ACTION_TRAIT) {
+            apply_trait(s, a);
+        } else if (a->tick == s->tick && a->kind == ACTION_GIFT) {
+            apply_gift(s, a);
+        } else if (a->tick == s->tick && a->kind == ACTION_WEATHER) {
+            apply_weather(s, a);
+        }
+        log->next++;
+    }
+}
+
+uint64_t actions_gift_mask(const Sim *s, int gene, float value, bool *untracked)
+{
+    /* Only entries already applied (before next) can have marked anyone. */
+    PlayerAction a = {.kind = ACTION_TRAIT, .gene = (uint8_t)gene, .value = value};
+    return actions_entry_mask(s, &a, untracked);
+}
+
+bool actions_carries_gift(float gene_now, uint64_t gifts, float value,
+                          uint64_t mask, bool untracked)
+{
+    float d = gene_now - value;
+    bool near = d < ACTIONS_CARRIER_TOLERANCE && d > -ACTIONS_CARRIER_TOLERANCE;
+    return near && (untracked || (gifts & mask) != 0);
+}
+
+int actions_carriers(const Sim *s, int gene, float value)
+{
+    PlayerAction a = {.kind = ACTION_TRAIT, .gene = (uint8_t)gene, .value = value};
+    return actions_entry_carriers(s, &a);
+}
+
 bool actions_gift_repeats(const ActionLog *log, int i)
 {
     const PlayerAction *a = &log->items[i];
     for (int j = 0; j < i; j++) {
-        const PlayerAction *b = &log->items[j];
-        if (b->kind == ACTION_TRAIT && b->gene == a->gene &&
-            b->value == a->value) {
+        if (actions_same_gift(&log->items[j], a)) {
             return true;
         }
     }
