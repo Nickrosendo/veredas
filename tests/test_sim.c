@@ -105,9 +105,10 @@
  * nearby, remembering it and warning relatives (rules 13); then longer fights:
  * hits are capped, fighters tire, brace and break away, the territorial drive
  * warns before it strikes, wounds heal faster, and a flyer that stoops grips
- * its prey, and a sea hunter's jaws hold (rules 14).
+ * its prey, and a sea hunter's jaws hold (rules 14); then room for animals
+ * cut to a fifth by default and the follow help (rules 15).
  */
-#define SEED_7_AFTER_500 0x6aa6543bcb43c476ULL
+#define SEED_7_AFTER_500 0xcb94ea5f7bb38b11ULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
  * (found 2026-11-19: the runner image changed, and the old code's pin failed
@@ -128,7 +129,8 @@
  * For rules 13 (noticing attacks, 2026-12-04) read from GitHub run
  * 47306902228's log, gcc and clang alike.
  * For rules 14 (longer fights, 2026-12-04) read from GitHub run
- * 47661462104's log, gcc and clang alike. */
+ * 47661462104's log, gcc and clang alike. Rules 15 (2026-12-08) is not
+ * read yet: it needs a GitHub run, so this value fails there until then. */
 #define SEED_7_AFTER_500_CI 0x325e7153401bfd73ULL
 
 /* One creature in a bare 16x16 world with the scripted brain, resting for a
@@ -201,7 +203,7 @@ static void test_same_seed_same_checksum(void)
      * value above changes how worlds unfold, so old world codes would replay
      * wrong: raise VEREDAS_RULES (sim.h) in the same commit, and this number with
      * it. Checked on every platform, since it is the rule, not the maths. */
-    CHECK(VEREDAS_RULES == 14);
+    CHECK(VEREDAS_RULES == 15);
     sim_free(&a);
     sim_free(&b);
 }
@@ -308,7 +310,7 @@ static void check_founders(int width, int height)
     set.founders_per_sea_cell = 0.0f; /* the land's share; test_sea counts the sea's */
     Sim s;
     CHECK(sim_init(&s, &set, 11, width, height));
-    float wanted = set.start_share * (float)count_soil(&s.world);
+    float wanted = set.room_scale * set.start_share * (float)count_soil(&s.world);
     float margin = wanted * 0.01f + 1.0f;
     CHECK((float)s.pool.count >= wanted - margin);
     CHECK((float)s.pool.count <= wanted + margin);

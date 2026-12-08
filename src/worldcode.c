@@ -188,11 +188,14 @@ static void put_settings(Bytes *b, const Settings *set)
     }
 }
 
-static void put_actions(Bytes *b, const ActionLog *log)
+/* The two logs as one list (worldcode.h): the gifts and weather, then the
+ * follows. The reader sorts them back by kind; each log stays in tick order. */
+static void put_actions(Bytes *b, const ActionLog *log, const ActionLog *follows)
 {
-    put_u32(b, (uint32_t)log->count);
-    for (int i = 0; i < log->count; i++) {
-        const PlayerAction *a = &log->items[i];
+    put_u32(b, (uint32_t)(log->count + follows->count));
+    for (int i = 0; i < log->count + follows->count; i++) {
+        const PlayerAction *a = i < log->count ? &log->items[i]
+                                               : &follows->items[i - log->count];
         put_u64(b, a->tick);
         put_u8(b, a->kind);
         put_u8(b, a->gene);
@@ -249,7 +252,7 @@ bool worldcode_write_as(const Sim *s, unsigned rules, char **text)
     put_u16(&b, (unsigned)s->world.h);
     put_u64(&b, s->tick);
     put_settings(&b, &s->set);
-    put_actions(&b, &s->actions);
+    put_actions(&b, &s->actions, &s->follows);
     if (b.ok) {
         /* Now the length is known: the bytes after the first four. */
         uint32_t n = (uint32_t)(b.len - 4);
@@ -417,7 +420,8 @@ static bool get_settings(Cursor *c, Settings *set)
     return settings_check(set, ignored, sizeof(ignored));
 }
 
-static bool get_actions(Cursor *c, ActionLog *log, uint64_t until)
+static bool get_actions(Cursor *c, ActionLog *log, ActionLog *follows,
+                        uint64_t until)
 {
     uint32_t count = get_u32(c);
     if (count > CODE_ACTIONS_MAX) {
@@ -436,7 +440,7 @@ static bool get_actions(Cursor *c, ActionLog *log, uint64_t until)
         if (c->short_read || a.kind >= ACTION_KIND_COUNT ||
             a.gene >= GENE_TRAITS || a.weather >= WEATHER_COUNT ||
             !(a.value >= 0.0f && a.value <= 1.0f) || a.tick > until ||
-            !actions_add(log, a)) {
+            !actions_add(a.kind == ACTION_FOLLOW ? follows : log, a)) {
             return false;
         }
     }
@@ -497,7 +501,7 @@ static bool parse(const unsigned char *bytes, size_t n, WorldCode *code,
                            "allow");
         return false;
     }
-    if (!get_actions(&c, &code->log, code->until)) {
+    if (!get_actions(&c, &code->log, &code->follows, code->until)) {
         snprintf(err, len, "the world code has actions this veredas cannot replay");
         return false;
     }
@@ -598,6 +602,7 @@ bool worldcode_read(const char *text, WorldCode *code, char *err, size_t len)
 void worldcode_free(WorldCode *code)
 {
     actions_free(&code->log);
+    actions_free(&code->follows);
     *code = (WorldCode){0};
 }
 
@@ -618,5 +623,13 @@ bool worldcode_start(Sim *s, const WorldCode *code, char *err, size_t len)
         }
     }
     actions_seek(&s->actions, 0);
+    for (int i = 0; i < code->follows.count; i++) {
+        if (!actions_add(&s->follows, code->follows.items[i])) {
+            sim_free(s);
+            snprintf(err, len, "no memory left for the world's actions");
+            return false;
+        }
+    }
+    actions_seek(&s->follows, 0);
     return true;
 }

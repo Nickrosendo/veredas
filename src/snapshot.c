@@ -248,6 +248,10 @@ bool snapshot_fill(Snapshot *snap, const Sim *src)
                (size_t)src->actions.count * sizeof(*keep.actions.items));
     }
 
+    /* The follows are not copied: nothing drawn reads them, and a code or a
+     * save is made from the world itself (claim_world). The pointer copied
+     * from src is the worker's and must not be kept. */
+    snap->sim.follows = (ActionLog){0};
     snap->sim.brain = (Brain){0};
     snap->sim.turns = NULL;
     snap->sim.callers = NULL;

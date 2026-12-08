@@ -45,6 +45,11 @@ bool pool_init(Pool *p, int capacity)
     return true;
 }
 
+float pool_follow_pay(const Pool *p, const Creature *c, const Settings *s)
+{
+    return c->id == p->followed ? 1.0f - s->follow_help : 1.0f;
+}
+
 void pool_clear(Pool *p)
 {
     for (int i = 0; i < p->capacity; i++) {
@@ -55,6 +60,7 @@ void pool_clear(Pool *p)
     p->free_head = 0;
     p->count = 0;
     p->next_id = 0;
+    p->followed = NOBODY_FOLLOWED;
     pool_forget_kinship(p); /* ids start again from 0 */
     /* A new pool starts at noon, in full light, until the Sim says otherwise:
      * a pool made by hand (a test, a tool) would otherwise be at light 0, and
@@ -1663,7 +1669,9 @@ static int strike(const World *w, Pool *p, int idx, int slot, const Settings *s,
         /* From the sky: a dive now, or a flyer that stooped on this same
          * animal and fights on beside it with its talons in. */
         bool from_sky = c->up > 0 || fight_grip_at(p, idx, slot) == GRIP_TALONS;
-        target->health -= landed_damage(c, target, a, from_sky, s);
+        /* The follow help: the followed creature takes a little less. */
+        target->health -= landed_damage(c, target, a, from_sky, s) *
+                          pool_follow_pay(p, target, s);
         target->hurt_tick += before - target->health;
         target->wind = clamp01(target->wind - s->wind_hit_cost);
         record_hit(p, c, target, before, s); /* reads the ring before the hit */
@@ -2395,23 +2403,25 @@ static bool crowd_allows_birth(const World *w, const Pool *p, const Creature *a,
      * the plants, a flyers' pair only the flyers against a share of both
      * rooms together, since a flyer can feed over either. A mixed pair goes by
      * a's body. */
+    /* room_scale (settings.h) widens or narrows every habitat's room alike,
+     * so the land, the sea and the air keep their shares of a smaller world. */
     int habitat = creature_habitat(a);
+    float land_room = s->room_scale * s->birth_per_plant * (float)p->plants;
+    float sea_room = s->room_scale * s->birth_per_plankton * (float)p->plankton_rich;
     if (habitat == HABITAT_AIR) {
-        float room = s->birth_per_plant * (float)p->plants +
-                     s->birth_per_plankton * (float)p->plankton_rich;
         if (s->birth_per_air > 0.0f &&
-            !room_on_the_land(p->air_alive, s->birth_per_air * room, r)) {
+            !room_on_the_land(p->air_alive, s->birth_per_air * (land_room + sea_room),
+                              r)) {
             return false;
         }
     } else if (habitat == HABITAT_SEA) {
         if (s->birth_per_plankton > 0.0f &&
-            !room_on_the_land(p->sea_alive,
-                              s->birth_per_plankton * (float)p->plankton_rich, r)) {
+            !room_on_the_land(p->sea_alive, sea_room, r)) {
             return false;
         }
     } else if (s->birth_per_plant > 0.0f &&
-               !room_on_the_land(p->count - p->sea_alive - p->air_alive,
-                                 s->birth_per_plant * (float)p->plants, r)) {
+               !room_on_the_land(p->count - p->sea_alive - p->air_alive, land_room,
+                                 r)) {
         return false;
     }
     return true;
@@ -2941,10 +2951,15 @@ static float upkeep_share(const Creature *c, const Settings *s)
 
 bool creature_upkeep(Creature *c, const Settings *s)
 {
+    return creature_upkeep_paying(c, s, 1.0f);
+}
+
+bool creature_upkeep_paying(Creature *c, const Settings *s, float pay)
+{
     if (c->health <= 0.0f) {
         return false;
     }
-    c->energy -= creature_upkeep_cost(c, s) * upkeep_share(c, s);
+    c->energy -= creature_upkeep_cost(c, s) * upkeep_share(c, s) * pay;
     if (c->age < UINT32_MAX) {
         c->age++;
     }

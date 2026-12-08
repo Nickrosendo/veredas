@@ -122,10 +122,14 @@ int main(int argc, char **argv)
                                            sizeof(why));
         if (id == LOOKAHEAD_NOBODY) {
             followed = LOOKAHEAD_NOBODY;
+            (void)actions_follow(&sim, followed); /* as the window tells it */
             continue;
         }
         sea_sky_last = lookahead_sea_sky_last(sea_sky_last, reason);
         followed = id;
+        /* The window tells the world whom it follows (rules 15): a pick is a
+         * follow, and the follow help goes with it. */
+        (void)actions_follow(&sim, followed);
         idle_run = 0;
         int picked = life_find_slot(&sim, id);
         events_before = picked >= 0 ? sim.pool.items[picked].events_noted : 0;

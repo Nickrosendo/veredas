@@ -23,6 +23,7 @@ struct Sim;
 enum ActionKind {
     ACTION_TRAIT,   /* creature's gene set to value */
     ACTION_WEATHER, /* a weather event (weather.h) for one season */
+    ACTION_FOLLOW,  /* the player follows creature (or NOBODY_FOLLOWED: no one) */
     ACTION_KIND_COUNT
 };
 
@@ -37,7 +38,7 @@ typedef struct {
     uint8_t kind;      /* an ActionKind */
     uint8_t gene;      /* ACTION_TRAIT: which gene (genome.h) */
     uint8_t weather;   /* ACTION_WEATHER: which event */
-    uint32_t creature; /* ACTION_TRAIT: the creature's id */
+    uint32_t creature; /* ACTION_TRAIT, ACTION_FOLLOW: the creature's id */
     float value;       /* ACTION_TRAIT: the gene's new value, 0..1 */
 } PlayerAction;
 
@@ -96,6 +97,15 @@ bool actions_body_fits(const struct Sim *s, uint32_t creature, int gene, float v
  * False for another kind or no memory. */
 bool actions_weather(struct Sim *s, int kind);
 
+/* Records "the player follows creature from the next tick" in s->follows
+ * (UINT32_MAX, NOBODY_FOLLOWED in creature.h, for following nobody). The
+ * window calls it whenever whom it follows changes, a click, Tab or the
+ * Documentary camera's own pick alike, so a world code or a save replays
+ * the follow help (settings.h, follow_help) exactly. Records nothing, and
+ * returns false, when it would change nothing: the same creature as the last
+ * follow asked, or nobody while the last one followed has died. Also false
+ * when memory runs out. */
+bool actions_follow(struct Sim *s, uint32_t creature);
 /* Applies every entry due at s->tick, in the order they were added. An entry
  * whose creature has died (or never lived) does nothing; it stays in the log,
  * so a replay meets it and does nothing too. Called first thing by sim_step. */

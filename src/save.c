@@ -35,7 +35,8 @@
  *   three histories;
  *   the records: i32 peak, u32 oldest id, u32 oldest age, u32 largest id,
  *   float largest size, u64 ended_at;
- *   i32 free_head, u32 next_id, u32 births_refused, u32 deaths per cause;
+ *   i32 free_head, u32 next_id, u32 followed, u32 births_refused, u32 deaths
+ *   per cause;
  *   then every creature slot, a living one ending with its life story;
  *   then the chronicle's CHRONICLE_NOTABLE entries;
  *   then the player's actions: u32 count, then for each u64 tick, u8 kind,
@@ -45,7 +46,8 @@
  *   FAMILY_COUNTS' order, TACTIC_COUNT streak bytes, u16 confirmed, u16 told
  *   and TACTIC_COUNT lifts; then u16 seen, TACTIC_COUNT best lifts and the
  *   lone share. The watch's index is built again on reading, not saved;
- *   then the weather: u8 kind, u64 until.
+ *   then the weather: u8 kind, u64 until;
+ *   then the follows (Sim.follows), as the player's actions above.
  *
  * Change anything here and SAVE_VERSION goes up by one.
  */
@@ -89,7 +91,10 @@ _Static_assert(sizeof(SAVE_MAGIC_OLD) == SAVE_MAGIC_LEN + 1, "old save marker le
  * the territorial drive's warning, and the
  * fight's settings). Older files are
  * refused for the same reason. */
-#define SAVE_VERSION 41u
+/* 42: rules 15, room for animals and the follow help (two settings), whom the
+ * player follows (Pool.followed) and the follows log after the weather. Older
+ * files are refused for the same reason. */
+#define SAVE_VERSION 42u
 
 /* No value in a healthy world comes near this. Bounding them keeps sums
  * from reaching infinity, and float-to-int conversions defined. */
@@ -432,6 +437,7 @@ static void put_pool(Writer *w, const Pool *p)
 {
     put_i32(w, p->free_head);
     put_u32(w, p->next_id);
+    put_u32(w, p->followed);
     put_u32(w, p->births_refused);
     for (int i = 0; i < DEATH_COUNT; i++) {
         put_u32(w, p->deaths[i]);
@@ -571,6 +577,7 @@ static void put_everything(Writer *w, const Sim *s)
     put_tactics(w, &s->tactics);
     put_bytes(w, &s->weather.kind, 1);
     put_u64(w, s->weather.until);
+    put_actions(w, &s->follows);
 }
 
 /*
@@ -1202,6 +1209,7 @@ static void get_pool(Reader *r, Pool *p, World *w, const Settings *set)
     pool_forget_kinship(p); /* the file's ids name its own creatures */
     p->free_head = get_i32(r);
     p->next_id = get_u32(r);
+    p->followed = get_u32(r);
     p->births_refused = get_u32(r);
     for (int i = 0; i < DEATH_COUNT; i++) {
         p->deaths[i] = get_u32(r);
@@ -1343,6 +1351,8 @@ static void get_body(Reader *r, Sim *s, uint64_t seed, uint64_t tick,
     if (r->problem == NULL && s->weather.kind >= WEATHER_COUNT) {
         fail(r, "the weather in the file is impossible");
     }
+    get_actions(r, &s->follows);
+    actions_seek(&s->follows, s->tick);
     /* Only now is the population known. */
     if (s->records.ended_at != 0 && s->pool.count != 0) {
         fail(r, "the records in the file say a living world has ended");

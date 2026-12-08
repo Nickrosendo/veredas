@@ -15,7 +15,8 @@
  *   u16 how many settings differ, then for each u16 its row in the settings
  *   table, rows in rising order, and its value: an int or a float as 4 bytes,
  *   a text as a u8 length and its characters;
- *   u32 how many actions, then each as in a save file;
+ *   u32 how many actions, then each as in a save file: the gifts and weather,
+ *   then the follows (ACTION_FOLLOW, Sim.follows), each part in tick order;
  *   u32 the check: a fingerprint of every byte before it.
  * The length and the check are what tell a cut code from one with a typo.
  */
@@ -49,6 +50,7 @@ typedef struct {
     int w, h;
     uint64_t until; /* the tick the world had reached when the code was made */
     ActionLog log;
+    ActionLog follows; /* the follows (Sim.follows), owned the same way */
 } WorldCode;
 
 /* The code for *s as a string on the heap, '\0' at the end, in *text; the

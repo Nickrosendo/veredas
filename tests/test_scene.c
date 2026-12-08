@@ -592,10 +592,12 @@ static void test_known_world_pixels(void)
          * and 6, 2026-12-05): the same world, drawn with falling bodies and
          * engaged animals in their stance, facing each other; a few dozen
          * pixels at zooms 0 to 2, all of them animals; old and new written out
-         * and compared side by side. */
+         * and compared side by side. Rules 15 (2026-12-08, room for animals
+         * 0.2): another world, a fifth of the animals; no drawing file
+         * changed; not compared side by side. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0x16d9e3e8fcfd19fbu, 0x07d1361c5f6f3b91u,
-            0xa4bf485412156f53u, 0x5e1978a83390d62du,
+            0xe891738193168fcdu, 0x995b7656c491821du,
+            0xfe1d9ff3db129e9cu, 0xef433cee2f25de55u,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1665,9 +1667,10 @@ static void test_underwater_pixels(void)
          * stoop that grips: another world,
      * no drawing file changed; not compared side by side. Re-pinned for the
      * fight on screen (Tasks 5 and 6, 2026-12-05): the same world, with dead
-     * sea animals drawn falling; compared side by side. */
+     * sea animals drawn falling; compared side by side. Rules 15
+     * (2026-12-08): another world, fewer animals; no drawing file changed. */
     static const uint64_t EXPECTED[3] = {
-        0xda2719101f403624u, 0x2dc052c7b38fc684u, 0x69e081e6952882b8u,
+        0x78c5352dae857e6au, 0x9cf1a0e66847a43fu, 0xa6316a4b4a47df2cu,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -2981,9 +2984,10 @@ static void test_sky_pixels(void)
      * another first flyer, over land now; old and new written out and
      * compared side by side. Again the same day for the territorial warning,
      * faster healing and the stoop that grips: another world, no drawing file changed; not
-     * compared side by side. */
+     * compared side by side. Rules 15 (2026-12-08): another world, fewer
+     * animals; no drawing file changed. */
     static const uint64_t EXPECTED[3] = {
-        0x3b288d44575e4accu, 0x90d6b06150d3ef73u, 0xc83dbb99a1d271e8u,
+        0xaaf5c84681136136u, 0x42e46fe238d1a822u, 0x306d16f2228da734u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {

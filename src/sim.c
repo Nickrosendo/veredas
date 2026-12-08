@@ -151,8 +151,12 @@ static void place_founders(Sim *s)
         soil += s->world.terrain[i] == TERRAIN_SOIL;
         deep += s->world.terrain[i] == TERRAIN_WATER;
     }
-    int want[2] = {(int)(s->set.start_share * (float)soil + 0.5f),
-                   (int)(s->set.founders_per_sea_cell * (float)deep + 0.5f)};
+    /* room_scale shrinks or widens both, as it does the birth rooms
+     * (creature.c, crowd_allows_birth): a world made for fewer animals starts
+     * with fewer, instead of starving its first crowd down to size. */
+    float room = s->set.room_scale;
+    int want[2] = {(int)(room * s->set.start_share * (float)soil + 0.5f),
+                   (int)(room * s->set.founders_per_sea_cell * (float)deep + 0.5f)};
     int have[2] = {0, 0};
     int misses[2] = {0, 0};
     /* long long: the product of two ints could pass INT_MAX on a huge map. */
@@ -342,6 +346,7 @@ bool sim_reseed(Sim *s, uint64_t seed)
     tactics_clear(&s->tactics);
     intents_clear(&s->intents);
     actions_clear(&s->actions); /* a new world, so nothing done to it yet */
+    actions_clear(&s->follows);
     s->weather = (Weather){0};
     /* The brain's random numbers start over too, so a reseeded Sim and a
      * fresh one make the same decisions. */
@@ -730,10 +735,13 @@ static void accounting(Sim *s)
         bool hit_to_death = c->health <= 0.0f; /* read before upkeep changes it */
         /* In slot order, seeing everyone still standing, the dying included, so a
          * creature's crowd does not depend on who happened to die first. */
-        c->energy -= creature_crowd_cost(&s->world, c, &s->set);
-        c->energy -= creature_region_cost(&s->world, c, &s->set);
-        c->energy -= creature_heat_cost(&s->world, c, &s->set, season);
-        bool lives = creature_upkeep(c, &s->set);
+        /* pay is 1 for everyone but the followed creature (the follow
+         * help, settings.h): multiplying by 1 changes no float. */
+        float pay = pool_follow_pay(&s->pool, c, &s->set);
+        c->energy -= creature_crowd_cost(&s->world, c, &s->set) * pay;
+        c->energy -= creature_region_cost(&s->world, c, &s->set) * pay;
+        c->energy -= creature_heat_cost(&s->world, c, &s->set, season) * pay;
+        bool lives = creature_upkeep_paying(c, &s->set, pay);
         records_note(&s->records, c, &s->set);
         if (lives) {
             close_sleep(s, c);
@@ -870,6 +878,7 @@ void sim_free(Sim *s)
     tactics_free(&s->tactics);
     intents_free(&s->intents);
     actions_free(&s->actions);
+    actions_free(&s->follows);
     pool_free(&s->pool);
     world_free(&s->world);
 }
@@ -1020,6 +1029,11 @@ uint64_t sim_checksum(const Sim *s)
     }
     hash = fnv1a(hash, &s->pool.count, sizeof(s->pool.count));
     hash = fnv1a(hash, &s->pool.next_id, sizeof(s->pool.next_id));
+    /* Whom the player follows changes the future only through the follow
+     * help: with the help off, a world followed and one not are the same. */
+    if (s->set.follow_help > 0.0f) {
+        hash = fnv1a(hash, &s->pool.followed, sizeof(s->pool.followed));
+    }
     hash = fnv1a(hash, &s->pool.births_refused,
                  sizeof(s->pool.births_refused));
     hash = fnv1a(hash, s->pool.deaths, sizeof(s->pool.deaths));

@@ -392,6 +392,11 @@ typedef struct {
      * a safety limit and not a rule of the world, so this should stay 0: it
      * is counted so that reaching the limit is never quiet. */
     uint32_t births_refused;
+    /* The creature the player follows, by id, as the follow actions in the
+     * Sim's log last said (actions.h, ACTION_FOLLOW), or NOBODY_FOLLOWED. It
+     * gets the quiet follow help (settings.h, follow_help). Saved and hashed:
+     * it changes what happens. */
+    uint32_t followed;
     /* Deaths so far, by cause. An array with an enum as its index: the enum's
      * values are plain numbers from 0, and DEATH_COUNT is how many there are. */
     uint32_t deaths[DEATH_COUNT];
@@ -435,6 +440,14 @@ typedef struct {
      * Owned by the pool; neither saved nor hashed. */
     struct FanCache *fan_cache;
 } Pool;
+
+/* Pool.followed when nobody is followed: an id no creature reaches, since ids
+ * count births from 0 and a world holds far fewer than four billion. */
+#define NOBODY_FOLLOWED UINT32_MAX
+
+/* The share of its costs and of hits taken that creature c pays: 1, or less by
+ * the follow help while the player follows it. */
+float pool_follow_pay(const Pool *p, const Creature *c, const Settings *s);
 
 /* Allocates capacity empty slots. False for a capacity below 1 or when
  * memory runs out; nothing to free then. */
@@ -564,6 +577,8 @@ void creature_start_family(Creature *c);
  * reached max_age: it must then be killed. One an attack already took to 0 stays
  * there: nothing is charged, and it does not heal. */
 bool creature_upkeep(Creature *c, const Settings *s);
+/* The same, paying only pay (0..1) of the tick's upkeep: the follow help. */
+bool creature_upkeep_paying(Creature *c, const Settings *s, float pay);
 
 /* The body (see Settings): size is what the genes gave at birth, from size_min
  * to birth_size_max, plus what has grown since; speed in move points per tick

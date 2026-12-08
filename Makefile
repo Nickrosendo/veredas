@@ -272,6 +272,13 @@ camera:
 $(OUT)/camera_picks$(EXE): tests/camera_picks.c $(LIB_OBJ)
 	$(CC) $(CFLAGS) -MMD -MP $< $(LIB_OBJ) -o $@ $(LDLIBS)
 
+# The follow help's paired measure (rules 15).
+follow:
+	$(MAKE) MODE=release $(RELEASE_OUT)/follow_report
+
+$(OUT)/follow_report$(EXE): tests/follow_report.c $(LIB_OBJ)
+	$(CC) $(CFLAGS) -MMD -MP $< $(LIB_OBJ) -o $@ $(LDLIBS)
+
 # The notice and run design's targets: how the animals round an attack behave.
 alarm:
 	$(MAKE) MODE=release $(RELEASE_OUT)/alarm_report
@@ -308,5 +315,5 @@ clean:
 # else; a bare .SECONDARY: keeps them, so objects survive between runs.
 .SECONDARY:
 
-.PHONY: all release balance speed ticks snapshots camera alarm fight window web test-window run-window-smoke test run-tests test-threads run-thread-tests test-slow run-slow-tests install uninstall \
+.PHONY: all release balance speed ticks snapshots camera follow alarm fight window web test-window run-window-smoke test run-tests test-threads run-thread-tests test-slow run-slow-tests install uninstall \
 	clean

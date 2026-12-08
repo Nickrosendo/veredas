@@ -367,6 +367,8 @@ Settings settings_default(void)
          * tick is for a slow body whose move points are not yet full. */
         .territory_grace = 4,
         .sleep_recovery = 3,
+        .room_scale = 0.2f,
+        .follow_help = 0.2f,
     };
     return s;
 }
@@ -671,6 +673,10 @@ static const SettingInfo TABLE[] = {
     FLOAT_ROW(brace_wind, 0, 1, "wind a tick of bracing gives back"),
     INT_ROW(territory_grace, 0, 65535, "ticks a stranger warned off by the territorial "
                                        "drive has to leave before it is struck (0: no warning)"),
+    FLOAT_ROW(room_scale, 0.01, 4, "room for animals: every habitat's birth room "
+                                   "and founders times this (1: before rules 15)"),
+    FLOAT_ROW(follow_help, 0, 0.9, "share of upkeep and of hits a followed "
+                                   "creature is spared (0: no help)"),
 };
 
 int settings_count(void)

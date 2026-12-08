@@ -215,6 +215,29 @@ static void apply_weather(Sim *s, const PlayerAction *a)
     s->weather = (Weather){.kind = a->weather, .until = s->tick + season};
 }
 
+/* The creature the follows ask for once every entry made so far is applied:
+ * the newest entry's, or the one followed now when there is none. */
+static uint32_t follow_asked(const Sim *s)
+{
+    const ActionLog *log = &s->follows;
+    return log->count > 0 ? log->items[log->count - 1].creature : s->pool.followed;
+}
+
+bool actions_follow(Sim *s, uint32_t creature)
+{
+    uint32_t asked = follow_asked(s);
+    if (creature == asked) {
+        return false;
+    }
+    /* Letting go of one who has died changes nothing: the help ended with
+     * its life. This keeps a long watch's log to the follows that matter. */
+    if (creature == NOBODY_FOLLOWED && find_living(&s->pool, asked) < 0) {
+        return false;
+    }
+    PlayerAction a = {.tick = s->tick, .kind = ACTION_FOLLOW, .creature = creature};
+    return actions_add(&s->follows, a);
+}
+
 void actions_apply_due(Sim *s)
 {
     ActionLog *log = &s->actions;
@@ -226,6 +249,16 @@ void actions_apply_due(Sim *s)
             apply_trait(s, a);
         } else if (a->tick == s->tick && a->kind == ACTION_WEATHER) {
             apply_weather(s, a);
+        }
+        log->next++;
+    }
+    /* The follows: only the id changes hands, so their order among the
+     * gifts of the same tick does not matter. */
+    log = &s->follows;
+    while (log->next < log->count && log->items[log->next].tick <= s->tick) {
+        const PlayerAction *a = &log->items[log->next];
+        if (a->tick == s->tick && a->kind == ACTION_FOLLOW) {
+            s->pool.followed = a->creature;
         }
         log->next++;
     }

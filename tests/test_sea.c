@@ -309,8 +309,9 @@ static void test_founders_by_body(void)
     int soil = count_terrain(&s.world, TERRAIN_SOIL);
     int deep = count_terrain(&s.world, TERRAIN_WATER);
     CHECK(deep > 0);
-    CHECK(land == (int)(set.start_share * (float)soil + 0.5f));
-    CHECK(sea == (int)(set.founders_per_sea_cell * (float)deep + 0.5f));
+    /* room_scale (rules 15) multiplies both shares. */
+    CHECK(land == (int)(set.room_scale * set.start_share * (float)soil + 0.5f));
+    CHECK(sea == (int)(set.room_scale * set.founders_per_sea_cell * (float)deep + 0.5f));
     CHECK(at_sea);
     sim_free(&s);
 }
@@ -328,7 +329,8 @@ static void test_founders_end_without_deep_water(void)
     count_bodies(&s, &land, &sea, &at_sea);
     CHECK(count_terrain(&s.world, TERRAIN_WATER) == 0);
     CHECK(sea == 0);
-    CHECK(land == (int)(set.start_share * (float)count_terrain(&s.world, TERRAIN_SOIL) + 0.5f));
+    CHECK(land == (int)(set.room_scale * set.start_share *
+                            (float)count_terrain(&s.world, TERRAIN_SOIL) + 0.5f));
     sim_free(&s);
 }
 
@@ -473,6 +475,7 @@ static void test_land_brake_ignores_sea_bodies(void)
     Settings s = settings_default();
     s.court_ticks = 1; /* a child at the first meeting: about births, not courtship (B9) */
     s.birth_per_plant = 0.5f;
+    s.room_scale = 1.0f; /* the room counted below is birth_per_plant's alone */
     int births = 0;
     for (uint64_t seed = 1; seed <= 20; seed++) {
         World w;

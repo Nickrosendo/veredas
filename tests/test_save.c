@@ -676,9 +676,9 @@ enum {
     /* After the chronicle, in a world no one has touched and no check has
      * run in: an empty action log (its count), and a tactic watch with every
      * row unused (a byte each), then seen, the best lifts and the lone share;
-     * then the weather, kind and end. */
+     * then the weather, kind and end; then an empty follows log (its count). */
     TAIL_BYTES = CHRONICLE_BYTES + 4 + TACTIC_FAMILIES + 2 + 4 * TACTIC_COUNT + 4 +
-                 1 + 8,
+                 1 + 8 + 4,
 };
 
 typedef struct {
@@ -745,8 +745,8 @@ static Tiny tiny_save(void)
     t.records = t.histories + 3 * (HISTORY * 4 + 8);
     /* peak, oldest id and age, largest id and size, then the u64 ended_at. */
     t.pool = t.records + 5 * 4 + 8;
-    /* free_head, next_id, births_refused, deaths by cause */
-    t.living = t.pool + 12 + 4 * DEATH_COUNT;
+    /* free_head, next_id, followed, births_refused, deaths by cause */
+    t.living = t.pool + 16 + 4 * DEATH_COUNT;
     t.free_slot = t.living + SLOT_LIVING_BYTES;
     CHECK(t.size == t.free_slot + OFF_SIZE_FREE_SLOT + TAIL_BYTES);
     return t;
@@ -797,7 +797,7 @@ static void test_layout_is_as_documented(void)
         return;
     }
     CHECK(memcmp(t.bytes, "VEREDASV", 8) == 0);
-    CHECK(get_le32(t.bytes + OFF_VERSION) == 41);
+    CHECK(get_le32(t.bytes + OFF_VERSION) == 42);
     CHECK(get_le32(t.bytes + OFF_CONTENT) == 0);
     CHECK(get_le32(t.bytes + OFF_WIDTH) == 8);
     CHECK(get_le32(t.bytes + OFF_HEIGHT) == 8);
@@ -1361,7 +1361,7 @@ static void test_older_versions_refused(void)
     size_t len = 0;
     CHECK(save_to_memory(&a, &mem, &len, err, sizeof(err)));
     if (mem != NULL) {
-        for (unsigned char version = 30; version <= 40; version++) {
+        for (unsigned char version = 30; version <= 41; version++) {
             mem[OFF_VERSION] = version;
             Sim b;
             CHECK(!save_from_memory(&b, mem, len, err, sizeof(err)));
@@ -1369,7 +1369,7 @@ static void test_older_versions_refused(void)
             char named[32];
             snprintf(named, sizeof(named), "save version %u", (unsigned)version);
             CHECK(strstr(err, named) != NULL);
-            CHECK(strstr(err, "reads only version 41") != NULL);
+            CHECK(strstr(err, "reads only version 42") != NULL);
         }
         free(mem);
     }

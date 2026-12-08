@@ -24,6 +24,7 @@ static int first_alive(const Sim *s)
 static void two_equal(Sim *a, Sim *b)
 {
     Settings set = settings_default();
+    set.room_scale = 1.0f; /* a crowd as before rules 15, with armour at its ends */
     CHECK(sim_init(a, &set, 17, 64, 32));
     for (int i = 0; i < 300; i++) {
         sim_step(a);

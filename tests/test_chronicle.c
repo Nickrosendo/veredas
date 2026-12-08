@@ -466,6 +466,7 @@ static void test_table_replaces_least_notable(void)
 static void test_recording_leaves_fingerprints_equal(void)
 {
     Settings on = settings_default();
+    on.room_scale = 1.0f; /* enough lives to fill every notable place */
     Settings off = on;
     off.chronicle = 0;
     Sim a, b;

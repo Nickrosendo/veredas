@@ -95,6 +95,60 @@ static void test_round_trip(void)
     sim_free(&s);
 }
 
+/* Follows (rules 15) are in the code: a world where the player followed two
+ * creatures in turn and then let go replays to the same world, follow help
+ * and all, and the code keeps the follows apart from the gifts. */
+static void test_follows_replay(void)
+{
+    Sim s;
+    played_world(&s);
+    int slot = first_alive(&s);
+    CHECK(slot >= 0);
+    uint32_t first = s.pool.items[slot].id;
+    CHECK(actions_follow(&s, first));
+    CHECK(!actions_follow(&s, first)); /* the same one again: nothing new */
+    for (int i = 0; i < 150; i++) {
+        sim_step(&s);
+    }
+    CHECK(s.pool.followed == first);
+    slot = first_alive(&s);
+    CHECK(slot >= 0);
+    uint32_t second = s.pool.items[slot].id;
+    if (second != first) {
+        CHECK(actions_follow(&s, second));
+    }
+    for (int i = 0; i < 150; i++) {
+        sim_step(&s);
+    }
+    (void)actions_follow(&s, NOBODY_FOLLOWED);
+    for (int i = 0; i < 50; i++) {
+        sim_step(&s);
+    }
+    CHECK(s.pool.followed == NOBODY_FOLLOWED ||
+          s.follows.items[s.follows.count - 1].creature != NOBODY_FOLLOWED);
+    char *text = NULL;
+    CHECK(worldcode_write(&s, &text));
+    WorldCode code;
+    char err[128];
+    CHECK(worldcode_read(text, &code, err, sizeof(err)));
+    CHECK(code.log.count == 2); /* the gift and the drought */
+    CHECK(code.follows.count == s.follows.count && code.follows.count >= 2);
+    worldcode_free(&code);
+    Sim again;
+    CHECK(replay(text, &again));
+    CHECK(again.tick == s.tick);
+    CHECK(again.pool.followed == s.pool.followed);
+    CHECK(sim_checksum(&again) == sim_checksum(&s));
+    for (int i = 0; i < 200; i++) {
+        sim_step(&s);
+        sim_step(&again);
+    }
+    CHECK(sim_checksum(&again) == sim_checksum(&s));
+    free(text);
+    sim_free(&again);
+    sim_free(&s);
+}
+
 /* An action made but not yet applied (the player pressed a key, the next tick
  * has not run) is in the code and happens in the replay at the same tick. */
 static void test_pending_action(void)
@@ -278,6 +332,7 @@ static void test_link_opens(void)
 int main(void)
 {
     test_round_trip();
+    test_follows_replay();
     test_pending_action();
     test_plain_world_is_short();
     test_bad_codes_refused();

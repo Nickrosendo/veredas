@@ -87,6 +87,12 @@ typedef struct Sim {
      * not fingerprinted, because what an action changed is in the state itself,
      * and a world built without a log must have the same fingerprint. */
     ActionLog actions;
+    /* Whom the player followed, and when (ACTION_FOLLOW entries, actions.h):
+     * a log of its own, so the follows, many in a long watch, never crowd
+     * the gifts out of the first ACTIONS_GIFT_LINES entries that mark their
+     * lines. Saved, not fingerprinted, as actions; Pool.followed, which they
+     * set, is fingerprinted. */
+    ActionLog follows;
     /* The weather event under way, if any (weather.h). Saved and fingerprinted:
      * it changes what happens. */
     Weather weather;
@@ -104,7 +110,7 @@ typedef struct Sim {
  * here would grow a different world. tests/test_sim.c pins it beside the
  * pinned checksum, so a change that moves the checksum fails until this rises.
  */
-#define VEREDAS_RULES 14
+#define VEREDAS_RULES 15
 
 /* Allocates a w by h world and a creature pool, opens the brain named in
  * set and builds the world from seed. False if the size or the pool

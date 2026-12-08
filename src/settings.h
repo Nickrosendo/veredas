@@ -589,6 +589,18 @@ typedef struct {
      * noticed, and strikes only if the stranger is still on a cell beside it
      * territory_grace ticks later. 0: it strikes at once, as before. */
     int territory_grace;
+    /* Room for animals (rules 15, Nicolas 2026-12-08: fewer creatures by
+     * default, and the player chooses how many). Every habitat's birth room
+     * (birth_per_plant, birth_per_plankton, and the flyers' share of both) and
+     * a new world's founders (start_share, founders_per_sea_cell) are
+     * multiplied by it, so each habitat keeps its share of a smaller or larger
+     * world and the seasons still swing with the plants. 1 is the room before
+     * rules 15 (about 2,000 to 3,600 animals on the 256 by 144 map). */
+    float room_scale;
+    /* The followed creature's quiet help (rules 15): while the player follows
+     * it (ACTION_FOLLOW, actions.h), it pays follow_help less of its upkeep
+     * and of every hit it takes. Nothing shows it. 0: no help. */
+    float follow_help;
 } Settings;
 
 Settings settings_default(void);

@@ -141,6 +141,67 @@ static void test_save_keeps_log(void)
     remove(SAVE_FILE);
 }
 
+/* Following (rules 15): recorded in the follows log, not among the gifts;
+ * applied at the next tick; the followed creature pays less upkeep than the
+ * same creature unfollowed in a copy of the world; a save keeps both whom and
+ * the log; letting go of the dead records nothing. */
+static void test_follow(void)
+{
+    Settings set = settings_default();
+    Sim a;
+    CHECK(sim_init(&a, &set, 7, 64, 32));
+    run_to(&a, 50);
+    uint32_t id = some_living(&a);
+    CHECK(id != NOBODY);
+    char err[256];
+    Sim alone;
+    CHECK(sim_copy(&alone, &a, err, sizeof(err)));
+    CHECK(a.pool.followed == NOBODY_FOLLOWED);
+    CHECK(actions_follow(&a, id));
+    CHECK(!actions_follow(&a, id)); /* asked already: nothing new */
+    CHECK(a.actions.count == 0 && a.follows.count == 1);
+    CHECK(a.pool.followed == NOBODY_FOLLOWED); /* not before its tick */
+    sim_step(&a);
+    sim_step(&alone);
+    CHECK(a.pool.followed == id);
+    /* One tick in, the two worlds differ only by the help: the followed
+     * creature has kept more energy (unless it ate or was hit, which the same
+     * world does alike in both copies on the first tick). */
+    const Creature *helped = NULL, *plain = NULL;
+    for (int i = 0; i < a.pool.capacity; i++) {
+        if (a.pool.items[i].alive && a.pool.items[i].id == id) {
+            helped = &a.pool.items[i];
+            plain = &alone.pool.items[i];
+        }
+    }
+    CHECK(helped != NULL && plain->alive && plain->id == id);
+    CHECK(helped->energy > plain->energy);
+    CHECK(save_write(&a, SAVE_FILE, err, sizeof(err)));
+    Sim b;
+    CHECK(save_read(&b, SAVE_FILE, err, sizeof(err)));
+    CHECK(b.pool.followed == id && b.follows.count == 1 && b.follows.next == 1);
+    CHECK(sim_checksum(&a) == sim_checksum(&b));
+    /* With the help off, following changes nothing but whom. */
+    Settings off = settings_default();
+    off.follow_help = 0.0f;
+    Sim c, d;
+    CHECK(sim_init(&c, &off, 7, 64, 32));
+    CHECK(sim_init(&d, &off, 7, 64, 32));
+    run_to(&c, 50);
+    run_to(&d, 50);
+    CHECK(actions_follow(&c, id));
+    run_to(&c, 120);
+    run_to(&d, 120);
+    CHECK(c.pool.followed == id); /* followed, and still the same world */
+    CHECK(sim_checksum(&c) == sim_checksum(&d));
+    sim_free(&a);
+    sim_free(&alone);
+    sim_free(&b);
+    sim_free(&c);
+    sim_free(&d);
+    remove(SAVE_FILE);
+}
+
 /* A new seed (the r key) starts with an empty log. */
 static void test_reseed_clears(void)
 {
@@ -290,6 +351,7 @@ static void test_gift_line_counted(void)
 
 int main(void)
 {
+    test_follow();
     test_add_keeps_order();
     test_replay_same_checksum();
     test_dead_target_is_noop();
