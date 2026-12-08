@@ -672,7 +672,7 @@ brace_wind = 0.06
 territory_grace = 4
 
 # room for animals: every habitat's birth room and founders times this (1: before rules 15) (0.01 to 4)
-room_scale = 0.2
+room_scale = 0.45
 
 # share of upkeep and of hits a followed creature is spared (0: no help) (0 to 0.9)
 follow_help = 0.2

@@ -93,8 +93,7 @@ static int changing(unsigned flags, const char **lines, int max)
     add(lines, max, &n, "             x twice keeps the half shown");
     add(lines, max, &n, "  Tab        show the other half");
     add(lines, max, &n, "  v          the two halves side by side");
-    add(lines, max, &n, "  u          a new start: how many animals, how");
-    add(lines, max, &n, "             wildly bodies change (also in Documentary)");
+    add(lines, max, &n, "  u          a new start: animals, how bodies change");
     buttons(lines, max, &n);
     return n;
 }

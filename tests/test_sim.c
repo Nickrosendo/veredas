@@ -106,9 +106,9 @@
  * hits are capped, fighters tire, brace and break away, the territorial drive
  * warns before it strikes, wounds heal faster, and a flyer that stoops grips
  * its prey, and a sea hunter's jaws hold (rules 14); then room for animals
- * cut to a fifth by default and the follow help (rules 15).
+ * cut to 0.45 by default and the follow help (rules 15).
  */
-#define SEED_7_AFTER_500 0xcb94ea5f7bb38b11ULL
+#define SEED_7_AFTER_500 0x7cd3f7665d48f8cfULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
  * (found 2026-11-19: the runner image changed, and the old code's pin failed

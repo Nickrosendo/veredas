@@ -23,12 +23,13 @@ static const float WILD_STEPS[SANDBOX_WILD_STEPS] = {0.5f, 1.0f, 2.0f, 3.0f,
                                                      5.0f, 10.0f};
 static const float JUMP_STEPS[SANDBOX_JUMP_STEPS] = {0.01f, 0.02f, 0.05f,
                                                      0.1f, 0.2f};
-/* Room for animals: 0.2 is the default (settings.c); 1 the room before rules
+/* Room for animals: 0.45 is the default (settings.c); 1 the room before rules
  * 15. Beside each, about how many animals a 256 by 144 world holds at it over
- * its first 23 years: measured at 0.2 and 1 on seeds 1 to 5 (458 and 2,310,
- * study 2026-12-08), the others estimated in proportion, rounded. */
-static const float ROOM_STEPS[SANDBOX_ROOM_STEPS] = {0.1f, 0.2f, 0.4f, 0.7f, 1.0f};
-static const int ROOM_ANIMALS[SANDBOX_ROOM_STEPS] = {250, 500, 1000, 1700, 2500};
+ * its first 23 years: measured at 0.2, 0.45 and 1 on seeds 1 to 5 (458, 1,057
+ * and 2,310, studies of 2026-12-08), 0.1 and 0.7 estimated between them,
+ * rounded. At 0.2 and below the land's hunters are few and may die out. */
+static const float ROOM_STEPS[SANDBOX_ROOM_STEPS] = {0.1f, 0.2f, 0.45f, 0.7f, 1.0f};
+static const int ROOM_ANIMALS[SANDBOX_ROOM_STEPS] = {250, 500, 1000, 1600, 2300};
 
 /* The browser demo (the player agency design, section 9) keeps weather only:
  * this says so when a cut tool's key is pressed. #ifdef keeps it out of the

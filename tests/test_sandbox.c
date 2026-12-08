@@ -228,15 +228,16 @@ static void test_setup_screen(void)
     CHECK(press(&b, &s, ']', NULL) == SANDBOX_TAKEN); /* more animals */
     CHECK(press(&b, &s, 'h', NULL) == SANDBOX_TAKEN); /* help off */
     CHECK(sandbox_menu_lines(&b, &s, 0, lines, SKIP_LINES) > 0);
-    CHECK(strstr(lines[3], "about 1000") != NULL);
+    CHECK(strstr(lines[3], "about 1600") != NULL);
     CHECK(strstr(lines[4], "[ ]") != NULL);
     CHECK(press(&b, &s, '\r', NULL) == SANDBOX_RESTART);
     sandbox_setup_apply(&b, &after);
-    CHECK(after.room_scale == 0.4f);
+    CHECK(after.room_scale == 0.7f);
     CHECK(after.follow_help == 0.0f);
     CHECK(press(&b, &s, 'u', NULL) == SANDBOX_TAKEN);
     CHECK(press(&b, &s, '[', NULL) == SANDBOX_TAKEN);
     CHECK(press(&b, &s, '[', NULL) == SANDBOX_TAKEN);
+    CHECK(press(&b, &s, '[', NULL) == SANDBOX_TAKEN); /* held at the end */
     /* opened again from the world's settings: the help is on there */
     CHECK(press(&b, &s, '\r', NULL) == SANDBOX_RESTART);
     sandbox_setup_apply(&b, &after);

@@ -367,7 +367,11 @@ Settings settings_default(void)
          * tick is for a slow body whose move points are not yet full. */
         .territory_grace = 4,
         .sleep_recovery = 3,
-        .room_scale = 0.2f,
+        /* About 1,000 animals on the 256 by 144 map (1,057 on seeds 1 to 5
+         * to year 23). 0.2, about 500, left the land's hunters 1 to 9 at
+         * year 23, and one round of help for them (bigger kills, longer
+         * sight) did not change that (2026-12-08). */
+        .room_scale = 0.45f,
         .follow_help = 0.2f,
     };
     return s;
