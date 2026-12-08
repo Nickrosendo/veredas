@@ -5,6 +5,7 @@
 #include <stdio.h>  /* snprintf */
 #include <stdlib.h> /* realloc, free */
 
+#include "brain.h"  /* SENSE_DIET */
 #include "genome.h"
 #include "sim.h"
 
@@ -305,6 +306,28 @@ static void at_least(Creature *c, int gene, float v)
     }
 }
 
+bool actions_gift_hunts(int gift, float place)
+{
+    float leaf, fruit, meat;
+    switch (gift) {
+    case GIFT_PACK_HUNTER:
+    case GIFT_NIGHT_STALKER: return true;
+    case GIFT_DIET:
+        actions_diet_genes(place, &leaf, &fruit, &meat);
+        return meat > leaf && meat > fruit;
+    default: return false;
+    }
+}
+
+/* Hunting habits (actions.h): the diet sense's weight into every hidden
+ * value set to 0. */
+static void hunting_habits(Creature *c)
+{
+    for (int h = 0; h < NET_HIDDEN; h++) {
+        c->genome.g[net_hidden_weight(h, SENSE_DIET)] = 0.0f;
+    }
+}
+
 static void apply_gift(Sim *s, const PlayerAction *a)
 {
     int idx = find_living(&s->pool, a->creature);
@@ -332,6 +355,9 @@ static void apply_gift(Sim *s, const PlayerAction *a)
         break;
     default: return;
     }
+    if (a->weather == GIFT_HABITS) {
+        hunting_habits(c);
+    }
     after_gift(s, c, a);
 }
 
@@ -344,7 +370,8 @@ bool actions_give_gift(Sim *s, uint32_t creature, int gift, float place)
     }
     PlayerAction a = {.tick = s->tick, .kind = ACTION_GIFT,
                       .gene = (uint8_t)gift, .creature = creature,
-                      .value = gift == GIFT_DIET ? place : 0.0f};
+                      .value = gift == GIFT_DIET ? place : 0.0f,
+                      .weather = actions_gift_hunts(gift, place) ? GIFT_HABITS : 0};
     return actions_add(&s->actions, a);
 }
 

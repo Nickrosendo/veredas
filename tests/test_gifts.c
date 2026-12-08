@@ -11,7 +11,9 @@
 #include "actions.h"
 #include "compare.h"
 #include "creature.h"
+#include "brain.h"
 #include "genome.h"
+#include "rng.h"
 #include "sandbox.h"
 #include "save.h"
 #include "settings.h"
@@ -41,6 +43,30 @@ static int a_plant_eater(const Sim *s)
 
 /* How many genes of the whole genome differ, and whether any outside the
  * allowed bits (1 << gene) did. */
+/* The hunting habits' weights: the diet sense into each hidden value. */
+static bool diet_weight(int i)
+{
+    for (int h = 0; h < NET_HIDDEN; h++) {
+        if (net_hidden_weight(h, SENSE_DIET) == i) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Allowed traits, and with habits also the diet sense's weights. */
+static bool only_these_moved_habits(const Genome *before, const Genome *after,
+                                    unsigned allowed, bool habits)
+{
+    for (int i = 0; i < GENOME_LEN; i++) {
+        bool may = (i < 32 && (allowed >> i & 1u)) || (habits && diet_weight(i));
+        if (!may && before->g[i] != after->g[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool only_these_moved(const Genome *before, const Genome *after,
                              unsigned allowed)
 {
@@ -133,8 +159,10 @@ static void test_diet(void)
     CHECK(c->genome.g[GENE_MEAT] == 1.0f && c->genome.g[GENE_LEAF] == 0.0f &&
           c->genome.g[GENE_FRUIT] == 0.0f);
     CHECK(creature_is_hunter(c));
-    CHECK(only_these_moved(&before, &c->genome,
-                           BIT(GENE_LEAF) | BIT(GENE_FRUIT) | BIT(GENE_MEAT)));
+    CHECK(s.actions.items[0].weather == GIFT_HABITS);
+    CHECK(only_these_moved_habits(&before, &c->genome,
+                                  BIT(GENE_LEAF) | BIT(GENE_FRUIT) | BIT(GENE_MEAT),
+                                  true));
     /* 0.7 is still a plant-eater, 0.8 a hunter. */
     CHECK(actions_give_gift(&s, id, GIFT_DIET, 0.7f));
     actions_apply_due(&s);
@@ -174,8 +202,8 @@ static void test_bundles(void)
     CHECK(creature_is_hunter(c) && c->genome.g[GENE_MEAT] == 1.0f);
     CHECK(c->genome.g[GENE_SPEED] == 0.75f);
     CHECK(c->genome.g[GENE_SIGHT] == 0.9f); /* never lowered */
-    CHECK(only_these_moved(&before, &c->genome,
-                           DIET | BIT(GENE_SPEED) | BIT(GENE_SIGHT)));
+    CHECK(only_these_moved_habits(&before, &c->genome,
+                                  DIET | BIT(GENE_SPEED) | BIT(GENE_SIGHT), true));
 
     run_to(&s, s.tick + 1);
     c = &s.pool.items[idx];
@@ -202,7 +230,82 @@ static void test_bundles(void)
     CHECK(s.actions.count == count + 1);
     actions_apply_due(&s);
     CHECK(creature_is_hunter(c) && c->genome.g[GENE_NIGHT_EYES] == 1.0f);
-    CHECK(only_these_moved(&before, &c->genome, DIET | BIT(GENE_NIGHT_EYES)));
+    CHECK(only_these_moved_habits(&before, &c->genome, DIET | BIT(GENE_NIGHT_EYES),
+                                  true));
+    sim_free(&s);
+}
+
+/* Hunting habits: a gift that makes a hunter sets the diet sense's weights to
+ * 0, recorded as GIFT_HABITS in its entry; one that does not leaves the brain
+ * alone; and an entry recorded before the habits (0 there) is applied without
+ * them, so old links replay as they did. */
+static void test_hunting_habits(void)
+{
+    CHECK(actions_gift_hunts(GIFT_PACK_HUNTER, 0.0f));
+    CHECK(actions_gift_hunts(GIFT_NIGHT_STALKER, 0.0f));
+    CHECK(!actions_gift_hunts(GIFT_ARMOURED_GRAZER, 0.0f));
+    CHECK(!actions_gift_hunts(GIFT_DIET, 0.75f)); /* meat and fruit equal */
+    CHECK(actions_gift_hunts(GIFT_DIET, 0.8f));
+    CHECK(!actions_gift_hunts(GIFT_DIET, 0.0f));
+
+    Settings set = settings_default();
+    Sim s;
+    CHECK(sim_init(&s, &set, 9, 64, 32));
+    int idx = a_plant_eater(&s);
+    CHECK(idx >= 0);
+    Creature *c = &s.pool.items[idx];
+    uint32_t id = c->id;
+    /* Weights to clear: none 0 to start with, so a change shows. */
+    for (int h = 0; h < NET_HIDDEN; h++) {
+        c->genome.g[net_hidden_weight(h, SENSE_DIET)] = 0.5f;
+    }
+    /* Not a hunter: no habits, the brain untouched. */
+    Genome before = c->genome;
+    CHECK(actions_give_gift(&s, id, GIFT_DIET, 0.7f));
+    CHECK(s.actions.items[s.actions.count - 1].weather == 0);
+    actions_apply_due(&s);
+    CHECK(only_these_moved(&before, &c->genome,
+                           BIT(GENE_LEAF) | BIT(GENE_FRUIT) | BIT(GENE_MEAT)));
+    run_to(&s, s.tick + 1);
+    c = &s.pool.items[idx];
+    CHECK(c->alive && c->id == id);
+    /* An old entry, without the habits: the brain untouched. */
+    before = c->genome;
+    PlayerAction old = {.tick = s.tick, .kind = ACTION_GIFT,
+                        .gene = GIFT_PACK_HUNTER, .creature = id};
+    CHECK(actions_add(&s.actions, old));
+    actions_apply_due(&s);
+    CHECK(creature_is_hunter(c));
+    for (int h = 0; h < NET_HIDDEN; h++) {
+        CHECK(c->genome.g[net_hidden_weight(h, SENSE_DIET)] == 0.5f);
+    }
+    run_to(&s, s.tick + 1);
+    c = &s.pool.items[idx];
+    CHECK(c->alive && c->id == id);
+    /* A new one: the habits. */
+    before = c->genome;
+    CHECK(actions_give_gift(&s, id, GIFT_PACK_HUNTER, 0.0f));
+    CHECK(s.actions.items[s.actions.count - 1].weather == GIFT_HABITS);
+    actions_apply_due(&s);
+    for (int h = 0; h < NET_HIDDEN; h++) {
+        CHECK(c->genome.g[net_hidden_weight(h, SENSE_DIET)] == 0.0f);
+    }
+    CHECK(only_these_moved_habits(&before, &c->genome,
+                                  BIT(GENE_LEAF) | BIT(GENE_FRUIT) | BIT(GENE_MEAT) |
+                                      BIT(GENE_SPEED) | BIT(GENE_SIGHT),
+                                  true));
+    /* Inherited: a child of two carriers has the cleared weights, give or
+     * take a mutation, and they are free to change. Checked through the
+     * cross itself, which takes each hidden value's row from one parent. */
+    Rng r;
+    rng_seed(&r, 1);
+    Genome child;
+    genome_cross(&child, &c->genome, &c->genome, &r, &s.set);
+    int kept = 0;
+    for (int h = 0; h < NET_HIDDEN; h++) {
+        kept += child.g[net_hidden_weight(h, SENSE_DIET)] == 0.0f;
+    }
+    CHECK(kept >= NET_HIDDEN - 3);
     sim_free(&s);
 }
 
@@ -415,6 +518,7 @@ int main(void)
     test_new_single_traits();
     test_diet();
     test_bundles();
+    test_hunting_habits();
     test_menu_groups();
     test_labels();
     test_compare_names_bundle();
