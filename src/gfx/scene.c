@@ -3118,10 +3118,6 @@ typedef struct {
     char name[16];
 } NameBox;
 
-/* The most names one frame places; past it the rest are left out. A crowded
- * Normal view holds a few dozen at most. */
-enum { NAMES_MAX = 256 };
-
 /* Whether box a, grown by a pixel all round, meets box b: names keep a pixel
  * of ground between them, so two never read as one. */
 static bool names_meet(const NameBox *a, const NameBox *b)
@@ -3180,45 +3176,42 @@ static void draw_name(Canvas *c, const NameBox *b, int view_x, int view_y)
 
 void scene_draw_names(Scene *sc, Canvas *c, const Camera *cam,
                       const Sim *s, const Creature *followed,
-                      float tick_fraction, int view_x, int view_y)
+                      const Creature *storied, float tick_fraction,
+                      int view_x, int view_y)
 {
     if (camera_sprite_size(cam) != 16) {
         return; /* Far and World: bodies of 8 pixels or less, names would bury them */
     }
-    /* static: 6 KB, kept off the small web stack. Filled anew each call. */
-    static NameBox placed[NAMES_MAX];
+    /* At most two names: the followed creature's and the story's. */
+    NameBox placed[2];
     int n_placed = 0;
+    /* Pointer subtraction gives the slot: how many Creatures from the start
+     * of the pool the pointer is, not how many bytes. */
     int followed_slot = followed != NULL ? (int)(followed - s->pool.items) : -1;
+    int storied_slot = storied != NULL ? (int)(storied - s->pool.items) : -1;
     /* The followed creature first, so its name always has the place under
-     * it; the giants after, in slot order, which stays the same from frame
-     * to frame, so of two crowding names the same one keeps its place
-     * rather than the two taking turns. */
+     * it. */
     if (followed_slot >= 0 &&
         place_name(sc, cam, s, followed_slot, tick_fraction, placed, n_placed,
                    &placed[n_placed])) {
         n_placed++;
     }
-    int n = s->pool.capacity < sc->anim.capacity ? s->pool.capacity
-                                                 : sc->anim.capacity;
-    for (int i = 0; i < n && n_placed < NAMES_MAX; i++) {
-        const Creature *cr = &s->pool.items[i];
-        /* & tests one bit of the flags; && would only ask whether both sides
-         * are non-zero. */
-        /* Underwater, a land giant is a faint shape on the shore, a level
-         * up: its name would float over the dim land, so only sea giants'. */
-        /* From the sky, the same for a giant on the ground below. */
-        int home = levels_home(cr);
+    /* The creature whose life story is open, when it is not the followed
+     * one. Underwater, a land animal is a faint shape on the shore, a level
+     * up, and from the sky the same for one on the ground below: its name
+     * would float over the dim land, so it is left out there. */
+    if (storied_slot >= 0 && storied_slot != followed_slot && storied->alive) {
+        int home = levels_home(storied);
         bool other_level = (cam->level == LEVEL_UNDERWATER && home != LEVEL_UNDERWATER) ||
                            (cam->level == LEVEL_SKY && home != LEVEL_SKY);
-        if (cr->alive && i != followed_slot && (cr->tally.flags & TALLY_GIANT) &&
-            !other_level &&
-            place_name(sc, cam, s, i, tick_fraction, placed, n_placed,
+        if (!other_level &&
+            place_name(sc, cam, s, storied_slot, tick_fraction, placed, n_placed,
                        &placed[n_placed])) {
             n_placed++;
         }
     }
-    /* Drawn back to front, the followed creature's last, though no two
-     * overlap. */
+    /* Drawn back to front, the followed creature's last, though the two
+     * never overlap. */
     for (int i = n_placed - 1; i >= 0; i--) {
         draw_name(c, &placed[i], view_x, view_y);
     }
