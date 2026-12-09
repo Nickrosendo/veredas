@@ -34,10 +34,13 @@
  * same in runs 46213759379 and 46257258338, rules 7. All three re-pinned
  * for rules 15 (hunters that smell prey and about 1,000 animals,
  * 2026-12-08): this machine's from its own test run, GitHub's two read from
- * run 48221679114's log (Linux gcc and clang alike, Windows MSYS2's gcc). */
-#define SAME_WORLD_MATHS 0xee939a2cea50f5b3ULL
-#define SAME_WORLD_MATHS_CI 0xfef81fe32da014e6ULL
-#define SAME_WORLD_MATHS_WINDOWS 0xafcde5ec70d22c11ULL
+ * run 48221679114's log (Linux gcc and clang alike, Windows MSYS2's gcc).
+ * All three re-pinned again for soaring (the sky hunting study, 2026-12-09):
+ * this machine's from its own test run, GitHub's two read from run
+ * 48354299691's log. */
+#define SAME_WORLD_MATHS 0x7636b401546d2808ULL
+#define SAME_WORLD_MATHS_CI 0x042e6ebae7a92418ULL
+#define SAME_WORLD_MATHS_WINDOWS 0x760f950fb4addee3ULL
 
 /* Seed 4 at 96 by 54, grown 600 ticks, then 300 ticks compared: rules 7's
  * world, 120 animals growing to 161. The number the machine the numbers were
@@ -51,15 +54,19 @@
  * 2026-12-01 to 03): rules 12's world, 114 animals growing to 159; GitHub's
  * Linux (gcc and clang alike) and Windows numbers for it read from run
  * 47125495872's log. */
-#define SEED_4_96X54 0x22b0578069a7a47bULL
-#define SEED_4_96X54_CI 0xe5488b4b0a68953fULL
-#define SEED_4_96X54_WINDOWS 0xfdd784c0c439c62eULL
+#define SEED_4_96X54 0xb7add5c88bc0cbbdULL
+#define SEED_4_96X54_CI 0x2deffc4580f83d65ULL
+#define SEED_4_96X54_WINDOWS 0xf1e584916bba8b16ULL
 
 /* Re-pinned for rules 15 (hunters that smell prey and about 1,000 animals,
  * 2026-12-08): 73 animals growing to 100 on every machine. This machine's
  * from its own test run; GitHub's, here and for seed 7, read from run
  * 48221679114's log (Linux gcc and clang alike, Windows MSYS2's gcc). Rules
- * 14's were 0x290bfd92d9c569ad, 0xc16602dbb94225f2 and 0x52921af112698811. */
+ * 14's were 0x290bfd92d9c569ad, 0xc16602dbb94225f2 and 0x52921af112698811.
+ * Re-pinned for soaring (2026-12-09): 80 animals growing to 96 on every
+ * machine; this machine's from its own test run, GitHub's read from run
+ * 48354299691's log. Rules 15's were 0x22b0578069a7a47b, 0xe5488b4b0a68953f
+ * and 0xfdd784c0c439c62e. */
 
 /* Which maths library this machine has, as far as the pinned numbers go. */
 typedef enum {
