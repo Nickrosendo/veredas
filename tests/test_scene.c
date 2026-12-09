@@ -594,10 +594,11 @@ static void test_known_world_pixels(void)
          * pixels at zooms 0 to 2, all of them animals; old and new written out
          * and compared side by side. Rules 15 (2026-12-08, room for animals
          * 0.45): another world, under half the animals; no drawing file
-         * changed; not compared side by side. */
+         * changed; not compared side by side. Soaring (2026-12-09): flyers
+         * move faster in the air, another world; no drawing file changed. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0x2a813f696861cfddu, 0xa959318e30dc02eeu,
-            0x10a977766d5eba79u, 0x6e6091242f97b5cdu,
+            0x8c5960da9feff34du, 0x0dc8b5a8a0dc6189u,
+            0xe13d4b0a0c859048u, 0x48bf0161945755bdu,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1668,9 +1669,10 @@ static void test_underwater_pixels(void)
      * no drawing file changed; not compared side by side. Re-pinned for the
      * fight on screen (Tasks 5 and 6, 2026-12-05): the same world, with dead
      * sea animals drawn falling; compared side by side. Rules 15
-     * (2026-12-08): another world, fewer animals; no drawing file changed. */
+     * (2026-12-08): another world, fewer animals; no drawing file changed.
+     * Soaring (2026-12-09): another world; no drawing file changed. */
     static const uint64_t EXPECTED[3] = {
-        0xab9025d28808aa9cu, 0xa9aa5a6493f7562cu, 0xda4faf5cdf34d4f3u,
+        0x3408ac13055020d4u, 0x56cf1384f55854f3u, 0x7cd0f263cd9b94aeu,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -2988,9 +2990,10 @@ static void test_sky_pixels(void)
      * compared side by side. Again the same day for the territorial warning,
      * faster healing and the stoop that grips: another world, no drawing file changed; not
      * compared side by side. Rules 15 (2026-12-08): another world, fewer
-     * animals; no drawing file changed. */
+     * animals; no drawing file changed. Soaring (2026-12-09): another world;
+     * no drawing file changed. */
     static const uint64_t EXPECTED[3] = {
-        0x629bbddb64b951fbu, 0xb6addced4bb60b2bu, 0x12fdc541c54df76eu,
+        0x80e5d36ff5df2dd0u, 0x540d718a09d3a875u, 0xad38860929a2f1c4u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {

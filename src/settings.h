@@ -539,6 +539,13 @@ typedef struct {
     float dive_strike_bonus;
     float aloft_sight;
     int aloft_scent;
+    /* Soaring (the sky hunting study, 2026-12-09): up in the air a step, both
+     * move_cost and flight_step_cost, costs (1 - soar_cut * wings) of its
+     * price, and move points build soar_speed * wings faster, so long wings
+     * carry a flyer wide for little. 0 and 0: off, every step flapped,
+     * as before 2026-12-09. */
+    float soar_cut;
+    float soar_speed;
     /* Courtship (the meaningful lives plan, B9): two partners must stay
      * within mate_reach of each other, both wishing, for court_ticks ticks
      * running before a child is born; 1 is the old way, a child at the

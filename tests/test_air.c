@@ -168,9 +168,11 @@ static void test_flyer_takes_off_and_flies_over_water(void)
     CHECK(c->up == 1 && c->x == 3 && c->y == 2);
     CHECK(w.sky[SKY_LOW][cell] == f && w.occupant[cell] == -1);
     CHECK(w.occupant[world_idx(&w, 3, 3)] == -1 && w.sky[SKY_LOW][world_idx(&w, 3, 3)] == -1);
-    /* move_cost plus the air's price by size, nothing for the ground. */
+    /* move_cost plus the air's price by size, nothing for the ground, and
+     * both cut by soaring: the step that takes it up is already in the air. */
     float paid = before - c->energy;
-    CHECK(fabsf(paid - s.move_cost - s.flight_step_cost * creature_size(c, &s)) < 1e-5f);
+    float share = 1.0f - s.soar_cut * c->genome.g[GENE_WINGS];
+    CHECK(fabsf(paid - (s.move_cost + s.flight_step_cost * creature_size(c, &s)) * share) < 1e-5f);
     pool_free(&p);
     world_free(&w);
 }
@@ -213,7 +215,66 @@ static void test_flight_costs_by_size(void)
         pool_free(&p);
         world_free(&w);
     }
-    CHECK(paid[1] > paid[0] + 0.1f);
+    /* 0.15 more per unit of size, cut by soaring to 0.4 of it with full wings. */
+    CHECK(paid[1] > paid[0] + 0.04f);
+}
+
+/* Soaring: up in the air full wings save soar_cut of a step's price, and with
+ * both soaring settings at 0 the step costs its whole price, as before. */
+static void test_soaring_step_is_cheaper(void)
+{
+    float paid[2];
+    for (int k = 0; k < 2; k++) {
+        Settings s = settings_default();
+        if (k == 1) {
+            s.soar_cut = 0.0f;
+            s.soar_speed = 0.0f;
+        }
+        World w;
+        make_world(&w, 8, 8);
+        Pool p;
+        CHECK(pool_init(&p, 1));
+        int f = spawn_winged(&p, &w, 3, 3, 1.0f);
+        Rng r;
+        rng_seed(&r, 1);
+        float before = p.items[f].energy;
+        creature_act(&w, &p, f, act(ACT_MOVE), &s, &r);
+        CHECK(p.items[f].up == 1);
+        paid[k] = before - p.items[f].energy;
+        pool_free(&p);
+        world_free(&w);
+    }
+    Settings d = settings_default();
+    CHECK(fabsf(paid[0] - paid[1] * (1.0f - d.soar_cut)) < 1e-5f);
+}
+
+/* Soaring: up in the air move points build soar_speed times the wing gene
+ * faster; on the ground at the usual pace. */
+static void test_soaring_builds_moves_faster(void)
+{
+    Settings s = settings_default();
+    World w;
+    make_world(&w, 8, 8);
+    Pool p;
+    CHECK(pool_init(&p, 1));
+    int f = spawn_winged(&p, &w, 3, 3, 0.9f);
+    Rng r;
+    rng_seed(&r, 1);
+    Creature *c = &p.items[f];
+    c->genome.g[GENE_SPEED] = 0.0f; /* the slowest, so no cap in the way */
+    float speed = creature_speed(c, &s);
+    CHECK(speed * (1.0f + s.soar_speed) < 1.0f);
+    c->move_points = 0.0f;
+    creature_act(&w, &p, f, act(ACT_TURN_LEFT), &s, &r);
+    CHECK(c->up == 0 && fabsf(c->move_points - speed) < 1e-5f);
+    c->move_points = 1.0f;
+    creature_act(&w, &p, f, act(ACT_MOVE), &s, &r); /* takes off */
+    CHECK(c->up == 1);
+    c->move_points = 0.0f;
+    creature_act(&w, &p, f, act(ACT_TURN_LEFT), &s, &r);
+    CHECK(fabsf(c->move_points - speed * (1.0f + s.soar_speed * 0.9f)) < 1e-5f);
+    pool_free(&p);
+    world_free(&w);
 }
 
 /* Up a flyer, then the brain bites with a plant beside it: it comes down and
@@ -965,6 +1026,8 @@ int main(void)
     test_flyer_takes_off_and_flies_over_water();
     test_walker_never_goes_up();
     test_flight_costs_by_size();
+    test_soaring_step_is_cheaper();
+    test_soaring_builds_moves_faster();
     test_flyer_lands_to_bite_plant();
     test_flyer_lands_on_rock_to_rest();
     test_flyer_cannot_sleep_in_the_air();
