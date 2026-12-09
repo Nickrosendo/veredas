@@ -1,0 +1,21 @@
+# The fight verdict's bar 6 baseline at about 1,000 animals (room for animals
+# 0.45, the default since rules 15): engine 17b97ca's own 15 worlds, the
+# agreed state (Nicolas, 2026-12-09), copied from its verdict table, measured
+# by build/release/fight_report --seed N --from FROM --ticks TICKS.
+# Columns: from, ticks, seed, walkers' wound deaths in the window, walkers
+# alive at the end, hunting kills in the window.
+12000 13800 1 452 890 517
+12000 13800 2 177 615 278
+12000 13800 3 331 749 474
+12000 13800 4 186 579 306
+12000 13800 5 278 726 415
+12000 13800 6 158 630 339
+12000 13800 7 273 902 371
+12000 13800 8 177 725 276
+12000 13800 9 169 640 393
+12000 13800 10 221 604 338
+12000 13800 11 162 681 274
+12000 13800 12 163 532 330
+12000 13800 13 213 632 324
+12000 13800 14 168 785 259
+12000 13800 15 267 721 324

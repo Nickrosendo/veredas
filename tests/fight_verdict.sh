@@ -18,6 +18,15 @@
 #      stop rule holds in every world (Nicolas, 2026-12-04: this replaced the
 #      plan's "walkers' wound deaths within 30 %", which fewer deaths failed;
 #      walkers' wound deaths are still printed beside it).
+#      Rescaled (Nicolas, 2026-12-09): the worlds now hold about 1,000 animals
+#      by default (room for animals 0.45), half as many land animals, so a sum
+#      of kills is no longer comparable with the big worlds'. Bar 6 now judges
+#      hunting kills per land animal (walker) alive at the end, all worlds
+#      together (sum of kills / sum of walkers), within 30 % of the baseline
+#      in tests/fight_baseline_1000.txt: engine 17b97ca's own 15 worlds, the
+#      agreed state after rules 15. The old sums against 59cdca5's baseline
+#      (tests/fight_baseline.txt) are still printed beside it, as totals and
+#      per walker.
 # The first four are judged on all the worlds' fights together: the mean of
 # the per-world shares, and the median of the per-world medians.
 # Also printed, not judged here: the share of plant-eaters' ticks spent afraid
@@ -33,11 +42,12 @@
 #           year 23 takes about 6 minutes on the owner's machine, so 15 seeds
 #           at 4 side by side take about 25 minutes.
 #   BASELINE=write   measure and write the baseline lines for this window
-#           instead of judging. Run it on the rules before the change with
-#           today's tool: git switch --detach 06836de, then
-#           git checkout Nickrosendo/longer-fights -- tests/fight_report.c
-#           tests/fight_verdict.sh, then BASELINE=write bash tests/fight_verdict.sh
-#           (and git checkout . to tidy up). The tool builds on rules 13.
+#           instead of judging, on the rules you check out (the 1,000-animal
+#           baseline was measured on 17b97ca at the default room).
+#           The old big-world baseline was written on 06836de with the tool of
+#           Nickrosendo/longer-fights (rules 13).
+#   OLD_BASEFILE  the big-world baseline printed beside (59cdca5's sums).
+#   SAVED=DIR  judge the outputs a KEEP=DIR run saved, without running.
 #   CONFIG  a settings file passed to every world, for trying a change.
 set -eu
 
@@ -47,9 +57,9 @@ FROM=${FROM:-12000}
 TICKS=${TICKS:-13800}
 JOBS=${JOBS:-4}
 TOOL=build/release/fight_report
-BASEFILE=${BASEFILE:-tests/fight_baseline.txt}
+BASEFILE=${BASEFILE:-tests/fight_baseline_1000.txt}
+OLD_BASEFILE=${OLD_BASEFILE:-tests/fight_baseline.txt}
 
-make -s fight >/dev/null
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
@@ -58,8 +68,13 @@ if [ -n "$CONFIG" ]; then
     EXTRA="--config $CONFIG"
 fi
 
-seq 1 "$SEEDS" | xargs -P "$JOBS" -I{} sh -c \
-    "nice -n 15 $TOOL --seed {} --from $FROM --ticks $TICKS $EXTRA > $TMP/{}.txt"
+if [ -n "${SAVED:-}" ]; then
+    cp "$SAVED"/*.txt "$TMP"/
+else
+    make -s fight >/dev/null
+    seq 1 "$SEEDS" | xargs -P "$JOBS" -I{} sh -c \
+        "nice -n 15 $TOOL --seed {} --from $FROM --ticks $TICKS $EXTRA > $TMP/{}.txt"
+fi
 
 if [ -n "${KEEP:-}" ]; then
     mkdir -p "$KEEP"
@@ -83,13 +98,23 @@ printf "%4s %6s %6s %6s %6s %6s %7s %6s %6s %7s %6s %6s %5s\n" seed one_hit medi
 SUMS=$TMP/sums.txt
 : > "$SUMS"
 walk_ok=0 stop_ok=0 hunt_sum=0 base_sum=0 wound_sum=0 wound_base=0 missing=0
+walk_sum=0 base_walk=0 old_hunts=0 old_walk=0 old_wounds=0 old_missing=0
 for seed in $(seq 1 "$SEEDS"); do
     read -r _ _ _ _ one _ median _ escape _ under _ wounds _ walkers _ escape2 _ hunts \
         <<< "$(grep '^FIGHT ' "$TMP/$seed.txt")"
     read -r _ _ afraid _ <<< "$(grep '^AFRAID ' "$TMP/$seed.txt")"
     read -r _ stop _ <<< "$(grep '^STOP ' "$TMP/$seed.txt")"
-    read -r wbase base <<< "$(awk -v f="$FROM" -v t="$TICKS" -v s="$seed" \
-        '$1 == f && $2 == t && $3 == s { print $4, $6 }' "$BASEFILE")"
+    read -r wbase walkbase base <<< "$(awk -v f="$FROM" -v t="$TICKS" -v s="$seed" \
+        '$1 == f && $2 == t && $3 == s { print $4, $5, $6 }' "$BASEFILE")"
+    read -r owounds owalk ohunts <<< "$(awk -v f="$FROM" -v t="$TICKS" -v s="$seed" \
+        '$1 == f && $2 == t && $3 == s { print $4, $5, $6 }' "$OLD_BASEFILE")"
+    if [ -n "${ohunts:-}" ]; then
+        old_hunts=$((old_hunts + ohunts))
+        old_walk=$((old_walk + owalk))
+        old_wounds=$((old_wounds + owounds))
+    else
+        old_missing=$((old_missing + 1))
+    fi
     change="-"
     if [ -n "${base:-}" ]; then
         change="$(( (hunts - base) * 100 / base ))%"
@@ -97,6 +122,8 @@ for seed in $(seq 1 "$SEEDS"); do
         hunt_sum=$((hunt_sum + hunts))
         wound_base=$((wound_base + wbase))
         wound_sum=$((wound_sum + wounds))
+        base_walk=$((base_walk + walkbase))
+        walk_sum=$((walk_sum + walkers))
     else
         base="-"
         missing=$((missing + 1))
@@ -136,17 +163,29 @@ if [ "$walk_ok" -eq "$SEEDS" ]; then
 else
     echo "FAIL  5 walkers alive at the end: $walk_ok of $SEEDS"
 fi
-if [ "$missing" -gt 0 ] || [ "$base_sum" -eq 0 ]; then
+if [ "$missing" -gt 0 ] || [ "$base_sum" -eq 0 ] || [ "$walk_sum" -eq 0 ]; then
     echo "----  6 hunting kills: no baseline for $missing seed(s) in this window"
 else
-    sum_change=$(( (hunt_sum - base_sum) * 100 / base_sum ))
-    if [ "$sum_change" -ge -30 ] && [ "$sum_change" -le 30 ] && [ "$stop_ok" -eq "$SEEDS" ]; then
+    # Kills per walker alive at the end, all worlds together, by awk (bash has
+    # no fractions); the change is a whole percentage.
+    read -r per base_per per_change <<< "$(awk -v h="$hunt_sum" -v w="$walk_sum" \
+        -v bh="$base_sum" -v bw="$base_walk" 'BEGIN {
+            p = h / w; b = bh / bw
+            printf "%.3f %.3f %d\n", p, b, (p - b) * 100 / b }')"
+    if [ "$per_change" -ge -30 ] && [ "$per_change" -le 30 ] && [ "$stop_ok" -eq "$SEEDS" ]; then
         verdict=PASS
     else
         verdict=FAIL
     fi
-    echo "$verdict  6 meat-eaters fed: hunting kills, sum $hunt_sum against $base_sum," \
-        "$sum_change% (needs within 30%), stop rule held in $stop_ok of $SEEDS (needs all)"
-    echo "      (walkers' wound deaths, the plan's first bar: $wound_sum against" \
-        "$wound_base, $(( (wound_sum - wound_base) * 100 / wound_base ))%)"
+    echo "$verdict  6 meat-eaters fed: hunting kills per walker alive at the end, $per" \
+        "($hunt_sum / $walk_sum) against $base_per, $per_change% (needs within 30%)," \
+        "stop rule held in $stop_ok of $SEEDS (needs all)"
+    if [ "$old_missing" -eq 0 ] && [ "$old_hunts" -gt 0 ]; then
+        echo "      (old big-world bar, 59cdca5's sums: hunting kills $hunt_sum against" \
+            "$old_hunts, $(( (hunt_sum - old_hunts) * 100 / old_hunts ))%; per walker" \
+            "$(awk -v a="$hunt_sum" -v b="$walk_sum" -v c="$old_hunts" -v d="$old_walk" \
+                'BEGIN { printf "%.3f against %.3f, %d%%", a / b, c / d, (a / b - c / d) * 100 / (c / d) }'))"
+        echo "      (walkers' wound deaths, the plan's first bar: $wound_sum against" \
+            "$old_wounds, $(( (wound_sum - old_wounds) * 100 / old_wounds ))%)"
+    fi
 fi
