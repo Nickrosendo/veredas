@@ -161,10 +161,13 @@ fi
 # Under rules 5 (2026-11-23) seed 1 lives longer: on Linux it ends between
 # frames 3,500 and 4,000 (it ended before 2,500 under rules 4), and on Windows,
 # whose maths rounds differently, it was still alive at 3,000. 5,000 leaves room.
-dead_a=$("$OUT/veredas-window" --seed 1 --size 40x20 --speed 120 --frames 5000 \
+# Under soaring (2026-12-09) seed 1 lasts past tick 20,000 (one plant-eater
+# lives on), so the dying world is seed 6, empty by tick 1,113 (frame ~280) on
+# Linux; seeds 4 and 2 end at ticks 5,928 and 18,983.
+dead_a=$("$OUT/veredas-window" --seed 6 --size 40x20 --speed 120 --frames 5000 \
     --save "$TMP/dead.save" --screenshot "$TMP/dead.ppm" --checksum) ||
     fail "the dying world's run failed"
-dead_b=$("$OUT/veredas-window" --seed 1 --size 40x20 --speed 120 --frames 6000 --checksum) ||
+dead_b=$("$OUT/veredas-window" --seed 6 --size 40x20 --speed 120 --frames 6000 --checksum) ||
     fail "the longer dying world's run failed"
 [ -n "$dead_a" ] && [ "$dead_a" = "$dead_b" ] ||
     fail "a dead world went on changing: '$dead_a', then '$dead_b'"
