@@ -109,9 +109,11 @@
  * cut to 0.45 by default, the follow help, and a territorial drive that
  * spares the weak, and gorge then hunt: bigger meals, a
  * hunter's smell of prey and cheap rest while digesting, and hunters
- * that spare only close relatives and smell anyone else (rules 15).
+ * that spare only close relatives and smell anyone else (rules 15); then
+ * soaring: flyers' steps in the air cheaper and quicker by their wings (the
+ * sky hunting study, 2026-12-09).
  */
-#define SEED_7_AFTER_500 0xee939a2cea50f5b3ULL
+#define SEED_7_AFTER_500 0x7636b401546d2808ULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
  * (found 2026-11-19: the runner image changed, and the old code's pin failed

@@ -96,7 +96,8 @@ _Static_assert(sizeof(SAVE_MAGIC_OLD) == SAVE_MAGIC_LEN + 1, "old save marker le
  * files are refused for the same reason. */
 /* 43: the smell of prey, four more senses, so longer genomes, and three
  * settings (rules 15, gorge then hunt). */
-#define SAVE_VERSION 43u
+/* 44: soaring, two settings (the sky hunting study). */
+#define SAVE_VERSION 44u
 
 /* No value in a healthy world comes near this. Bounding them keeps sums
  * from reaching infinity, and float-to-int conversions defined. */

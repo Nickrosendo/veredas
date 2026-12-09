@@ -343,6 +343,12 @@ Settings settings_default(void)
         .dive_strike_bonus = 9.0f,
         .aloft_sight = 2.0f,
         .aloft_scent = 5,
+        /* Soaring (the sky hunting study, 2026-12-09): seeds 1 to 5, room 0.45,
+         * dive kills of walkers per 100 walkers in years 20 to 23 rose from
+         * 3.40 to 6.55. Faster alone (soar_speed 0.5, no cut) gave 3.99,
+         * cheaper alone (cut 0.6) 3.36: a flyer needs both to cover ground. */
+        .soar_cut = 0.6f,
+        .soar_speed = 1.0f,
         .court_ticks = 3,
         .fear_fade = 0.9f,
         .notice_behind = 0.15f,
@@ -653,6 +659,10 @@ static const SettingInfo TABLE[] = {
                                    "the ground"),
     INT_ROW(aloft_scent, 1, 16, "cells ahead whose strongest carrion scent a "
                                 "flyer up smells"),
+    FLOAT_ROW(soar_cut, 0, 1, "share of a step's price in the air that full "
+                              "wings save (soaring)"),
+    FLOAT_ROW(soar_speed, 0, 4, "how much faster full wings build move points "
+                                "in the air (soaring)"),
     INT_ROW(court_ticks, 1, 255, "ticks two partners court side by side before a "
                                  "child (1: at once)"),
     FLOAT_ROW(fear_fade, 0, 1, "share of a creature's fear kept a tick"),

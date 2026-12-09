@@ -1485,13 +1485,23 @@ static uint8_t way_around(const World *w, const Creature *c, Rng *r)
  * happens. A blocked way does not stop it: it turns to a free side and walks
  * there in the same tick, so no brain can stand pushing at a rock. The step is
  * paid for either way, even by a creature shut in on all sides. */
+/* The share of a step's price a creature pays (soaring, the sky hunting
+ * study): 1 on the ground, and up in the air 1 - soar_cut times its wing gene,
+ * so long wings that hold it up without flapping make its patrols cheap. */
+static float soar_share(const Creature *c, const Settings *s)
+{
+    if (c->up == 0) {
+        return 1.0f;
+    }
+    return 1.0f - s->soar_cut * c->genome.g[GENE_WINGS];
+}
+
 static void act_move(World *w, Creature *c, int idx, const Settings *s, Rng *r)
 {
     if (c->move_points < 1.0f - MOVE_SLACK) {
         return;
     }
     c->move_points -= 1.0f;
-    c->energy -= s->move_cost;
     int from = world_idx(w, c->x, c->y);
     /* A flyer on the ground takes off when the air above it is free: moving is
      * what takes it up (the water and air design, 5.4). With the air above
@@ -1501,6 +1511,10 @@ static void act_move(World *w, Creature *c, int idx, const Settings *s, Rng *r)
         w->sky[SKY_LOW][from] = idx;
         c->up = 1;
     }
+    /* Paid here, after the take-off, so a step that leaves the ground is
+     * already a step in the air. Paid even if the way is blocked below. */
+    float share = soar_share(c, s);
+    c->energy -= s->move_cost * share;
     int to = cell_towards(w, c->x, c->y, c->heading);
     if (!can_enter(w, c, to)) {
         c->heading = way_around(w, c, r);
@@ -1511,7 +1525,7 @@ static void act_move(World *w, Creature *c, int idx, const Settings *s, Rng *r)
     }
     /* In the air the ground's price does not apply; the air's is by size, so a
      * winged lion is possible but dear and a flying elephant starves. */
-    c->energy -= c->up > 0 ? s->flight_step_cost * creature_size(c, s)
+    c->energy -= c->up > 0 ? s->flight_step_cost * creature_size(c, s) * share
                            : creature_step_extra(w, c, to, s);
     int32_t *grid = creature_grid(w, c);
     grid[from] = -1;
@@ -2911,6 +2925,10 @@ int creature_act(World *w, Pool *p, int idx, Action a, const Settings *s,
     /* Move points build up every tick, whatever the action, but never
      * past 1: a creature cannot save up for a burst of moves. */
     c->move_points += creature_speed(c, s);
+    if (c->up > 0) {
+        /* Soaring: in the air the wings carry it on, faster by its wing gene. */
+        c->move_points += creature_speed(c, s) * s->soar_speed * c->genome.g[GENE_WINGS];
+    }
     if (c->move_points > 1.0f) {
         c->move_points = 1.0f;
     }

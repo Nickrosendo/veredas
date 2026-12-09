@@ -111,12 +111,18 @@ static void test_follows_replay(void)
         sim_step(&s);
     }
     CHECK(s.pool.followed == first);
-    slot = first_alive(&s);
+    /* Another creature than the first, so there are two follows in turn
+     * whatever the world: on the soaring rules the first alive in the pool
+     * was the one already followed, and the test then made only one follow. */
+    slot = -1;
+    for (int i = 0; i < s.pool.capacity && slot < 0; i++) {
+        if (s.pool.items[i].alive && s.pool.items[i].id != first) {
+            slot = i;
+        }
+    }
     CHECK(slot >= 0);
     uint32_t second = s.pool.items[slot].id;
-    if (second != first) {
-        CHECK(actions_follow(&s, second));
-    }
+    CHECK(actions_follow(&s, second));
     /* A gift of several genes (ACTION_GIFT) in the same tick as a follow:
      * both kinds go into the code and replay. */
     CHECK(actions_give_gift(&s, second, GIFT_PACK_HUNTER, 0.0f));
