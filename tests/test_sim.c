@@ -132,9 +132,10 @@
  * For rules 13 (noticing attacks, 2026-12-04) read from GitHub run
  * 47306902228's log, gcc and clang alike.
  * For rules 14 (longer fights, 2026-12-04) read from GitHub run
- * 47661462104's log, gcc and clang alike. Rules 15 (2026-12-08) is not
- * read yet: it needs a GitHub run, so this value fails there until then. */
-#define SEED_7_AFTER_500_CI 0x325e7153401bfd73ULL
+ * 47661462104's log, gcc and clang alike. For rules 15 (hunters that
+ * smell prey and about 1,000 animals, 2026-12-08) read from GitHub run
+ * 48221679114's log, gcc and clang alike. */
+#define SEED_7_AFTER_500_CI 0xfef81fe32da014e6ULL
 
 /* One creature in a bare 16x16 world with the scripted brain, resting for a
  * tick, calling or not. Returns the energy it has left. */

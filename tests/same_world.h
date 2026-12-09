@@ -31,13 +31,13 @@
 /* Seed 7 at 64 by 32 after 500 steps: test_sim.c's SEED_7_AFTER_500 and
  * SEED_7_AFTER_500_CI, on the machine the numbers were first pinned on and on
  * GitHub's Linux machines, and on GitHub's Windows machine (MSYS2's gcc), the
- * same in runs 46213759379 and 46257258338, rules 7. This machine's for
- * rules 14 (longer fights, 2026-12-04), and GitHub's two read for rules 14
- * from run 47661462104's log (Linux gcc and clang alike, Windows MSYS2's
- * gcc). */
-#define SAME_WORLD_MATHS 0x6aa6543bcb43c476ULL
-#define SAME_WORLD_MATHS_CI 0x325e7153401bfd73ULL
-#define SAME_WORLD_MATHS_WINDOWS 0xf024d2161b429937ULL
+ * same in runs 46213759379 and 46257258338, rules 7. All three re-pinned
+ * for rules 15 (hunters that smell prey and about 1,000 animals,
+ * 2026-12-08): this machine's from its own test run, GitHub's two read from
+ * run 48221679114's log (Linux gcc and clang alike, Windows MSYS2's gcc). */
+#define SAME_WORLD_MATHS 0xee939a2cea50f5b3ULL
+#define SAME_WORLD_MATHS_CI 0xfef81fe32da014e6ULL
+#define SAME_WORLD_MATHS_WINDOWS 0xafcde5ec70d22c11ULL
 
 /* Seed 4 at 96 by 54, grown 600 ticks, then 300 ticks compared: rules 7's
  * world, 120 animals growing to 161. The number the machine the numbers were
@@ -51,15 +51,15 @@
  * 2026-12-01 to 03): rules 12's world, 114 animals growing to 159; GitHub's
  * Linux (gcc and clang alike) and Windows numbers for it read from run
  * 47125495872's log. */
-#define SEED_4_96X54 0x290bfd92d9c569adULL
-#define SEED_4_96X54_CI 0xc16602dbb94225f2ULL
-#define SEED_4_96X54_WINDOWS 0x52921af112698811ULL
+#define SEED_4_96X54 0x22b0578069a7a47bULL
+#define SEED_4_96X54_CI 0xe5488b4b0a68953fULL
+#define SEED_4_96X54_WINDOWS 0xfdd784c0c439c62eULL
 
-/* Re-pinned on this machine for rules 14 (longer fights, with the territorial
- * drive's warning, faster healing, the stoop that grips and the sea
- * hunter's jaws, 2026-12-04): 137 animals growing to 164. GitHub's numbers
- * above, here and for seed 7, read for rules 14 from run 47661462104's log
- * (Linux gcc and clang alike, Windows MSYS2's gcc). */
+/* Re-pinned for rules 15 (hunters that smell prey and about 1,000 animals,
+ * 2026-12-08): 73 animals growing to 100 on every machine. This machine's
+ * from its own test run; GitHub's, here and for seed 7, read from run
+ * 48221679114's log (Linux gcc and clang alike, Windows MSYS2's gcc). Rules
+ * 14's were 0x290bfd92d9c569ad, 0xc16602dbb94225f2 and 0x52921af112698811. */
 
 /* Which maths library this machine has, as far as the pinned numbers go. */
 typedef enum {
