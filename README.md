@@ -130,6 +130,11 @@ one):
   and sight at least 0.75), *Armoured grazer* (leaf diet, armour at least 0.8,
   size at least 0.7) and *Night stalker* (meat diet, full night eyes).
 
+A gift that makes a hunter (Pack hunter, Night stalker, or the diet past
+0.75) also gives hunting habits: the brain stops reading its own diet the way
+its plant-eating ancestors did, so it hunts as a founder hunter would. Its
+young inherit that, and it evolves like the rest.
+
 After a split, the comparison (`v`) counts each gift's carriers in both halves.
 
 To play the window on a machine with no display, as an agent would for a

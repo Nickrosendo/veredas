@@ -46,7 +46,8 @@ typedef struct {
     uint8_t kind;      /* an ActionKind */
     uint8_t gene;      /* ACTION_TRAIT: which gene (genome.h); ACTION_GIFT:
                         * which gift (GIFT_) */
-    uint8_t weather;   /* ACTION_WEATHER: which event */
+    uint8_t weather;   /* ACTION_WEATHER: which event; ACTION_GIFT: its
+                        * habits, GIFT_HABITS or 0 (see there) */
     uint32_t creature; /* ACTION_TRAIT, ACTION_FOLLOW: the creature's id */
     float value;       /* ACTION_TRAIT: the gene's new value, 0..1;
                         * ACTION_GIFT: the diet's place, 0..1, else 0 */
@@ -114,6 +115,34 @@ void actions_diet_genes(float place, float *leaf, float *fruit, float *meat);
  * weighted middle; 0.5 when all three are 0). Exact for genes the slider
  * made. */
 float actions_diet_place(float leaf, float fruit, float meat);
+
+/*
+ * Hunting habits. A plant-eater's brain was shaped by generations that read
+ * their own diet sense (SENSE_DIET, the meat gene) low; a gift that makes the
+ * meat gene the strongest sends that sense from about 0.3 to 1, and the
+ * weights that read it, never tested at 1, can push the brain where no
+ * hunter's goes. A founder hunter starts with the same food-finding instinct
+ * as everyone (genome.c) and hunts through the bite that strikes
+ * (bite_strikes): nothing in its brain fights its meat gene. So a gift that
+ * makes a hunter also sets every weight from the diet sense into the hidden
+ * values to 0, and the brain starts from what its other senses say, as a
+ * founder's does. The weights are inherited and mutate like any others.
+ *
+ * Measured 2026-12-08 (Pack hunter to 20 land plant-eaters at year 3, kills by
+ * their lines over 5 years, seeds 1 to 7): 661 kills in 784 lives without the
+ * habits, 703 in 768 with them; much more on seeds 4 and 7 (60 to 112, 32 to
+ * 59), a little less on 1 to 3. In the by-hand world of seed 4, one gazelle
+ * given Pack hunter: 2 kills by its line without, 25 with.
+ *
+ * GIFT_HABITS in PlayerAction.weather says the entry brings them; an entry
+ * recorded before the habits (0 there) is applied without them, so a link or
+ * save made then replays as it did.
+ */
+#define GIFT_HABITS 1
+/* Whether a gift makes its creature a hunter, so brings hunting habits: Pack
+ * hunter, Night stalker, and the diet past 0.75 (meat stronger than either
+ * plant gene, creature_is_hunter). */
+bool actions_gift_hunts(int gift, float place);
 
 /* Records the gift (a GIFT_ value) for creature, at the next tick, as one
  * action. place is the diet's, 0..1; the bundles ignore it and record 0.
