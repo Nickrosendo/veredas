@@ -117,6 +117,7 @@ int main(int argc, char **argv)
            (double)set.room_scale, founders, founder_hunters);
     int year_ticks = set.ticks_per_year;
     long births = 0, hunter_births = 0, d_wounds = 0, d_hunger = 0, d_other = 0;
+    long d_by_meat = 0; /* meat-eaters killed by a meat-eater */
     long t_rest = 0, t_chase = 0, t_track = 0, t_other = 0;
     for (long t = 1; t <= ticks && !sim_is_over(&s); t++) {
         sim_step(&s);
@@ -128,6 +129,15 @@ int main(int argc, char **argv)
                     const LifeEvent *e = same ? death_event(c) : NULL;
                     int cause = e != NULL ? (int)e->value : -1;
                     d_wounds += cause == DEATH_WOUNDS;
+                    if (cause == DEATH_WOUNDS && e->other_id != 0) {
+                        for (int k = 0; k < cap; k++) {
+                            const Creature *o = &s.pool.items[k];
+                            if (o->alive && o->id == e->other_id) {
+                                d_by_meat += o->level >= LEVEL_MEAT;
+                                break;
+                            }
+                        }
+                    }
                     d_hunger += cause == DEATH_HUNGER;
                     d_other += cause != DEATH_WOUNDS && cause != DEATH_HUNGER;
                 }
@@ -197,7 +207,7 @@ int main(int argc, char **argv)
         printf("YEAR %ld alive %d land %d meat %d hunters_by_genes %d births %ld "
                "hunter_births %ld meat_deaths wounds %ld hunger %ld other %ld "
                "since_meal %.0f prey_near %.2f meat_gene %.3f on_meat %.3f "
-               "time rest %.3f chase %.3f track %.3f other %.3f\n",
+               "time rest %.3f chase %.3f track %.3f other %.3f meat_killed_by_meat %ld\n",
                t / year_ticks, alive, land, meat, genes, births, hunter_births, d_wounds,
                d_hunger, d_other, meat > 0 ? since / meat : 0.0,
                meat > 0 ? prey / meat : 0.0, land > 0 ? meat_gene / land : 0.0,
@@ -205,9 +215,10 @@ int main(int argc, char **argv)
                (double)t_rest / (double)(t_rest + t_chase + t_track + t_other + 1),
                (double)t_chase / (double)(t_rest + t_chase + t_track + t_other + 1),
                (double)t_track / (double)(t_rest + t_chase + t_track + t_other + 1),
-               (double)t_other / (double)(t_rest + t_chase + t_track + t_other + 1));
+               (double)t_other / (double)(t_rest + t_chase + t_track + t_other + 1),
+               d_by_meat);
         fflush(stdout);
-        births = hunter_births = d_wounds = d_hunger = d_other = 0;
+        births = hunter_births = d_wounds = d_hunger = d_other = d_by_meat = 0;
         t_rest = t_chase = t_track = t_other = 0;
     }
     free(sl);

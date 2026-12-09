@@ -1220,7 +1220,8 @@ static void sense_mother(const World *w, const Pool *p, const Creature *c,
 }
 
 /* The SENSE_PREY_ senses (brain.h): a hunter by its genes smells the
- * plant-eaters around it, out to prey_smell_cells on the ground, each weighing
+ * creatures around it but its close relatives, plant-eaters and hunters alike,
+ * out to prey_smell_cells on the ground, each weighing
  * 1 - cells / (range + 1). The direction is that of their weighted middle.
  * Strength: the weights summed, 1 at most, times hunger. */
 static void sense_prey(const World *w, const Pool *p, const Creature *c,
@@ -1244,8 +1245,10 @@ static void sense_prey(const World *w, const Pool *p, const Creature *c,
             if (slot < 0) {
                 continue;
             }
+            /* Any creature but a close relative (family_peace), hunters
+             * too: what a hunter may strike is what it smells. */
             const Creature *o = &p->items[slot];
-            if (!o->alive || creature_is_hunter(o)) {
+            if (!o->alive || pool_kinship(p, c, o) >= s->family_peace) {
                 continue;
             }
             int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
@@ -1533,12 +1536,23 @@ static bool may_strike(const Pool *p, const Creature *c, int idx, int other,
     if (genome_kinship(&c->genome, theirs) >= s->family_peace) {
         return false;
     }
-    /* Nor is anyone of a similar colour: what a creature looks like is what can be
-     * seen on screen, and two who look alike can be distant by their genes. */
-    if (hue_distance(c->genome.g[GENE_HUE], theirs->g[GENE_HUE]) < s->colour_peace) {
+    /* Nor, by a plant-eater, is anyone of a similar colour: what a creature
+     * looks like is what can be seen on screen, and two who look alike can be
+     * distant by their genes. A hunter (rules 15) spares only its close
+     * relatives: to it anyone else is a meal, whatever its colour. The
+     * territorial drive keeps the colour rule for everyone (looks_alike). */
+    if (!creature_is_hunter(c) &&
+        hue_distance(c->genome.g[GENE_HUE], theirs->g[GENE_HUE]) < s->colour_peace) {
         return false;
     }
     return true;
+}
+
+/* Whether two creatures look alike: hues within colour_peace. The
+ * territorial drive spares them, a hunter's or not (rules 15). */
+static bool looks_alike(const Creature *a, const Creature *b, const Settings *s)
+{
+    return hue_distance(a->genome.g[GENE_HUE], b->genome.g[GENE_HUE]) < s->colour_peace;
 }
 
 int creature_attack_target(const World *w, const Pool *p, int idx,
@@ -2642,6 +2656,9 @@ static bool territorial_drive(const World *w, Pool *p, int idx, const Settings *
     for (int k = 0; k < HEADING_COUNT; k++) {
         c->heading = turned(start, k);
         int stranger = creature_attack_target(w, p, idx, s);
+        if (stranger >= 0 && looks_alike(c, &p->items[stranger], s)) {
+            stranger = -1; /* as before rules 15: one alike is no stranger */
+        }
         if (stranger >= 0) {
             float chance = s->territory_drive * c->genome.g[GENE_TERRITORY];
             if (rng_unit(r) < chance) {
