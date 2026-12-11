@@ -35,6 +35,7 @@ SpriteBody sprite_body_of(const BodyTraits *traits, int species, float real_size
     b.species = (uint8_t)(species >= 0 && species < SPECIES_COUNT ? species : 0);
     b.k_level = (uint8_t)species_k_level(real_size);
     b.base = (uint8_t)(base >= 0 && base < SPRITE_BASES ? base : SPRITE_BASE_NORMAL);
+    b.facing = ART_FACING_SIDE;
     return b;
 }
 
@@ -54,7 +55,7 @@ bool sprite_body_equal(const SpriteBody *a, const SpriteBody *b)
 {
     const BodyTraits *x = &a->traits, *y = &b->traits;
     return a->species == b->species && a->k_level == b->k_level && a->base == b->base &&
-           x->size == y->size && x->speed == y->speed && x->sight == y->sight &&
+           a->facing == b->facing && x->size == y->size && x->speed == y->speed && x->sight == y->sight &&
            x->plant == y->plant && x->meat == y->meat && x->armour == y->armour &&
            x->weapon == y->weapon && x->legs == y->legs && x->swim == y->swim &&
            x->sea == y->sea && x->air == y->air && x->aloft == y->aloft;
@@ -214,9 +215,30 @@ void sprite_palette_flash(SpritePalette *out, const SpritePalette *in, float fla
     }
 }
 
+bool sprite_palette_moonlit(SpritePalette *out, const SpritePalette *in, float night)
+{
+    static const Colour MOON = {150, 165, 205};
+    uint32_t base = in->ink[INK_BASE];
+    /* The base shade's brightness, 0 to 1, by the usual weights. */
+    float lum = (0.299f * (float)((base >> 16) & 0xFFu) + 0.587f * (float)((base >> 8) & 0xFFu) +
+                 0.114f * (float)(base & 0xFFu)) / 255.0f;
+    float dark = (0.45f - lum) / 0.45f;
+    float amount = 0.7f * night * (dark > 1.0f ? 1.0f : dark);
+    if (!(amount > 0.0f)) {
+        return false;
+    }
+    /* A struct is copied whole by =, its array included. */
+    *out = *in;
+    uint32_t p = in->ink[INK_OUTLINE];
+    Colour c = {(uint8_t)((p >> 16) & 0xFFu), (uint8_t)((p >> 8) & 0xFFu),
+                (uint8_t)(p & 0xFFu)};
+    out->ink[INK_OUTLINE] = pixel_of(palette_mix(c, MOON, amount));
+    return true;
+}
+
 /* ---- The cache ---- */
 
-/* No key is ever this: a real one uses only the low 38 bits. */
+/* No key is ever this: a real one uses only the low 41 bits. */
 #define KEY_NONE UINT64_MAX
 
 /* A trait of 0, 1/3, 2/3 or 1 as the step 0..3. */
@@ -232,6 +254,10 @@ static uint64_t trait_step(float t)
  * frame (6), 37 bits in all. << shifts the bits left to make room, | puts the
  * next value into the room made.
  */
+/* Where key_of keeps the facing: a body's standing measures are the same
+ * whichever way it faces, so draw_raster keeps them under the side's key. */
+#define KEY_FACING_SHIFT 39
+
 static uint64_t key_of(const SpriteBody *b, int action, int frame)
 {
     const BodyTraits *t = &b->traits;
@@ -243,11 +269,17 @@ static uint64_t key_of(const SpriteBody *b, int action, int frame)
     }
     key = key << 3 | (b->k_level & 7u);
     key = key << 2 | (b->base & 3u);
-    key = key << 3 | ((unsigned)action & 7u);
+    /* Four bits for the action: there are ten (ACTION_COUNT). Until
+     * 2026-12-11 this kept three, so the hurt (8) shared its keys with the
+     * rest (0) and the fall (9) with the walk (1): whichever was drawn first
+     * was shown for both, and a hit animal often did not flinch. */
+    key = key << 4 | ((unsigned)action & 15u);
     key = key << 6 | ((unsigned)frame & 63u);
-    /* Wings spread or folded: one more bit, at the top (38 bits in all). The
-     * sea and air lines need none, the species already says them. */
-    key |= (uint64_t)(t->aloft > 0.5f) << 37;
+    /* Wings spread or folded: one more bit, at the top. The sea and air lines
+     * need none, the species already says them. Then the facing, two bits
+     * (41 bits in all). */
+    key |= (uint64_t)(t->aloft > 0.5f) << 38;
+    key |= (uint64_t)(b->facing & 3u) << KEY_FACING_SHIFT;
     return key;
 }
 
@@ -452,6 +484,9 @@ static uint8_t radius_byte(float v)
  * SPRITE_MAX_H at Normal, times the base's factor). Matching areas makes a
  * long low drawing (the elephant's) wider than its skeleton, so a giant's
  * frames could pass the cap its skeleton keeps to. */
+/* The shortest a standing drawn body is at Normal, in grid pixels. */
+#define SPRITE_MIN_STAND_H 8
+
 static float capped_scale(const SpriteBody *b, float scale)
 {
     const ArtSet *set = art_set(b->species);
@@ -467,6 +502,14 @@ static float capped_scale(const SpriteBody *b, float scale)
     if ((float)set->stand_h * scale > max_h) {
         scale = max_h / (float)set->stand_h;
     }
+    /* No smaller than SPRITE_MIN_STAND_H grid pixels standing, at Normal (and
+     * so at Close, its double): below that a small animal's clips were a
+     * blob of a few pixels, a crouch, a bite and a rest alike (the
+     * engaging-animals plan, step 1). Not at Far, where every body is a
+     * silhouette, nor in the enlarged pictures, which are big already. */
+    if (b->base == SPRITE_BASE_NORMAL && (float)set->stand_h * scale < SPRITE_MIN_STAND_H) {
+        scale = (float)SPRITE_MIN_STAND_H / (float)set->stand_h;
+    }
     return scale;
 }
 
@@ -476,7 +519,8 @@ static void draw_raster(SpriteCache *c, const SpriteBody *b, int action, int fra
                         Anatomy *a)
 {
     species_anatomy(a, b->species, &b->traits, sprite_k(b));
-    const ArtClip *clip = c->art ? art_clip(b->species, action, &b->traits) : NULL;
+    const ArtClip *clip = c->art ? art_clip_facing(b->species, action, &b->traits, b->facing)
+                                 : NULL;
     SkeletonRaster *r = c->raster;
     /* With drawn frames, the skeleton still draws the body standing first:
      * its width, middle, lowest row and shadow say how big and where the
@@ -484,7 +528,7 @@ static void draw_raster(SpriteCache *c, const SpriteBody *b, int action, int fra
      * every pose, so it is drawn once a body and its measures kept
      * (SpriteStanding); a later picture of the body takes them from there.
      * Any action and pose give the body's key: ACTION_REST, pose 0. */
-    uint64_t body_key = key_of(b, ACTION_REST, 0);
+    uint64_t body_key = key_of(b, ACTION_REST, 0) & ~((uint64_t)3u << KEY_FACING_SHIFT);
     SpriteStanding *st = clip != NULL ? standing_slot(c, body_key) : NULL;
     if (st != NULL && st->key == body_key) {
         r->w = st->w;
@@ -522,8 +566,12 @@ static void draw_raster(SpriteCache *c, const SpriteBody *b, int action, int fra
     float anchor_x = (float)(r->x0 + r->x1 - 1) * 0.5f;
     float anchor_y = (float)(r->y1 - 1);
     /* The parts the body shows, painted over the frames: plates, a fin, a horn. */
-    const ArtClip *layers[ART_PART_COUNT];
-    art_layers(b->species, action, &b->traits, layers);
+    /* Seen from behind or the front, no layer: only a body without one gets
+     * such frames (art_clip_facing). */
+    const ArtClip *layers[ART_PART_COUNT] = {NULL};
+    if (b->facing == ART_FACING_SIDE) {
+        art_layers(b->species, action, &b->traits, layers);
+    }
     art_raster(r, clip, layers, frame * clip->frames / SPRITE_FRAMES[action], scale,
                anchor_x, anchor_y);
     if (b->base == SPRITE_BASE_FAR) {
@@ -543,7 +591,7 @@ static SpriteStore *store_for(SpriteCache *c, const SpriteBody *b, int cells)
 /* Copies the raster's inked box into entry e of st, as picture p, every
  * position moved by the box's corner (x0, y0) so the ground point, the eye and
  * the bounds keep their places on the body. */
-static void keep(SpriteCache *c, SpriteStore *st, int e, const Anatomy *a)
+static void keep(SpriteCache *c, SpriteStore *st, int e, const Anatomy *a, uint8_t facing)
 {
     const SkeletonRaster *r = c->raster;
     int w = r->x1 > r->x0 ? r->x1 - r->x0 : 0;
@@ -573,6 +621,7 @@ static void keep(SpriteCache *c, SpriteStore *st, int e, const Anatomy *a)
     p->shadow_ry = radius_byte(r->shadow_ry);
     p->eye_big = r->eye_big;
     p->eye_detail = a->k > 1.6f;
+    p->facing = facing;
 }
 
 /*
@@ -589,7 +638,8 @@ static void keep(SpriteCache *c, SpriteStore *st, int e, const Anatomy *a)
 static int first_pose_of_art_frame(const SpriteCache *c, const SpriteBody *b,
                                    int action, int frame)
 {
-    const ArtClip *clip = c->art ? art_clip(b->species, action, &b->traits) : NULL;
+    const ArtClip *clip = c->art ? art_clip_facing(b->species, action, &b->traits, b->facing)
+                                 : NULL;
     int n = SPRITE_FRAMES[action];
     if (clip == NULL || clip->frames >= n) {
         return frame;
@@ -615,7 +665,8 @@ static int far_pose(const SpriteCache *c, const SpriteBody *b, int action, int f
     if (b->base != SPRITE_BASE_FAR || SPRITE_FRAMES[action] < SPRITE_FAR_MIN_FRAMES) {
         return frame;
     }
-    const ArtClip *clip = c->art ? art_clip(b->species, action, &b->traits) : NULL;
+    const ArtClip *clip = c->art ? art_clip_facing(b->species, action, &b->traits, b->facing)
+                                 : NULL;
     if (clip != NULL && clip->frames < SPRITE_FRAMES[action]) {
         return frame;
     }
@@ -638,6 +689,15 @@ SpritePicture sprite_picture(SpriteCache *c, const SpriteBody *b, int action, in
         action = shown;
         n = SPRITE_FRAMES[action];
     }
+    /* Seen from behind or the front only when there are such frames for
+     * this action (and no painted part): else the side view, as before. */
+    SpriteBody facing_side;
+    if (b->facing != ART_FACING_SIDE &&
+        (!c->art || art_clip_facing(b->species, action, &b->traits, b->facing) == NULL)) {
+        facing_side = *b;
+        facing_side.facing = ART_FACING_SIDE;
+        b = &facing_side;
+    }
     frame = first_pose_of_art_frame(c, b, action, frame);
     frame = far_pose(c, b, action, frame);
     uint64_t key = key_of(b, action, frame);
@@ -655,7 +715,7 @@ SpritePicture sprite_picture(SpriteCache *c, const SpriteBody *b, int action, in
         int cells = (r->x1 - r->x0) * (r->y1 - r->y0);
         found = store_for(c, b, cells > 0 ? cells : 0);
         e = store_take(found);
-        keep(c, found, e, &a);
+        keep(c, found, e, &a, b->facing);
         int bucket = bucket_of(found, key);
         found->entries[e].key = key;
         found->entries[e].next = found->heads[bucket];

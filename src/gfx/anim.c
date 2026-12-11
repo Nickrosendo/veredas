@@ -4,6 +4,7 @@
 #include <stdlib.h> /* calloc, free */
 #include <string.h> /* memset */
 
+#include "art.h"      /* the ART_FACING_ values */
 #include "pose.h"     /* pose_frame, pose_cycle_seconds, pose_cadence, pose_eyes */
 #include "sprite.h"   /* sprite_body; the ACTION_ values */
 #include "intent.h"   /* intents_goal, GOAL_ */
@@ -161,6 +162,9 @@ static void first_sight(AnimSlot *m, const Creature *c, uint64_t tick)
     m->moved_tick = tick;
     m->move_ticks = 1.0f;
     m->face = 1;
+    m->facing = ART_FACING_SIDE;
+    m->turn_via = ART_FACING_SIDE;
+    m->turn_ms = 0;
     m->fight = FIGHT_NONE; /* a new creature in the slot has no fight yet */
     m->hit_by = -1;
     m->struck_ms = 0;
@@ -217,6 +221,31 @@ static void note_exchanges(Anim *a, const Sim *s, int n, uint64_t body_ms)
     }
 }
 
+/* Turns m to face heading (a HEADING_ value): north seen from behind,
+ * south from the front, east and west from the side. A turn right round shows
+ * a quarter turn first (ANIM_TURN_MS): east to west through the front, as an
+ * animal turns to the viewer, and north to south through the side. Until
+ * 2026-12-11 north and south kept the last side facing, so an animal walking
+ * up or down the screen slid along sideways. */
+static void face_heading(AnimSlot *m, int heading, uint64_t body_ms)
+{
+    int facing = heading == HEADING_NORTH ? ART_FACING_NORTH
+               : heading == HEADING_SOUTH ? ART_FACING_SOUTH
+                                          : ART_FACING_SIDE;
+    int8_t face = heading == HEADING_EAST ? 1 : heading == HEADING_WEST ? -1 : m->face;
+    bool about = (facing == ART_FACING_SIDE && m->facing == ART_FACING_SIDE &&
+                  face != m->face) ||
+                 (facing != ART_FACING_SIDE && m->facing != ART_FACING_SIDE &&
+                  facing != m->facing);
+    if (about) {
+        m->turn_ms = body_ms;
+        m->turn_via = facing == ART_FACING_SIDE ? ART_FACING_SOUTH : ART_FACING_SIDE;
+    }
+    /* The casts: both values are ART_FACING_ ones, under 3. */
+    m->facing = (int8_t)facing;
+    m->face = face;
+}
+
 static void update_slot(AnimSlot *m, const Creature *c, const Sim *s,
                         uint64_t body_ms)
 {
@@ -254,12 +283,7 @@ static void update_slot(AnimSlot *m, const Creature *c, const Sim *s,
             m->glance_ms = body_ms;
         }
     }
-    /* North and south keep the last horizontal facing. */
-    if (c->heading == HEADING_EAST) {
-        m->face = 1;
-    } else if (c->heading == HEADING_WEST) {
-        m->face = -1;
-    }
+    face_heading(m, c->heading, body_ms);
 }
 
 /* ---- Fights ---- */
@@ -415,6 +439,11 @@ static int choose_clip(const AnimSlot *m, const Creature *c, const Sim *s,
                        int slot, bool on_the_move, int bite, bool fruit,
                        uint64_t now_ms)
 {
+    /* Every hit taken flinches, asleep or not (the engaging-animals plan,
+     * step 1: a hit animal always reacts). */
+    if (in_exchange(m->hurt_ms, now_ms)) {
+        return ACTION_HURT;
+    }
     if (c->current.kind == ACT_SLEEP) {
         return ACTION_SLEEP;
     }
@@ -422,9 +451,6 @@ static int choose_clip(const AnimSlot *m, const Creature *c, const Sim *s,
      * one just landed strikes, and between hits both hold a stance. The old
      * long attack (stalk, pounce, hold) is for a first strike, not engaged. */
     bool engaged = m->opponent >= 0;
-    if (in_exchange(m->hurt_ms, now_ms)) {
-        return ACTION_HURT;
-    }
     if (in_exchange(m->landed_ms, now_ms)) {
         return ACTION_ATTACK;
     }
@@ -537,7 +563,7 @@ static int attack_frame(float c)
 static void being_hit(const Anim *a, const Sim *s, int slot, uint64_t now_ms,
                       AnimPose *out)
 {
-    out->flash = out->knock_x = out->tremble = 0.0f;
+    out->flash = out->knock_x = out->knock_y = out->tremble = 0.0f;
     int by = a->slots[slot].hit_by;
     if (by < 0 || by >= a->capacity) {
         return;
@@ -554,11 +580,14 @@ static void being_hit(const Anim *a, const Sim *s, int slot, uint64_t now_ms,
      * or below, away from where it faces. */
     const Creature *hitter = &s->pool.items[by];
     int dx = wrapped_step(hitter->x, victim->x, s->world.w);
-    float away = dx > 0 ? 1.0f : (dx < 0 ? -1.0f : (float)attacker->face);
+    int dy = wrapped_step(hitter->y, victim->y, s->world.h);
+    float away = dx > 0 ? 1.0f : (dx < 0 ? -1.0f : (dy != 0 ? 0.0f : (float)attacker->face));
+    float away_y = dx == 0 && dy != 0 ? (dy > 0 ? 1.0f : -1.0f) : 0.0f;
     /* The push is in K units of the attacker's body, as the mockup measures
      * it, at Normal, where a cell is 16 art pixels. */
     SpriteBody b = sprite_body(hitter, &s->set, SPRITE_BASE_NORMAL);
     out->knock_x = away * knock * sprite_k(&b) / ART_PIXELS_PER_CELL;
+    out->knock_y = away_y * knock * sprite_k(&b) / ART_PIXELS_PER_CELL;
     /* The tremble (v9:682): sin(t * 40), t the body clock in seconds. */
     float t = (float)(now_ms % 60000u) / 1000.0f;
     out->tremble = tremble * sinf(t * 40.0f) / ART_PIXELS_PER_CELL;
@@ -573,20 +602,57 @@ static void flinch(const Anim *a, const Sim *s, int slot, uint64_t now_ms,
 {
     const AnimSlot *m = &a->slots[slot];
     if (m->opponent >= 0) {
-        out->flash = out->knock_x = out->tremble = 0.0f;
+        out->flash = out->knock_x = out->knock_y = out->tremble = 0.0f;
     }
     if (!in_exchange(m->hurt_ms, now_ms)) {
         return;
     }
     float left = 1.0f - (float)(now_ms - m->hurt_ms) / (float)ANIM_EXCHANGE_MS;
     out->flash = 0.8f * left;
-    float away = 0.0f;
+    float away = 0.0f, away_y = 0.0f;
     if (m->hurt_by >= 0) {
-        int dx = wrapped_step(s->pool.items[m->hurt_by].x, s->pool.items[slot].x,
-                              s->world.w);
+        const Creature *by = &s->pool.items[m->hurt_by];
+        const Creature *me = &s->pool.items[slot];
+        int dx = wrapped_step(by->x, me->x, s->world.w);
+        int dy = wrapped_step(by->y, me->y, s->world.h);
         away = dx > 0 ? 1.0f : (dx < 0 ? -1.0f : 0.0f);
+        away_y = dx == 0 ? (dy > 0 ? 1.0f : (dy < 0 ? -1.0f : 0.0f)) : 0.0f;
+    } else {
+        /* A blow from nobody it can see (from the sky, or its attacker gone):
+         * a jolt back the way it faces all the same, so it always reacts. */
+        away = m->face < 0 ? 1.0f : -1.0f;
     }
     out->knock_x = away * 0.15f * left; /* in cells: a step back, not a fall */
+    out->knock_y = away_y * 0.15f * left;
+}
+
+/* Faces the cell (tx, ty) from (x, y): across, from the side, flipped when
+ * it lies west; straight above or below (or more above than across), seen
+ * from behind or the front. Its own cell changes nothing. */
+static void face_cell(AnimPose *out, const World *w, int x, int y, int tx, int ty)
+{
+    int dx = wrapped_step(x, tx, w->w);
+    int dy = wrapped_step(y, ty, w->h);
+    if (dx == 0 && dy == 0) {
+        return;
+    }
+    if (abs(dy) > abs(dx)) {
+        out->facing = dy < 0 ? ART_FACING_NORTH : ART_FACING_SOUTH;
+    } else {
+        out->facing = ART_FACING_SIDE;
+        out->flip = dx < 0;
+    }
+}
+
+/* Idle life: whether a resting animal is looking round at the viewer at
+ * body time now_ms. Each animal has its own period (6 to 13 s) and its own
+ * moment in it, from its id, so neighbours never look up together; a look
+ * lasts 0.7 s. */
+static bool idle_look(uint32_t id, uint64_t now_ms)
+{
+    uint64_t period = 6000u + (uint64_t)(id * 2654435761u % 7000u);
+    uint64_t offset = (uint64_t)(id * 40503u) % period;
+    return (now_ms + offset) % period < 700u;
 }
 
 void anim_pose(const Anim *a, const Sim *s, int slot, float tick_fraction,
@@ -695,17 +761,24 @@ void anim_pose(const Anim *a, const Sim *s, int slot, float tick_fraction,
               : blinks                      ? pose_eyes(now_ms, c->id)
                                             : 1.0f;
     out->flip = m->face < 0;
-    /* A biter faces what it bites, whatever its heading says; straight above
-     * or below keeps the facing it had. */
+    out->facing = m->facing;
+    /* Turning right round: the quarter turn between (face_heading), while it
+     * stands or walks; eating and fighting face their way. */
+    bool plain = out->action == ACTION_REST || out->action == ACTION_WALK ||
+                 out->action == ACTION_RUN;
+    if (plain && m->turn_ms != 0 && now_ms >= m->turn_ms &&
+        now_ms - m->turn_ms < ANIM_TURN_MS) {
+        out->facing = m->turn_via;
+    }
+    /* A biter faces what it bites, whatever its heading says: above or below
+     * it too, seen from behind or the front. */
     if (out->bite != BITE_NOTHING) {
-        int to_target = wrapped_step(c->x, out->target_x, w->w);
-        if (to_target != 0) {
-            out->flip = to_target < 0;
-        }
+        face_cell(out, w, c->x, c->y, out->target_x, out->target_y);
     }
     /* A glance: for a moment after a turn it looks the other way, and a
      * creature looking round does so every few seconds. Not while eating,
-     * fighting or on the move, which face their way. */
+     * fighting or on the move, which face their way. One facing up or down
+     * the screen glances to its side. */
     if (out->action == ACTION_REST && out->bite == BITE_NOTHING) {
         bool glance = m->glance_ms != 0 && now_ms >= m->glance_ms &&
                       now_ms - m->glance_ms < ANIM_GLANCE_MS;
@@ -713,8 +786,14 @@ void anim_pose(const Anim *a, const Sim *s, int slot, float tick_fraction,
             uint64_t phase = (now_ms + (uint64_t)(c->id % 1000u) * 7u) % 2600u;
             glance = glance || phase < ANIM_GLANCE_MS;
         }
-        if (glance) {
+        if (glance && out->facing == ART_FACING_SIDE) {
             out->flip = !out->flip;
+        } else if (glance) {
+            out->facing = ART_FACING_SIDE;
+        } else if (idle_look(c->id, now_ms) && out->facing == ART_FACING_SIDE) {
+            /* Idle life: every so often, on its own clock, a resting animal
+             * turns its head and body to the viewer for a moment. */
+            out->facing = ART_FACING_SOUTH;
         }
     }
     /* Breath: one pixel down for the in-breath, slower asleep. */
@@ -725,14 +804,10 @@ void anim_pose(const Anim *a, const Sim *s, int slot, float tick_fraction,
         out->bob = sinf(secs * 6.2831853f / period) > 0.35f ? 1 : 0;
     }
     /* Engaged, the two face each other, whatever else it does: an animal
-     * gripped and its hunter included. Straight above or below keeps the
-     * facing it had. */
+     * gripped and its hunter included, above or below it too. */
     if (m->opponent >= 0) {
         const Creature *o = &s->pool.items[m->opponent];
-        int to_opponent = wrapped_step(c->x, o->x, w->w);
-        if (to_opponent != 0) {
-            out->flip = to_opponent < 0;
-        }
+        face_cell(out, w, c->x, c->y, o->x, o->y);
     }
     float pop = ((float)(s->tick - m->born_tick) + tick_fraction) /
                 (float)ANIM_POP_TICKS;

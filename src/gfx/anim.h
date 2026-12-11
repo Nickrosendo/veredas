@@ -24,6 +24,8 @@
 #define ANIM_EASE_STILL 3
 /* How long a glance (a turn, or a look round while idle) lasts. */
 #define ANIM_GLANCE_MS 450u
+/* How long a turn right round shows its quarter turn (anim.c). */
+#define ANIM_TURN_MS 160u
 /* A hit in a fight (the longer fights plan, Task 6): the strike on one side
  * and the flinch on the other both play out within this many body ms. */
 #define ANIM_EXCHANGE_MS 500u
@@ -50,6 +52,15 @@ typedef struct {
     uint64_t born_tick;
     float move_ticks;     /* how many ticks that move should take to show */
     int8_t face;          /* +1 facing right, -1 facing left */
+    /* Which way it is drawn (an ART_FACING_ value, art.h): its heading, so
+     * one walking north is seen from behind and one walking south from the
+     * front; east and west are the side, flipped by face. When it turns
+     * right round (east to west, north to south) it shows turn_via, a
+     * quarter turn, for ANIM_TURN_MS from turn_ms: a short turn, not a
+     * flip. 0 turn_ms for none yet. */
+    int8_t facing;
+    int8_t turn_via;
+    uint64_t turn_ms;
     /* Its attack, when it fights: how far along (0..1, the share of
      * POSE_ATTACK_SECONDS), the body time it was last moved on at, and whom
      * it attacks, by slot and by id, since a slot can be reused. */
@@ -134,7 +145,8 @@ typedef struct {
     int action;  /* an ACTION_ value (skeleton.h): which cycle */
     int frame;   /* the frame of that cycle */
     float eyes;  /* 1 open, 0.4 half shut, 0 shut: blinks are drawn, not pictured */
-    bool flip;   /* true when facing left */
+    bool flip;   /* true when facing left (drawn only on a side picture) */
+    int facing;  /* an ART_FACING_ value: side, seen from behind or the front */
     float pop;   /* 0..1; 1 is full size */
     int bite;    /* a BITE_ value (creature.h), or POSE_ATTACK: what its mouth is doing */
     int target_x, target_y; /* the cell it is biting, unless BITE_NOTHING */
@@ -142,6 +154,9 @@ typedef struct {
      * pushed from its cell, away from its attacker, in cells: knock_x the
      * push, tremble the shake this moment, both signed (+ east). */
     float flash, knock_x, tremble;
+    /* The push up or down the screen, in cells (+ south): a blow from above
+     * or below pushes the body that way, as knock_x does across. */
+    float knock_y;
     /* How far up in the air, 0 on the ground, 1 fully up: a flyer going up or
      * coming down glides between the two over ANIM_RISE_TICKS (the swoop). */
     float rise;
