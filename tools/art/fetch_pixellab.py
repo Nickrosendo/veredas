@@ -12,7 +12,14 @@ clips up in the air are named air_idle, air_walk, ... and go to
 <species>_air/<clip>/, the folder pixellab_to_c.py reads them from. Anything
 else in the ZIP is left out.
 
+With --facings, only the north- and south-facing frames are taken (the
+engaging-animals plan, step 1: an animal walking up or down the screen faces
+that way), from animations named ns_<clip> (ns_walk, ns_air_walk, ...), into
+<species>_north/<clip>/ and <species>_south/<clip>/ (a flyer's up in the air
+into <species>_air_north/ and <species>_air_south/).
+
 Run:  python3 tools/art/fetch_pixellab.py CHARACTER_ID SPECIES [ART_DIR] [--only CLIPS]
+                                                [--facings]
       ART_DIR (default tools/art/pixellab) is where <species>/ goes: the
       content pack's frames go to the pack, not the engine (the content
       rule of 2026-11-15), e.g. ../veredas-content/art/sea/pixellab.
@@ -35,8 +42,12 @@ URL = "https://api.pixellab.ai/mcp/characters/%s/download"
 
 
 def main():
-    usage = "usage: fetch_pixellab.py CHARACTER_ID SPECIES [ART_DIR] [--only CLIPS]"
+    usage = ("usage: fetch_pixellab.py CHARACTER_ID SPECIES [ART_DIR] [--only CLIPS]"
+             " [--facings]")
     args = sys.argv[1:]
+    facings = "--facings" in args
+    if facings:
+        args.remove("--facings")
     only = None
     if "--only" in args:
         i = args.index("--only")
@@ -60,14 +71,25 @@ def main():
         raise
     found = {}
     for name in data.namelist():
-        m = re.fullmatch(r"[^/]+/animations/([^/]+)/east/frame_(\d+)\.png", name)
+        m = re.fullmatch(r"[^/]+/animations/([^/]+)/(east|north|south)/frame_(\d+)\.png",
+                         name)
         if not m:
             continue
-        anim, where = m.group(1), species
+        anim, way, where = m.group(1), m.group(2), species
+        if facings != (way != "east"):
+            continue
+        if facings:
+            if not anim.startswith("ns_"):
+                continue
+            # one group per direction for clips started from a picture of
+            # that side: PixelLab names the second ns_walk-1a2b3c4d
+            anim = re.sub(r"-[0-9a-f]{8}$", "", anim[len("ns_"):])
         if anim.startswith("air_"):
             anim, where = anim[len("air_"):], species + "_air"
         if anim in CLIPS and (only is None or CLIPS[anim] in only):
-            found.setdefault((where, CLIPS[anim]), []).append((int(m.group(2)), name))
+            if facings:
+                where += "_" + way
+            found.setdefault((where, CLIPS[anim]), []).append((int(m.group(3)), name))
     for (where, clip), frames in sorted(found.items()):
         folder = os.path.join(root, where, clip)
         os.makedirs(folder, exist_ok=True)

@@ -42,6 +42,17 @@ keeps the others out. The command is in that folder's README.
 `fetch_pixellab.py ... --only stance,hurt,fall` fetches just those clips.
 Without `--fight` the output is what it was before.
 
+North- and south-facing clips (the engaging-animals plan, step 1,
+2026-12-11) are in `veredas-content/art/facings/`: an animal walking up the
+screen is seen from behind, one walking down from the front. They come from
+animations named `ns_<clip>` on the same characters, fetched with
+`fetch_pixellab.py ... --facings` into `<species>_north/<clip>/` and
+`<species>_south/<clip>/`, and read with `--facings`, which fills
+`ArtSet.clip_facing` (and `clip_aloft_facing` from `<species>_air_north/`
+and `_south/`). Without `--facings` the output is what it was before, with
+the two new fields NULL; the public build has none, so its animals keep the
+side view. That folder's README has the method and every verdict.
+
 ## The wolf (2026-11-11)
 
 PixelLab character "veredas wolf standard", id `b69dadb3-b263-4380-b335-50514eb90b5b`:

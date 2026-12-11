@@ -23,6 +23,7 @@ pack's content_get hands to the engine (src/content.h):
 """
 import argparse
 import os
+import re
 import sys
 
 from PIL import Image
@@ -208,6 +209,22 @@ FRAMES = {
     # the parrot's glide folds its wings down from frame 2
     "parrot_air": {"idle": (0, 1), "walk": (1, None), "run": (1, None)},
 }
+# The north- and south-facing clips (--facings; the engaging-animals plan,
+# step 1): <species>_north/<clip>/ and <species>_south/<clip>/, a flyer's up
+# in the air <species>_air_north/ and <species>_air_south/. Template clips
+# (walk, run, idle) are loops from frame 0; custom ones start from the
+# character's own rotation, which a loop or a held stance leaves out as the
+# side clips do. A clip not made for a facing keeps the side view (art.c).
+FACING_FRAMES = {"graze": (1, None), "bite": (1, None), "stance": (3, None)}
+# A facing clip drawn from another's frames: the armadillo has no run of its
+# own on any side (its side run came out broken).
+FACING_FROM = {"armadillo": {"run": "walk"}}
+# The sea's and the air's facing clips are custom ones from a rotated side
+# picture, as their side clips are: a walk or a run leaves out that frame 0.
+FACING_CUSTOM = {"walk": (1, None), "run": (1, None)}
+CUSTOM_FACINGS = {"shark", "dolphin", "sea_turtle", "manatee",
+                  "eagle", "vulture", "parrot", "owl"}
+FACINGS = ["north", "south"]
 # The fight's clips (--fight) start from the side picture too. The stance is
 # held between hits, so it keeps only its last two frames, the body lowered;
 # the hurt and the fall play once from the standing pose, all of them.
@@ -768,6 +785,38 @@ def write_clip_table(w, cname, clips):
     w("};")
 
 
+def facing_tables(w, root, name, air):
+    """Writes the north and south clips of species name (air "" on the ground,
+    "_air" up in the air) found under root, and returns the ArtSet's
+    initializer for them: {north, south}, NULL where none was made. Each
+    facing has its own anchor, the middle of its first standing frame at its
+    lowest row, since a body seen from behind is narrower than from the side;
+    no eye (the frames draw their own, or show the back of the head) and no
+    painted layer."""
+    tables = []
+    for way in FACINGS:
+        cname = "%s%s_%s" % (name, air, way)
+        folder = None if root is None else os.path.join(root, cname)
+        if folder is None or not os.path.isdir(folder):
+            tables.append("NULL")
+            continue
+        first = next((c for c in ("idle", "walk", "run") if os.path.isdir(os.path.join(folder, c))),
+                     None)
+        if first is None:
+            sys.exit("%s: no idle, walk or run to stand on" % folder)
+        stand = frames_of(os.path.join(folder, first), (0, 0), name in GREEN_IS_FUR)[0]
+        x0, y0, x1, y1 = stand.getbbox()
+        spans = dict(FACING_FRAMES, **FACING_CUSTOM) if name in CUSTOM_FACINGS else FACING_FRAMES
+        if air:
+            # the glide keeps its first three frames, wings up, as the side's
+            spans = dict(spans, idle=(0, 2))
+        clips, _ = write_clips(w, folder, name, cname, spans, FACING_FROM.get(name, {}),
+                               (x0 + x1) / 2.0, y1 - 1, None, {}, None, folder)
+        write_clip_table(w, cname, clips)
+        tables.append("%s_clips" % cname)
+    return "{%s}" % ", ".join(tables)
+
+
 def main():
     ap = argparse.ArgumentParser(description="PixelLab frames to C art data")
     ap.add_argument("art_dir", nargs="+",
@@ -778,6 +827,8 @@ def main():
                     help="the table's name; NAME_COUNT is its length (default ART_SETS)")
     ap.add_argument("--fight", help="a folder of fight clips, <species>/<clip>/ and "
                                     "<species>_air/<clip>/ (stance, hurt, fall)")
+    ap.add_argument("--facings", help="a folder of north- and south-facing clips, "
+                                      "<species>_north/<clip>/ and <species>_south/<clip>/")
     ap.add_argument("--species", help="only these species, comma separated: the pack "
                                       "takes a built-in species only with its fight clips")
     args = ap.parse_args()
@@ -792,6 +843,14 @@ def main():
                 continue
             if n not in roots and os.path.isdir(os.path.join(top, n)):
                 roots[n] = top
+    if args.facings is not None:
+        for n in os.listdir(args.facings):
+            base = re.sub(r"(_air)?_(north|south)$", "", n)
+            if base not in SPECIES or (wanted is not None and base not in wanted):
+                continue
+            if base not in roots:
+                sys.exit("%s: facing clips for %s, which no frame folder holds"
+                         % (args.facings, n))
     if args.fight is not None:
         for n in os.listdir(args.fight):
             base = n[:-len("_air")] if n.endswith("_air") else n
@@ -864,11 +923,13 @@ def main():
                                        else None)
             write_clip_table(w, air_name, air_clips)
             aloft = "%s_clips" % air_name
+        facing = facing_tables(w, args.facings, name, "")
+        aloft_facing = facing_tables(w, args.facings, name, "_air")
         w("")
         value, covers = SPECIES[name]
         layers = layer_table(found)
-        sets.append("    {%s, %s, %d, %d, %s_clips, %s, %s}," % (value, covers, x1 - x0, y1 - y0,
-                                                              name, layers, aloft))
+        sets.append("    {%s, %s, %d, %d, %s_clips, %s, %s, %s, %s}," % (
+            value, covers, x1 - x0, y1 - y0, name, layers, aloft, facing, aloft_facing))
     if table != "ART_SETS":
         # The engine declares only the built-in table (art.h); a pack's table
         # is declared here, so the file compiles warning-free on its own.
