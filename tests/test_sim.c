@@ -141,9 +141,9 @@
  * smell prey and about 1,000 animals, 2026-12-08) read from GitHub run
  * 48221679114's log, gcc and clang alike. For soaring (the sky hunting
  * study, 2026-12-09) read from GitHub run 48354299691's log, gcc and clang
- * alike. Not yet read for rules 16 (the herd, 2026-12-11): the old value
- * stays until a GitHub run gives the new one, so this check fails there. */
-#define SEED_7_AFTER_500_CI 0x042e6ebae7a92418ULL
+ * alike. For rules 16 (the herd, 2026-12-12) read from GitHub run
+ * 49016838134's log, gcc and clang alike. */
+#define SEED_7_AFTER_500_CI 0x1d0df27811040203ULL
 
 /* One creature in a bare 16x16 world with the scripted brain, resting for a
  * tick, calling or not. Returns the energy it has left. */
