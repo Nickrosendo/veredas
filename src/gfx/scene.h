@@ -140,6 +140,7 @@ typedef struct {
     SpritePalette *palettes;
     uint32_t *palette_id;
     uint8_t *palette_species;
+    uint8_t *palette_grey; /* the grey step each was made with (slot_palette) */
     SpriteBody *bodies;
     int slots;
     Anim anim;

@@ -127,9 +127,10 @@ static bool alloc_slot_blocks(Scene *sc, int slots)
     sc->palettes = malloc(n * sizeof(SpritePalette));
     sc->palette_id = malloc(n * sizeof(uint32_t));
     sc->palette_species = malloc(n);
+    sc->palette_grey = calloc(n, 1);
     sc->bodies = malloc(n * sizeof(SpriteBody));
     if (sc->palettes == NULL || sc->palette_id == NULL || sc->palette_species == NULL ||
-        sc->bodies == NULL) {
+        sc->palette_grey == NULL || sc->bodies == NULL) {
         return false;
     }
     /* memset fills a block with one byte: every slot "no palette yet". */
@@ -142,10 +143,12 @@ static void free_slot_blocks(Scene *sc)
     free(sc->palettes); /* free(NULL) does nothing */
     free(sc->palette_id);
     free(sc->palette_species);
+    free(sc->palette_grey);
     free(sc->bodies);
     sc->palettes = NULL;
     sc->palette_id = NULL;
     sc->palette_species = NULL;
+    sc->palette_grey = NULL;
     sc->bodies = NULL;
     sc->slots = 0;
 }
@@ -1750,6 +1753,13 @@ static SpriteBody creature_body(const Creature *cr, const Sim *s, const AnimPose
     if (p != NULL) {
         /* The cast: an ART_FACING_ value, under 3. */
         b.facing = (uint8_t)p->facing;
+        /* Its posture (step 2), but not at Far, where a body is a few pixels
+         * and every posture would be one more picture to keep. */
+        if (base != SPRITE_BASE_FAR) {
+            b.shape = p->shape;
+        }
+        /* A young one is drawn smaller (the cast: a level under 8). */
+        b.k_level = (uint8_t)(b.k_level > p->shrink ? b.k_level - p->shrink : 0);
     }
     return b;
 }
@@ -1757,12 +1767,22 @@ static SpriteBody creature_body(const Creature *cr, const Sim *s, const AnimPose
 /* The pool slot's colours, made again only when the slot holds another
  * creature or its species changed (a family's species can change with size). */
 static const SpritePalette *slot_palette(Scene *sc, const Creature *cr, int slot,
-                                         int species)
+                                         int species, float grey)
 {
-    if (sc->palette_species[slot] != species || sc->palette_id[slot] != cr->id) {
+    /* Greyed with age in four steps (step 2), so a palette is made again
+     * only when an old animal crosses one. */
+    int step = (int)(grey * 3.0f + 0.5f);
+    step = step < 0 ? 0 : (step > 3 ? 3 : step);
+    if (sc->palette_species[slot] != species || sc->palette_id[slot] != cr->id ||
+        sc->palette_grey[slot] != step) {
         sprite_palette(&sc->palettes[slot], species, cr->genome.g[GENE_HUE]);
+        if (step > 0) {
+            SpritePalette plain = sc->palettes[slot];
+            sprite_palette_grey(&sc->palettes[slot], &plain, (float)step / 3.0f);
+        }
         sc->palette_species[slot] = (uint8_t)species;
         sc->palette_id[slot] = cr->id;
+        sc->palette_grey[slot] = (uint8_t)step; /* 0 to 3 */
     }
     return &sc->palettes[slot];
 }
@@ -1942,7 +1962,7 @@ static BodyDraw world_body(Scene *sc, const Camera *cam, const Sim *s, int slot,
     const AnimPose *p = &sc->poses[slot];
     BodyDraw d;
     d.pic = sprite_picture(&sc->sprites, b, p->action, p->frame);
-    d.palette = slot_palette(sc, &s->pool.items[slot], slot, b->species);
+    d.palette = slot_palette(sc, &s->pool.items[slot], slot, b->species, p->grey);
     /* A creature being hit is pushed off its foot by the knock-back and the
      * tremble, both in cells; it still sorts by its own cell (it->foot_y). */
     d.foot_x = it->foot_x + round_to_int((p->knock_x + p->tremble) * (float)ppc);
@@ -2661,6 +2681,9 @@ static void draw_items(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
 
 static const Colour DUST = {176, 160, 128};
 static const Colour Z_COLOUR = {220, 230, 255};
+/* A courting animal's heart, every HEART_MS (step 2). */
+#define HEART_MS 1500u
+static const Colour HEART_COLOUR = {240, 110, 150};
 
 /* The lengths of a creature's body in art pixels, at Normal, where an art
  * pixel is a screen pixel. */
@@ -2726,6 +2749,16 @@ static void emit_z(Scene *sc, const Sim *s, int slot, float fx, float fy)
     p.kind = PARTICLE_Z;
     p.vx = 3.0f;
     p.vy = -6.0f;
+    particles_add(&sc->particles, &p);
+}
+
+/* A heart rising from a courting animal (step 2), like the sleeper's Z. */
+static void emit_heart(Scene *sc, const Sim *s, int slot, float fx, float fy)
+{
+    Anatomy a = art_anatomy(&s->pool.items[slot], s);
+    Particle p = particle_at(fx - 2.0f, fy - 2.0f * a.chest_r - 10.0f, HEART_COLOUR, 1.4f);
+    p.kind = PARTICLE_HEART;
+    p.vy = -7.0f;
     particles_add(&sc->particles, &p);
 }
 
@@ -2832,6 +2865,10 @@ static void emit_for(Scene *sc, const Sim *s, int slot, uint64_t since, uint64_t
     } else if (p->action == ACTION_SLEEP) {
         if (puff_due(m, body_ms, Z_MS)) {
             emit_z(sc, s, slot, fx, fy);
+        }
+    } else if (p->action == ACTION_REST && m->look == ANIM_LOOK_MATE) {
+        if (puff_due(m, body_ms, HEART_MS)) {
+            emit_heart(sc, s, slot, fx, fy);
         }
     }
     /* Being bitten: did its attacker's bite land in this stretch of time? */
@@ -3306,9 +3343,10 @@ void scene_draw_followed(Scene *sc, Canvas *c, const Sim *s,
     SpritePicture rest = sprite_picture(&sc->sprites, &b, ACTION_REST, 0);
     /* Sized by the side view's rest, then drawn the way it faces. */
     b.facing = (uint8_t)p.facing; /* an ART_FACING_ value, under 3 */
+    b.shape = p.shape;    /* its posture too (step 2) */
     BodyDraw d;
     d.pic = sprite_picture(&sc->sprites, &b, p.action, p.frame);
-    d.palette = slot_palette(sc, followed, slot, b.species);
+    d.palette = slot_palette(sc, followed, slot, b.species, p.grey);
     d.scale = scale_to_fit(&rest, SCENE_ENLARGED_W, SCENE_ENLARGED_H, 2);
     d.flip = p.flip && d.pic.facing == ART_FACING_SIDE;
     d.eyes = p.eyes;

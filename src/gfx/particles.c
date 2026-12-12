@@ -78,21 +78,33 @@ void particles_step(Particles *ps, uint64_t body_ms)
 
 /* The Z's rows, left to right (v9:506). */
 static const char *const Z_ROWS[5] = {"###", "..#", ".#.", "#..", "###"};
+/* The heart's rows. */
+static const char *const HEART_ROWS[4] = {"##.##", "#####", ".###.", "..#.."};
 
 void particle_paint(const Particle *p, Canvas *c, int x, int y, int scale,
                     CanvasClip clip)
 {
-    if (p->kind != PARTICLE_Z) {
-        canvas_pixel(c, x, y, scale, p->colour, clip);
-        return;
-    }
-    for (int r = 0; r < 5; r++) {
-        for (int k = 0; k < 3; k++) {
-            if (Z_ROWS[r][k] == '#') {
-                canvas_pixel(c, x + k * scale, y + r * scale, scale, p->colour, clip);
+    if (p->kind == PARTICLE_Z) {
+        for (int r = 0; r < 5; r++) {
+            for (int k = 0; k < 3; k++) {
+                if (Z_ROWS[r][k] == '#') {
+                    canvas_pixel(c, x + k * scale, y + r * scale, scale, p->colour, clip);
+                }
             }
         }
+        return;
     }
+    if (p->kind == PARTICLE_HEART) {
+        for (int r = 0; r < 4; r++) {
+            for (int k = 0; k < 5; k++) {
+                if (HEART_ROWS[r][k] == '#') {
+                    canvas_pixel(c, x + k * scale, y + r * scale, scale, p->colour, clip);
+                }
+            }
+        }
+        return;
+    }
+    canvas_pixel(c, x, y, scale, p->colour, clip);
 }
 
 void particles_draw(const Particles *ps, Canvas *c, const Camera *cam, int view_x,

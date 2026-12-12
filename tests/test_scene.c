@@ -600,10 +600,14 @@ static void test_known_world_pixels(void)
          * 2026-12-11): the same world; at Normal one small dark animal is
          * drawn a little bigger (no standing body under 8 grid pixels), 56
          * pixels; the other zooms unchanged; old and new written out and
-         * compared side by side. */
+         * compared side by side. The body tells the story (step 2,
+         * 2026-12-12): the same world; hungry, hurt, old and young animals
+         * in their postures, a courting pair standing to each other; 0.1 to
+         * 2 % of pixels, all of them animals; old and new written out and
+         * compared side by side with the changed pixels marked. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0x8c5960da9feff34du, 0xe0258a09e829550bu,
-            0xe13d4b0a0c859048u, 0x48bf0161945755bdu,
+            0x8c5960da9feff34du, 0xb4c2949fd9caedcdu,
+            0x8169969e2e734b20u, 0x48bf0161945755bdu,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1301,6 +1305,12 @@ static int place_body(Sim *s, int x, int y, float grown)
          * the age too. */
         s->pool.items[slot].age = 1000;
         s->tick = s->tick > 2000 ? s->tick : 2000;
+        /* Well fed and unhurt, so it stands as drawn: a hungry or hurt body
+         * stands lower (the engaging-animals plan, step 2), and a giant's
+         * health and energy needs grow with it. */
+        Creature *c = &s->pool.items[slot];
+        c->health = creature_max_health(c, &s->set);
+        c->energy = 2.0f * creature_mate_needs(c, &s->set);
     }
     return slot;
 }
@@ -1675,9 +1685,11 @@ static void test_underwater_pixels(void)
      * fight on screen (Tasks 5 and 6, 2026-12-05): the same world, with dead
      * sea animals drawn falling; compared side by side. Rules 15
      * (2026-12-08): another world, fewer animals; no drawing file changed.
-     * Soaring (2026-12-09): another world; no drawing file changed. */
+     * Soaring (2026-12-09): another world; no drawing file changed. The
+     * body tells the story (step 2, 2026-12-12): the same world, animals in
+     * their postures; compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0x3408ac13055020d4u, 0x56cf1384f55854f3u, 0x7cd0f263cd9b94aeu,
+        0x6b731584cc8ddadeu, 0xbab11bc5000f988au, 0xa3f211328cdce75bu,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -2996,9 +3008,11 @@ static void test_sky_pixels(void)
      * faster healing and the stoop that grips: another world, no drawing file changed; not
      * compared side by side. Rules 15 (2026-12-08): another world, fewer
      * animals; no drawing file changed. Soaring (2026-12-09): another world;
-     * no drawing file changed. */
+     * no drawing file changed. The body tells the story (step 2,
+     * 2026-12-12): the same world, animals in their postures; compared side
+     * by side. */
     static const uint64_t EXPECTED[3] = {
-        0x80e5d36ff5df2dd0u, 0x540d718a09d3a875u, 0xad38860929a2f1c4u,
+        0x80e5d36ff5df2dd0u, 0x4273b28a2c901edbu, 0x28320fa9104abb04u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
