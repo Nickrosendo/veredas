@@ -300,6 +300,13 @@ fight:
 $(OUT)/fight_report$(EXE): tests/fight_report.c $(LIB_OBJ)
 	$(CC) $(CFLAGS) -MMD -MP $< $(LIB_OBJ) -o $@ $(LDLIBS)
 
+# The engaging animals plan, step 3: whether plant-eaters keep together.
+herd:
+	$(MAKE) MODE=release $(RELEASE_OUT)/herd_report
+
+$(OUT)/herd_report$(EXE): tests/herd_report.c $(LIB_OBJ)
+	$(CC) $(CFLAGS) -MMD -MP $< $(LIB_OBJ) -o $@ $(LDLIBS)
+
 # Where make install puts things: PREFIX is the usual setting, and DESTDIR
 # (empty unless a packager sets it) goes in front of it, to build a package
 # without touching the real system.
@@ -322,5 +329,5 @@ clean:
 # else; a bare .SECONDARY: keeps them, so objects survive between runs.
 .SECONDARY:
 
-.PHONY: all release balance speed ticks snapshots camera follow hunters alarm fight window web test-window run-window-smoke test run-tests test-threads run-thread-tests test-slow run-slow-tests install uninstall \
+.PHONY: all release balance speed ticks snapshots camera follow hunters alarm fight herd window web test-window run-window-smoke test run-tests test-threads run-thread-tests test-slow run-slow-tests install uninstall \
 	clean
