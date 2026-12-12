@@ -6,6 +6,7 @@
 #include <string.h> /* memcmp, memcpy, strlen */
 
 #include "app.h"
+#include "art.h"       /* ART_FACING_SIDE */
 #include "chronicle.h" /* name_from_id */
 #include "climate.h" /* climate_region, climate_region_hue */
 #include "flora.h"   /* plant_gives_shade, plant_is_bare */
@@ -154,6 +155,7 @@ bool scene_init(Scene *sc, const Sim *s)
     /* Set one by one, as every field here: a Scene may be made on the stack,
      * where it starts as whatever was in that memory. */
     sc->body_ms = 0;
+    sc->night = 0.0f;
     sc->falls_showing = 0;
     sc->falls_showed = 0;
     if (!sprite_cache_init(&sc->sprites, SPRITE_ENTRIES, SPRITE_DETAIL_ENTRIES)) {
@@ -1745,6 +1747,10 @@ static SpriteBody creature_body(const Creature *cr, const Sim *s, const AnimPose
     if (p != NULL && p->pop < 0.5f) {
         b.k_level = 0;
     }
+    if (p != NULL) {
+        /* The cast: an ART_FACING_ value, under 3. */
+        b.facing = (uint8_t)p->facing;
+    }
     return b;
 }
 
@@ -1942,10 +1948,12 @@ static BodyDraw world_body(Scene *sc, const Camera *cam, const Sim *s, int slot,
     d.foot_x = it->foot_x + round_to_int((p->knock_x + p->tremble) * (float)ppc);
     d.scale = camera_sprite_scale(cam);
     /* Its breath (anim.h), in art pixels; not at Far, where a body is a
-     * silhouette of half the pixels. */
+     * silhouette of half the pixels. A blow from above or below pushes it
+     * down or up (knock_y). */
     int bob = cam->zoom <= CAMERA_NORMAL ? p->bob * d.scale : 0;
-    d.foot_y = it->foot_y - ppc + ppc * 13 / 16 + bob;
-    d.flip = p->flip;
+    d.foot_y = it->foot_y - ppc + ppc * 13 / 16 + bob + round_to_int(p->knock_y * (float)ppc);
+    /* Seen from behind or the front, a picture is never flipped. */
+    d.flip = p->flip && d.pic.facing == ART_FACING_SIDE;
     d.eyes = p->eyes;
     d.keep = 256;
     return d;
@@ -2076,6 +2084,11 @@ static void draw_body(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
     if (flash > 0.0f) {
         sprite_palette_flash(&flashed, d.palette, flash);
         d.palette = &flashed;
+    }
+    /* At night a dark body keeps a faint moonlit rim. */
+    SpritePalette moonlit;
+    if (sc->night > 0.0f && sprite_palette_moonlit(&moonlit, d.palette, sc->night)) {
+        d.palette = &moonlit;
     }
     int sway_x = 0, sway_y = 0;
     int scars = recent_hit_count(cr, s->tick);
@@ -2885,6 +2898,9 @@ void scene_draw_world(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
     WorldArea area = world_area(cam, view_x, view_y);
     float light = years_light(s->tick, s->set.ticks_per_day);
     float body = palette_body_light(light);
+    /* How deep the night is for the bodies' moonlit rims, 0 to 1. */
+    float night = (1.0f - body) / 0.4f; /* body is 0.6 at darkest */
+    sc->night = night > 1.0f ? 1.0f : (night > 0.0f ? night : 0.0f);
     int ground_keep = (int)(256.0f * palette_ground_light(light) / body + 0.5f);
     /* On the surface the first pass rides along with copying the ground into
      * the frame, and the overlays darken their own colours as they write
@@ -3065,10 +3081,12 @@ static void drawn_box(Scene *sc, const Camera *cam, const Sim *s, int slot,
     BodyDraw d;
     d.pic = sprite_picture(&sc->sprites, &b, p->action, p->frame);
     d.palette = NULL; /* only the box is wanted */
-    d.foot_x = sx + ppc / 2;
-    d.foot_y = sy + ppc * 13 / 16;
     d.scale = camera_sprite_scale(cam);
-    d.flip = p->flip;
+    /* Where world_body puts it: pushed by a blow, down with its breath. */
+    d.foot_x = sx + ppc / 2 + round_to_int((p->knock_x + p->tremble) * (float)ppc);
+    int bob = cam->zoom <= CAMERA_NORMAL ? p->bob * d.scale : 0;
+    d.foot_y = sy + ppc * 13 / 16 + bob + round_to_int(p->knock_y * (float)ppc);
+    d.flip = p->flip && d.pic.facing == ART_FACING_SIDE;
     d.eyes = p->eyes;
     d.keep = 256;
     if (d.pic.x1 > d.pic.x0) {
@@ -3087,8 +3105,10 @@ void scene_draw_cursor(Scene *sc, Canvas *c, const Camera *cam,
     if (slot >= sc->anim.capacity || !sc->anim.slots[slot].seen) {
         return;
     }
+    /* The pose drawn this frame (body clock and all), so the corners go
+     * round the frame shown, not another of its clip. */
     AnimPose p;
-    anim_pose(&sc->anim, s, slot, tick_fraction, 0, &p);
+    anim_pose(&sc->anim, s, slot, tick_fraction, sc->body_ms, &p);
     int sx, sy;
     camera_to_screen(cam, p.x, p.y, &sx, &sy);
     int ppc = camera_ppc(cam);
@@ -3140,7 +3160,7 @@ static bool place_name(Scene *sc, const Camera *cam, const Sim *s, int slot,
     }
     const Creature *cr = &s->pool.items[slot];
     AnimPose p;
-    anim_pose(&sc->anim, s, slot, tick_fraction, 0, &p);
+    anim_pose(&sc->anim, s, slot, tick_fraction, sc->body_ms, &p);
     int sx, sy;
     camera_to_screen(cam, p.x, p.y, &sx, &sy);
     name_from_id(cr->id, out->name, sizeof(out->name));
@@ -3284,11 +3304,13 @@ void scene_draw_followed(Scene *sc, Canvas *c, const Sim *s,
      * reused by the next sprite_picture call, but only its numbers (its box
      * and ground point) are read after that. */
     SpritePicture rest = sprite_picture(&sc->sprites, &b, ACTION_REST, 0);
+    /* Sized by the side view's rest, then drawn the way it faces. */
+    b.facing = (uint8_t)p.facing; /* an ART_FACING_ value, under 3 */
     BodyDraw d;
     d.pic = sprite_picture(&sc->sprites, &b, p.action, p.frame);
     d.palette = slot_palette(sc, followed, slot, b.species);
     d.scale = scale_to_fit(&rest, SCENE_ENLARGED_W, SCENE_ENLARGED_H, 2);
-    d.flip = p.flip;
+    d.flip = p.flip && d.pic.facing == ART_FACING_SIDE;
     d.eyes = p.eyes;
     d.keep = 256; /* the panel draws every body clear */
     SpritePalette flashed;

@@ -595,9 +595,14 @@ static void test_known_world_pixels(void)
          * and compared side by side. Rules 15 (2026-12-08, room for animals
          * 0.45): another world, under half the animals; no drawing file
          * changed; not compared side by side. Soaring (2026-12-09): flyers
-         * move faster in the air, another world; no drawing file changed. */
+         * move faster in the air, another world; no drawing file changed.
+         * Movement that reads (the engaging-animals plan, step 1,
+         * 2026-12-11): the same world; at Normal one small dark animal is
+         * drawn a little bigger (no standing body under 8 grid pixels), 56
+         * pixels; the other zooms unchanged; old and new written out and
+         * compared side by side. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0x8c5960da9feff34du, 0x0dc8b5a8a0dc6189u,
+            0x8c5960da9feff34du, 0xe0258a09e829550bu,
             0xe13d4b0a0c859048u, 0x48bf0161945755bdu,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {

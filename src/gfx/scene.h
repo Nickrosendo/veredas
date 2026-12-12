@@ -185,6 +185,9 @@ typedef struct {
     SpriteBody fall_sprites[FALLS_KEPT];
     SpritePalette fall_palettes[FALLS_KEPT];
     uint64_t body_ms;
+    /* How deep the night is this frame, 0 to 1 (scene_draw_world): dark
+     * bodies get a moonlit rim by it. */
+    float night;
     int falls_showing, falls_showed;
     /* Every cell's tile key, and the terrain they were worked out from: keys
      * change only when the terrain does, so they are not redone each redraw. */

@@ -466,3 +466,31 @@ void art_raster(SkeletonRaster *r, const ArtClip *clip, const ArtClip *const *la
         }
     }
 }
+
+const ArtClip *art_clip_facing(int species, int action, const BodyTraits *traits,
+                               int facing)
+{
+    if (facing == ART_FACING_SIDE) {
+        return art_clip(species, action, traits);
+    }
+    const ArtSet *set = art_set(species);
+    if (set == NULL || action < 0 || action >= ACTION_COUNT ||
+        (facing != ART_FACING_NORTH && facing != ART_FACING_SOUTH)) {
+        return NULL;
+    }
+    bool up = traits != NULL && traits->aloft > 0.5f;
+    const ArtClip *clips = up ? set->clip_aloft_facing[facing - 1]
+                              : set->clip_facing[facing - 1];
+    if (clips == NULL || clips[action].frames <= 0) {
+        return NULL;
+    }
+    /* A painted part (a horn, plates) has no layer seen from behind or from
+     * the front: such a body keeps the side view, part and all. The fight's
+     * clips have no layers of their own, so the clip they stand in for is
+     * asked, as art_action does. */
+    const ArtClip *layers[ART_PART_COUNT];
+    if (!up && art_layers(species, art_fallback(action), traits, layers) > 0) {
+        return NULL;
+    }
+    return clips + action;
+}

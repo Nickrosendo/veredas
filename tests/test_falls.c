@@ -71,13 +71,18 @@ static void test_fall_phases(void)
     CHECK(p.frame == SPRITE_FRAMES[ACTION_FALL] - 1 && p.eyes > 0.0f);
     CHECK(anim_fall(&a, &s, k, 2000 + ANIM_FALL_MS, &p, &fade, &body));
     CHECK(p.frame == SPRITE_FRAMES[ACTION_FALL] - 1 && p.eyes == 0.0f && fade == 0.0f);
-    CHECK(anim_bones_hidden(&a, &s, 5, 6, 2000 + ANIM_FALL_MS + ANIM_LIE_MS - 1));
+    /* At 2 ticks a second it lies 8 s (ANIM_LIE_TICKS), its bones hidden
+     * until it has faded. */
+    CHECK(anim_lie_ms(&a) == 8000u);
+    uint64_t LIE = anim_lie_ms(&a);
+    CHECK(anim_bones_hidden(&a, &s, 5, 6, 2000 + ANIM_FALL_MS + LIE - 1));
     CHECK(!anim_bones_hidden(&a, &s, 5, 7, 2000)); /* another cell */
-    CHECK(!anim_bones_hidden(&a, &s, 5, 6, 2000 + ANIM_FALL_MS + ANIM_LIE_MS));
-    CHECK(anim_fall(&a, &s, k, 2000 + ANIM_FALL_MS + ANIM_LIE_MS + ANIM_FADE_MS / 2,
+    CHECK(anim_bones_hidden(&a, &s, 5, 6, 2000 + ANIM_FALL_MS + LIE + ANIM_FADE_MS - 1));
+    CHECK(!anim_bones_hidden(&a, &s, 5, 6, 2000 + ANIM_FALL_MS + LIE + ANIM_FADE_MS));
+    CHECK(anim_fall(&a, &s, k, 2000 + ANIM_FALL_MS + LIE + ANIM_FADE_MS / 2,
                     &p, &fade, &body));
     CHECK(fade > 0.45f && fade < 0.55f);
-    CHECK(!anim_fall(&a, &s, k, 2000 + ANIM_FALL_MS + ANIM_LIE_MS + ANIM_FADE_MS,
+    CHECK(!anim_fall(&a, &s, k, 2000 + ANIM_FALL_MS + LIE + ANIM_FADE_MS,
                      &p, &fade, &body));
     CHECK(anim_falls_showing(&a, &s, 2000) == 1);
     /* Paused: the body clock stands, and so does the fall. */
@@ -268,7 +273,7 @@ static void test_camera_finds_the_fall(void)
     sc->body_ms = 2500;
     CHECK(scene_fall_of(sc, &s, id, &x, &y) && x == 9.0f && y == 3.0f);
     CHECK(!scene_fall_of(sc, &s, id + 1, &x, &y));
-    sc->body_ms = 2000 + ANIM_FALL_MS + ANIM_LIE_MS + ANIM_FADE_MS;
+    sc->body_ms = 2000 + ANIM_FALL_MS + anim_lie_ms(&sc->anim) + ANIM_FADE_MS;
     CHECK(!scene_fall_of(sc, &s, id, &x, &y));
     anim_free(&sc->anim);
     free(sc);

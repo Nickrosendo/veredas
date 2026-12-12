@@ -24,6 +24,8 @@
 #define ANIM_EASE_STILL 3
 /* How long a glance (a turn, or a look round while idle) lasts. */
 #define ANIM_GLANCE_MS 450u
+/* How long a turn right round shows its quarter turn (anim.c). */
+#define ANIM_TURN_MS 160u
 /* A hit in a fight (the longer fights plan, Task 6): the strike on one side
  * and the flinch on the other both play out within this many body ms. */
 #define ANIM_EXCHANGE_MS 500u
@@ -50,6 +52,15 @@ typedef struct {
     uint64_t born_tick;
     float move_ticks;     /* how many ticks that move should take to show */
     int8_t face;          /* +1 facing right, -1 facing left */
+    /* Which way it is drawn (an ART_FACING_ value, art.h): its heading, so
+     * one walking north is seen from behind and one walking south from the
+     * front; east and west are the side, flipped by face. When it turns
+     * right round (east to west, north to south) it shows turn_via, a
+     * quarter turn, for ANIM_TURN_MS from turn_ms: a short turn, not a
+     * flip. 0 turn_ms for none yet. */
+    int8_t facing;
+    int8_t turn_via;
+    uint64_t turn_ms;
     /* Its attack, when it fights: how far along (0..1, the share of
      * POSE_ATTACK_SECONDS), the body time it was last moved on at, and whom
      * it attacks, by slot and by id, since a slot can be reused. */
@@ -99,12 +110,19 @@ typedef struct {
 } AnimSlot;
 
 /* A falling body on screen (the longer fights plan, Task 5): the dead
- * animal is drawn falling for ANIM_FALL_MS, lying for ANIM_LIE_MS, then
- * fading into its bones for ANIM_FADE_MS. The bones of its cell stay hidden
- * until the fade begins. */
+ * animal is drawn falling for ANIM_FALL_MS, lying for anim_lie_ms, then
+ * fading for ANIM_FADE_MS. The bones of its cell stay hidden until the fade
+ * is over. */
 #define ANIM_FALL_MS 900u
-#define ANIM_LIE_MS 800u
-#define ANIM_FADE_MS 600u
+/* How long the body lies before it fades (anim_lie_ms): ANIM_LIE_TICKS ticks
+ * of the world's speed, so 8 s at the default 2 a second, between
+ * ANIM_LIE_MIN_MS and ANIM_LIE_MAX_MS. Until 2026-12-11 a body lay for 0.8 s
+ * and was bones 2.3 s after the blow: a death passed before it was seen
+ * (the engaging-animals plan, step 0). */
+#define ANIM_LIE_TICKS 16u
+#define ANIM_LIE_MIN_MS 1500u
+#define ANIM_LIE_MAX_MS 8000u
+#define ANIM_FADE_MS 1200u
 
 /* One entry of the falling bodies, the same index as the pool's ring
  * (Pool.falls): which death (its number in the pool's count of deaths), and
@@ -134,7 +152,8 @@ typedef struct {
     int action;  /* an ACTION_ value (skeleton.h): which cycle */
     int frame;   /* the frame of that cycle */
     float eyes;  /* 1 open, 0.4 half shut, 0 shut: blinks are drawn, not pictured */
-    bool flip;   /* true when facing left */
+    bool flip;   /* true when facing left (drawn only on a side picture) */
+    int facing;  /* an ART_FACING_ value: side, seen from behind or the front */
     float pop;   /* 0..1; 1 is full size */
     int bite;    /* a BITE_ value (creature.h), or POSE_ATTACK: what its mouth is doing */
     int target_x, target_y; /* the cell it is biting, unless BITE_NOTHING */
@@ -142,6 +161,9 @@ typedef struct {
      * pushed from its cell, away from its attacker, in cells: knock_x the
      * push, tremble the shake this moment, both signed (+ east). */
     float flash, knock_x, tremble;
+    /* The push up or down the screen, in cells (+ south): a blow from above
+     * or below pushes the body that way, as knock_x does across. */
+    float knock_y;
     /* How far up in the air, 0 on the ground, 1 fully up: a flyer going up or
      * coming down glides between the two over ANIM_RISE_TICKS (the swoop). */
     float rise;
@@ -181,13 +203,16 @@ void anim_update(Anim *a, const Sim *s, int ticks_per_second, uint64_t body_ms);
 void anim_pose(const Anim *a, const Sim *s, int slot, float tick_fraction,
                uint64_t now_ms, AnimPose *out);
 
+/* How long a fallen body lies still, in body ms, at the speed last given to
+ * anim_update (ANIM_LIE_TICKS). */
+uint64_t anim_lie_ms(const Anim *a);
 /* The k-th falling body (0 to FALLS_KEPT - 1), if it shows at body time
  * now_ms: its pose in *out, how far it has faded (0 to 1) in *fade, the body
  * as it died in *body (inside the pool's ring). False when there is none. */
 bool anim_fall(const Anim *a, const Sim *s, int k, uint64_t now_ms, AnimPose *out,
                float *fade, const Creature **body);
 /* Whether the bones of cell (x, y) are hidden at now_ms: a body there still
- * falling or lying, not yet fading. */
+ * falling, lying or fading; the bones show once it has faded. */
 bool anim_bones_hidden(const Anim *a, const Sim *s, int x, int y, uint64_t now_ms);
 /* How many falling bodies show at now_ms. */
 int anim_falls_showing(const Anim *a, const Sim *s, uint64_t now_ms);

@@ -69,7 +69,19 @@ typedef struct ArtSet {
      * (a bird comes down to graze, bite and sleep). No layer is painted over
      * them: a flyer's frames cover every part. */
     const ArtClip *clip_aloft;
+    /* The body seen from behind (walking up the screen) and from the front
+     * (walking down), by ART_FACING_NORTH - 1 and ART_FACING_SOUTH - 1:
+     * ACTION_COUNT clips each like clip, or NULL for none (the engaging
+     * animals plan, step 1). An action with no frames there keeps the side
+     * view. clip_aloft_facing is the same up in the air. No layer is painted
+     * over them: a body showing a painted part keeps the side view. */
+    const ArtClip *clip_facing[2];
+    const ArtClip *clip_aloft_facing[2];
 } ArtSet;
+
+/* Which way a body is drawn: from the side (flipped for facing left), or
+ * seen from behind or from the front. */
+enum { ART_FACING_SIDE, ART_FACING_NORTH, ART_FACING_SOUTH, ART_FACINGS };
 
 /* In art_data.c, generated. */
 extern const ArtSet ART_SETS[];
@@ -86,6 +98,13 @@ const ArtSet *art_set_in(const ArtSet *sets, int count, int species);
  * ground clip otherwise. Parts never do: every body is drawn from its
  * species' frames. */
 const ArtClip *art_clip(int species, int action, const BodyTraits *traits);
+/* The clip for this species and action seen from that facing
+ * (ART_FACING_NORTH or ART_FACING_SOUTH), or NULL when there are no such
+ * frames, or the body shows a part painted as a layer (the facings have no
+ * layers, so it would vanish): then the body keeps the side view. Up in the
+ * air only the air's facing clips count. ART_FACING_SIDE gives art_clip. */
+const ArtClip *art_clip_facing(int species, int action, const BodyTraits *traits,
+                               int facing);
 /* The clip every body has that stands in for one of the fight's three when
  * there is no art for it (the longer fights plan, section 3): stance and
  * hurt, rest (the flash and the push show the hurt); fall, sleep. Any other
