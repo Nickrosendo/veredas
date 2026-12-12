@@ -655,6 +655,29 @@ typedef struct {
      * earned before it acts, so any speed below 1 steps at most every other
      * tick and speeds 0.5 to 0.99 walk alike. */
     int keep_leftover_step;
+    /* The held goal (the goals that last plan, design A; goal.h). held_goal 1:
+     * a creature whose brain wants a goal (Action.want) above goal_take, and
+     * that has a target more than goal_min_cells and at most goal_max_cells
+     * away, takes it up and keeps it
+     * until it arrives (within goal_herd_near cells of its herd's middle, or
+     * a step of a place), gives up (its want plus the resolve gene's bonus
+     * falls below goal_take), another want beats it, its time runs out
+     * (goal_time_min + resolve * goal_time_span ticks), or something urgent
+     * breaks it: fear or a remembered attack at goal_break_fear or more,
+     * hunger at goal_break_hunger or more with food in reach, or choosing to
+     * sleep, mate or attack. 0: no goal is ever taken up. */
+    int held_goal;
+    float goal_take;
+    int goal_min_cells;
+    int goal_max_cells;
+    int goal_herd_near;
+    int goal_time_min;
+    int goal_time_span;
+    float goal_break_fear;
+    float goal_break_hunger;
+    /* The resolve gene a founder is born with when the instinct is on
+     * (GENE_RESOLVE, genome.h); children inherit and mutate it. */
+    float founder_resolve;
 } Settings;
 
 Settings settings_default(void);

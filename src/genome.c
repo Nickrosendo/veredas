@@ -69,6 +69,8 @@ typedef struct {
 
 /* The output that calls: it comes after the actions' and the memory's. */
 #define CALL_OUT (ACT_COUNT + MEMORY_VALUES)
+/* The wants come after the call, one per goal kind (AIM_FOOD first). */
+#define WANT_OUT (CALL_OUT + 1)
 
 static const InstinctWeight INSTINCT[] = {
     /* hidden 0: food within a bite */
@@ -154,6 +156,47 @@ static const InstinctWeight INSTINCT[] = {
      * the one with the family wins: groups drift to food together. */
     {true, 9, SENSE_HERD_LEFT, 4.0f},
     {true, 9, SENSE_HERD_RIGHT, -4.0f},
+    /* The held goal (the goals that last plan, design A): turn towards its
+     * target in hidden 9, beside the herd, which a goal to follow the herd
+     * points the same way as; walk on when it lies ahead, in hidden 2. */
+    {true, 9, SENSE_GOAL_LEFT, 4.0f},
+    {true, 9, SENSE_GOAL_RIGHT, -4.0f},
+    /* and in hidden 1, the way to turn, as strongly as plants: the two turn
+     * values together outweigh the habit of walking on, which hidden 9 alone
+     * did not (2026-12-12: animals with the goal to one side walked on about
+     * twice as often as they turned to it). */
+    {true, 1, SENSE_GOAL_LEFT, 4.0f},
+    {true, 1, SENSE_GOAL_RIGHT, -4.0f},
+    {true, 2, SENSE_GOAL_AHEAD, 4.0f},
+    /* and not on while it lies to a side (or behind, which reads on a side):
+     * founders walk on by habit (moving's output is about 4 when calm), and
+     * a walk that does not turn first goes past the goal (2026-12-12: with
+     * this missing, goals were walked away from more often than towards). */
+    {true, 2, SENSE_GOAL_LEFT, -4.0f},
+    {true, 2, SENSE_GOAL_RIGHT, -4.0f},
+    /* hidden 10: herd-mates in sight and none beside it, the want to follow
+     * the herd. 4 * pull - 4 * kin around - 2: one herd-mate at half the
+     * reach (a pull of about 0.5) is just over 0; one beside it, or none in
+     * sight, is well under. */
+    {true, 10, SENSE_HERD_LEFT, 4.0f},
+    {true, 10, SENSE_HERD_AHEAD, 4.0f},
+    {true, 10, SENSE_HERD_RIGHT, 4.0f},
+    {true, 10, SENSE_KIN_NEAR, -4.0f},
+    {true, 10, NET_IN, -2.0f},
+    /* hidden 11: hungry and remembering a good meal, with nothing within a
+     * bite, the want to go back to it. 4 * hunger + 3 * fresh - 3 * reach - 4:
+     * half hungry and a fresh memory is above 0, fed or forgotten is not. */
+    {true, 11, SENSE_HUNGER, 4.0f},
+    {true, 11, SENSE_PLACE_FRESH, 3.0f},
+    {true, 11, SENSE_REACH_FOOD, -3.0f},
+    {true, 11, NET_IN, -4.0f},
+    /* hidden 12: on its way, a goal held (one of the three ways is 1 then):
+     * tanh(4), almost 1, with a goal, and with none exactly 0, since it has no
+     * bias; so what it adds to an output needs no bias row to cancel it, and
+     * a bias row would not fit (the limit of 4 on a weight). */
+    {true, 12, SENSE_GOAL_LEFT, 4.0f},
+    {true, 12, SENSE_GOAL_AHEAD, 4.0f},
+    {true, 12, SENSE_GOAL_RIGHT, 4.0f},
     /* hidden 7: afraid of an attack, wherever it lies. */
     {true, 7, SENSE_DANGER_NEAR, 4.0f},
     {true, 7, NET_IN, -4.0f},
@@ -206,6 +249,22 @@ static const InstinctWeight INSTINCT[] = {
     /* Tired, it sleeps: 2 * hidden 5 + 2, nothing when rested. The + 2 and
      * hidden 7's - 2 above cancel, so there is no bias row. */
     {false, ACT_SLEEP, 5, 2.0f},
+    /* On its way (hidden 12), it does not stop to eat, rest or sleep; with
+     * no goal, hidden 12 is 0 and nothing changes. Biting falls by 4, about
+     * what food in reach gives it, so a starving creature still bites (and the
+     * goal breaks then, goal.c). Walking on is hidden 2's, by the way the
+     * goal lies. */
+    {false, ACT_BITE, 12, -4.0f},
+    {false, ACT_SLEEP, 12, -2.0f},
+    {false, ACT_REST, 12, -1.0f},
+    /* The wants (brain_net.c), one output each after the call. Food: 3 *
+     * hidden 11. Home: 3 * hidden 5 + 1.5, so it wants home a little before
+     * it is sleepy enough to sleep (sleeping is 2 * hidden 5 + 2). The herd:
+     * 3 * hidden 10. */
+    {false, WANT_OUT + AIM_FOOD - 1, 11, 3.0f},
+    {false, WANT_OUT + AIM_HOME - 1, 5, 3.0f},
+    {false, WANT_OUT + AIM_HOME - 1, NET_HIDDEN, 1.5f},
+    {false, WANT_OUT + AIM_HERD - 1, 10, 3.0f},
 };
 
 /* sizeof an array divided by the size of one element: how many it holds. It

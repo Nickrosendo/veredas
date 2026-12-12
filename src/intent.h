@@ -65,6 +65,10 @@ typedef enum {
     GOAL_TRAVEL,  /* moving far, not hungry */
     GOAL_WANDER,  /* moving about one place, not hungry */
     GOAL_LOOK,    /* turning on the spot, not hungry */
+    /* Holding a goal (goal.h; GOAL_TO_FOOD too when it holds AIM_FOOD): no
+     * reading needed, the card says the goal it holds. */
+    GOAL_TO_HOME, /* holding AIM_HOME: going home to sleep */
+    GOAL_TO_HERD, /* holding AIM_HERD: going to its herd */
     GOAL_COUNT
 } Goal;
 

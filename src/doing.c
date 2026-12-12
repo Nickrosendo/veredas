@@ -290,7 +290,16 @@ void doing_text(const Sim *s, const Creature *c, char *out, size_t size)
         text = "looking for a mate";
         break;
     case GOAL_TO_FOOD:
-        text = "walking to food";
+        /* Held (goal.h), it is the place it remembers; read from its steps,
+         * only that it is closing on it. */
+        text = c->aim.kind == AIM_FOOD ? "going to the meal place it remembers"
+                                       : "walking to food";
+        break;
+    case GOAL_TO_HOME:
+        text = "heading home to sleep";
+        break;
+    case GOAL_TO_HERD:
+        text = "going to its herd";
         break;
     case GOAL_SEARCH:
         text = "searching for food";

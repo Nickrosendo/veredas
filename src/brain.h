@@ -61,7 +61,7 @@ enum {
  * views: view k's value j is at SENSE_VIEWS + k * VIEW_VALUES + j. After the
  * views come the drives, then the memory values, the last ones between -1 and 1.
  * The neural network has one input per sense, so its NET_IN must equal
- * SENSE_COUNT (86). An enum value may be set from earlier ones, and the next
+ * SENSE_COUNT (90). An enum value may be set from earlier ones, and the next
  * goes on counting from there. */
 enum {
     SENSE_ENERGY,
@@ -182,6 +182,17 @@ enum {
     SENSE_HERD_AHEAD,
     SENSE_HERD_RIGHT,
     SENSE_HERD_COUNT,
+    /* The held goal (the goals that last plan, design A; Creature.aim): which
+     * way its target lies, 1 on the one of left, ahead and right it lies most
+     * towards, and behind it on the side it leans to (the right when straight
+     * behind), as SENSE_HERD_ reads, so a creature walking away from its goal
+     * turns back to it. How near: 1 - cells / 32, stopping at 0. All four 0
+     * with no goal held; one of the three ways is always 1 while one is, so
+     * their sum says "a goal is held". */
+    SENSE_GOAL_LEFT,
+    SENSE_GOAL_AHEAD,
+    SENSE_GOAL_RIGHT,
+    SENSE_GOAL_NEAR,
     SENSE_MEMORY,
     SENSE_COUNT = SENSE_MEMORY + MEMORY_VALUES
 };
@@ -203,6 +214,18 @@ enum {
     ACT_COUNT
 };
 
+/* The kinds of goal a creature can hold (the goals that last plan, design A).
+ * AIM_ and not GOAL_: intent.h's Goal is the line on the card, a reading of
+ * what it did, and these are what it holds in mind. AIM_NONE is 0, so a
+ * creature made with zeroes holds nothing. */
+enum {
+    AIM_NONE,
+    AIM_FOOD, /* to the place it last ate well (Creature.meal_x, meal_y) */
+    AIM_HOME, /* to where it last lay down to sleep, when tired */
+    AIM_HERD, /* to the middle of its herd-mates in sight (SENSE_HERD_) */
+    AIM_KINDS
+};
+
 /* Every sense is a number, mostly in 0..1. draw is not a sense: it is a fresh
  * random number in 0..1 for each decision, written by the Sim and left 0 by
  * creature_sense (which must not change the random generator), and the network
@@ -221,6 +244,18 @@ typedef struct {
      * more than its own; the Sim keeps it (take_turn, alarm.h). */
     float warned;
     int warned_x, warned_y;
+    /* Nor these: the cell its herd's middle lies on, as the herd sense found
+     * it (the target of a goal to follow the herd), while herd_seen is 1; 0
+     * when no herd-mate two cells away or more is in reach, or they lie all
+     * round it. Written by creature_sense, read by the Sim. */
+    int herd_x, herd_y;
+    uint8_t herd_seen;
+    /* Nor this: the ACT_ that heads towards its held goal's target, plus 1
+     * (turn left or right when it lies to a side or behind, walk on when it
+     * lies ahead and the way is open), 0 with no goal held or the way ahead
+     * blocked. The resolve gene adds to that action's output (brain_net.c), as
+     * the steady gene adds to `held`'s. Written by creature_sense. */
+    uint8_t way;
 } Senses;
 
 /* Senses that can be held at 0 for every brain, as blind_senses' bits: to test
@@ -247,6 +282,11 @@ typedef struct {
     /* Above 0.5: call out while doing it. A signal with no meaning given to
      * it; what it comes to mean is up to each family's brains. */
     float call;
+    /* How much it wants each kind of goal now, want[k - 1] for AIM_ kind k
+     * (the goals that last plan, design A): above 0 it may take that goal up,
+     * if it has a target (goal.h). A brain that writes none leaves them 0,
+     * and then no goal is ever taken up. */
+    float want[AIM_KINDS - 1];
 } Action;
 
 /* An incomplete type: the compiler learns that a struct Genome exists,
@@ -268,7 +308,7 @@ typedef struct Brain Brain;
  * NET_HIDDEN lives, is not included by this header (which only declares that a
  * Genome exists), and brain_net.c, which includes both, checks they agree.
  */
-#define MIND_HIDDEN 10
+#define MIND_HIDDEN 13
 #define MIND_LEN (ACT_COUNT * (MIND_HIDDEN + 1))
 typedef struct {
     float adjust[MIND_LEN];

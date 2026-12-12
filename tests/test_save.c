@@ -651,13 +651,14 @@ enum {
     AT_MEAL_Y = 250,
     AT_MEAL_AT = 254,
     AT_MEAL_KNOWN = 258,
-    AT_FISH_MEAL_AT = 259,
-    AT_FISH_FED = 263,
-    AT_SLEEP_TICKS = 264,
-    AT_HIBERNATING = 266,
-    AT_CALLING = 267,
-    AT_MEMORY = 268,
-    AT_MIND = 280, /* adjust then trace, MIND_LEN floats each */
+    AT_AIM = 259, /* the held goal: kind, x, y, at, start_cells: 15 bytes */
+    AT_FISH_MEAL_AT = 274,
+    AT_FISH_FED = 278,
+    AT_SLEEP_TICKS = 279,
+    AT_HIBERNATING = 281,
+    AT_CALLING = 282,
+    AT_MEMORY = 283,
+    AT_MIND = 295, /* adjust then trace, MIND_LEN floats each */
     AT_GENOME = AT_MIND + 2 * 4 * MIND_LEN,
     /* The life story: fourteen u32 counts, max_size, flags, two region bytes
      * and region_ticks (65 bytes); then events_noted and 8 events of 13 bytes each
@@ -797,7 +798,7 @@ static void test_layout_is_as_documented(void)
         return;
     }
     CHECK(memcmp(t.bytes, "VEREDASV", 8) == 0);
-    CHECK(get_le32(t.bytes + OFF_VERSION) == 47);
+    CHECK(get_le32(t.bytes + OFF_VERSION) == 48);
     CHECK(get_le32(t.bytes + OFF_CONTENT) == 0);
     CHECK(get_le32(t.bytes + OFF_WIDTH) == 8);
     CHECK(get_le32(t.bytes + OFF_HEIGHT) == 8);
@@ -1004,6 +1005,7 @@ static void test_refuses_impossible_creature(void)
     refuses_u32(&t, c + AT_MEAL_X, 8, "creature");
     refuses_u32(&t, c + AT_MEAL_Y, 0xFFFFFFFFu, "creature");
     refuses_byte(&t, c + AT_MEAL_KNOWN, 2, "creature");
+    refuses_byte(&t, c + AT_AIM, AIM_KINDS, "creature");
     refuses_byte(&t, c + AT_KIND, ACT_COUNT, "creature");
     /* Ticks of a sleep for a creature that is awake (this one rests). */
     refuses_byte(&t, c + AT_SLEEP_TICKS, 1, "creature");
@@ -1361,7 +1363,7 @@ static void test_older_versions_refused(void)
     size_t len = 0;
     CHECK(save_to_memory(&a, &mem, &len, err, sizeof(err)));
     if (mem != NULL) {
-        for (unsigned char version = 30; version <= 46; version++) {
+        for (unsigned char version = 30; version <= 47; version++) {
             mem[OFF_VERSION] = version;
             Sim b;
             CHECK(!save_from_memory(&b, mem, len, err, sizeof(err)));
@@ -1369,7 +1371,7 @@ static void test_older_versions_refused(void)
             char named[32];
             snprintf(named, sizeof(named), "save version %u", (unsigned)version);
             CHECK(strstr(err, named) != NULL);
-            CHECK(strstr(err, "reads only version 47") != NULL);
+            CHECK(strstr(err, "reads only version 48") != NULL);
         }
         free(mem);
     }

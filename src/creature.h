@@ -114,6 +114,38 @@ typedef struct {
     uint16_t region_ticks;
 } LifeTally;
 
+/* A place on the map a creature has in mind: its cell, and the low 32 bits
+ * of the tick it was noted (compared by unsigned subtraction, as a Hit's).
+ * Plain numbers and no pointers, so a Place is copied whole by assignment:
+ * the shape a remembered place will need when a young one takes its mother's
+ * places (the goals that last plan, section 4). */
+typedef struct {
+    int32_t x, y;
+    uint32_t at;
+} Place;
+
+/* The goal it holds (the goals that last plan, design A; goal.h): its kind
+ * (an AIM_ value, brain.h; AIM_NONE for none), the target, with `at` the tick
+ * it was taken up, and how far the target lay then, in steps, for the goal
+ * measures. The target of a goal to follow the herd moves with the herd. */
+typedef struct {
+    uint8_t kind;
+    Place to;
+    uint16_t start_cells;
+} Aim;
+
+/* How a held goal ended (goal.h), for the measures. */
+enum {
+    AIM_END_ARRIVED,  /* at its target */
+    AIM_END_GAVE_UP,  /* its want, with the resolve gene's bonus, fell below goal_take */
+    AIM_END_OTHER,    /* another want beat it, and that goal was taken up */
+    AIM_END_TIME,     /* held as long as its resolve lets it */
+    AIM_END_URGENT,   /* fear, a remembered attack, or starving with food in reach */
+    AIM_END_CHOSE,    /* it chose to sleep, mate or attack */
+    AIM_END_LOST,     /* the target is gone: the meal place forgotten */
+    AIM_END_COUNT
+};
+
 typedef struct {
     bool alive;
     int32_t next_free;  /* while dead: the next free slot, or -1 */
@@ -232,6 +264,8 @@ typedef struct {
     int32_t meal_x, meal_y;
     uint32_t meal_at;
     uint8_t meal_known;
+    /* The goal it holds now (goal.h). Saved and hashed. */
+    Aim aim;
     /* The low 32 bits of the tick of its last fish meal, meaningful once
      * fish_fed is 1. For a while after it (fish_fear_ticks) the fish around it
      * slide away (fish.h). Saved and hashed. */
@@ -379,6 +413,14 @@ typedef struct {
      * unhurt body's health before each landed one, summed. */
     uint32_t dive_swings, dive_aimed_land, dive_hits_land;
     double dive_hit_share_sum;
+    /* The held goals' measures (goal_report), read by no rule, neither saved
+     * nor hashed: goals ended, by kind and by how (an AIM_END_ value, goal.h);
+     * the ticks they were held, summed the same way; and of the goals taken up
+     * with a target GOAL_FAR_CELLS away or more, how many, and how many ended
+     * within 3 cells of it (the plan's pass bar 3). */
+    uint32_t aim_ends[AIM_KINDS][AIM_END_COUNT];
+    double aim_ticks[AIM_KINDS][AIM_END_COUNT];
+    uint32_t aim_far_taken, aim_far_reached;
     /* The newest hunts, for the notices: a ring, the newest at
      * hunts[(hunts_total - 1) % HUNTS_KEPT]. Read by no rule, neither saved
      * nor hashed; a loaded world starts it empty. */

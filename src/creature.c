@@ -72,6 +72,9 @@ void pool_clear(Pool *p)
     p->falls_total = 0;
     /* The struct's array itself, so this clears every cause, however many. */
     memset(p->deaths, 0, sizeof(p->deaths));
+    memset(p->aim_ends, 0, sizeof(p->aim_ends));
+    memset(p->aim_ticks, 0, sizeof(p->aim_ticks));
+    p->aim_far_taken = p->aim_far_reached = 0;
 }
 
 void pool_count_plant_eaters(Pool *p, const Settings *s)
@@ -1387,8 +1390,11 @@ static void sense_herd(const World *w, const Pool *p, const Creature *c,
         return; /* they lie all round it: it is in the middle already */
     }
     float strength = sum < 1.0f ? sum : 1.0f;
-    sense_toward(w, c, world_wrap(c->x + tx, w->w), world_wrap(c->y + ty, w->h),
-                 strength, out, SENSE_HERD_LEFT);
+    /* The middle's cell, for a goal to follow the herd (goal.h). */
+    out->herd_x = world_wrap(c->x + tx, w->w);
+    out->herd_y = world_wrap(c->y + ty, w->h);
+    out->herd_seen = 1;
+    sense_toward(w, c, out->herd_x, out->herd_y, strength, out, SENSE_HERD_LEFT);
     /* Behind it, sense_toward gives none of the three. For the herd that is
      * the way it is leaving them, so it reads on the side they lean to (the
      * right when straight behind): it turns round to them (2026-12-11:
@@ -1399,6 +1405,33 @@ static void sense_herd(const World *w, const Pool *p, const Creature *c,
         int side = tx * STEP_X[right] + ty * STEP_Y[right];
         out->v[side < 0 ? SENSE_HERD_LEFT : SENSE_HERD_RIGHT] = strength;
     }
+}
+
+/* The SENSE_GOAL_ senses (brain.h): which way its held goal's target lies,
+ * read like the herd's, behind it on the side it leans to. */
+static void sense_goal(const World *w, const Creature *c, Senses *out)
+{
+    if (c->aim.kind == AIM_NONE) {
+        return;
+    }
+    int cells = sense_toward(w, c, c->aim.to.x, c->aim.to.y, 1.0f, out,
+                             SENSE_GOAL_LEFT);
+    out->v[SENSE_GOAL_NEAR] = clamp01(1.0f - (float)cells / 32.0f);
+    if (out->v[SENSE_GOAL_LEFT] == 0.0f && out->v[SENSE_GOAL_AHEAD] == 0.0f &&
+        out->v[SENSE_GOAL_RIGHT] == 0.0f) {
+        /* Behind it, or on its own cell (a herd's middle it stands in): on
+         * the side it leans to, the right when straight behind or on it. */
+        uint8_t right = turned(c->heading, 1);
+        int dx = wrapped_delta(c->x, c->aim.to.x, w->w);
+        int dy = wrapped_delta(c->y, c->aim.to.y, w->h);
+        int side = dx * STEP_X[right] + dy * STEP_Y[right];
+        out->v[side < 0 ? SENSE_GOAL_LEFT : SENSE_GOAL_RIGHT] = 1.0f;
+    }
+    /* The action that heads there; sense_all takes "walk on" back when the
+     * way ahead turns out blocked. */
+    out->way = out->v[SENSE_GOAL_LEFT] > 0.0f    ? ACT_TURN_LEFT + 1
+               : out->v[SENSE_GOAL_RIGHT] > 0.0f ? ACT_TURN_RIGHT + 1
+                                                 : ACT_MOVE + 1;
 }
 
 /* SENSE_TIRED and the SENSE_HOME_ senses (B8). */
@@ -1547,6 +1580,7 @@ static void sense_all(const World *w, const Pool *p, int idx,
     out->v[SENSE_ALOFT] = c->up > 0 ? 1.0f : 0.0f;
     sense_mother(w, p, c, s, out);
     sense_tired_home(w, c, s, out);
+    sense_goal(w, c, out);
     out->v[SENSE_FEAR] = c->fear;
 
     /* Asleep, it feels only its own body and the time of year: everything
@@ -1558,6 +1592,9 @@ static void sense_all(const World *w, const Pool *p, int idx,
     /* The same test act_move makes, so the sense cannot disagree with walking. */
     int ahead = cell_towards(w, c->x, c->y, c->heading);
     out->v[SENSE_BLOCKED] = can_enter(w, c, ahead) ? 0.0f : 1.0f;
+    if (out->v[SENSE_BLOCKED] > 0.0f && out->way == ACT_MOVE + 1) {
+        out->way = 0; /* no way on: its instincts turn it round the block */
+    }
     sense_neighbours(w, p, c, s, out);
     sense_prey(w, p, c, s, out->v[SENSE_HUNGER], out);
     hear_calls(w, p, c, s, out);
