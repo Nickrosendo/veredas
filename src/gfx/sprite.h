@@ -15,6 +15,7 @@
 #include "creature.h"  /* Creature */
 #include "settings.h"  /* Settings */
 #include "skeleton.h"  /* SpritePose, the INK_ and ACTION_ values; includes species.h */
+#include "shape.h"     /* Shape */
 
 /*
  * How many tiles wide a body of this size is drawn: 1 below SPRITE_TWO_TILES,
@@ -41,6 +42,10 @@ typedef struct {
      * front. The bodies above set the side; the scene sets the way a
      * creature faces just before asking for its picture. */
     uint8_t facing;
+    /* Its posture (shape.h): legs, head, lying down, curled, a young one's
+     * eye. All 0 as the bodies above make it; the scene sets it from the
+     * pose, as it sets the facing (the engaging-animals plan, step 2). */
+    Shape shape;
 } SpriteBody;
 
 /* From plain traits, a chosen species and a real size: the lab (task 9) and the
@@ -89,6 +94,9 @@ void sprite_palette(SpritePalette *out, int species, float hue);
 void sprite_palette_look(SpritePalette *out, int species);
 /* in with every colour flash (0..1) of the way to white: a creature being hit. */
 void sprite_palette_flash(SpritePalette *out, const SpritePalette *in, float flash);
+/* in with every colour grey (0..1) of the way to its own grey, the same
+ * brightness: an old animal's coat (the engaging-animals plan, step 2). */
+void sprite_palette_grey(SpritePalette *out, const SpritePalette *in, float grey);
 /* At night (night 0 day to 1 darkest), a dark body's outline lifted towards
  * moonlight, so a near-black animal keeps a faint rim on dark ground (the
  * engaging-animals plan, step 1). The lighter the body, the less: a light
