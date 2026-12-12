@@ -38,10 +38,11 @@
  * All three re-pinned again for soaring (the sky hunting study, 2026-12-09):
  * this machine's from its own test run, GitHub's two read from run
  * 48354299691's log. This machine's re-pinned for the herd (rules 16,
- * 2026-12-11) from its own test run; GitHub's two not read yet. */
+ * 2026-12-11) from its own test run; GitHub's two read from run
+ * 49016838134's log (rules 16 with the shoreline rule, 2026-12-12). */
 #define SAME_WORLD_MATHS 0xa6f040b644c9082cULL
-#define SAME_WORLD_MATHS_CI 0x042e6ebae7a92418ULL
-#define SAME_WORLD_MATHS_WINDOWS 0x760f950fb4addee3ULL
+#define SAME_WORLD_MATHS_CI 0x1d0df27811040203ULL
+#define SAME_WORLD_MATHS_WINDOWS 0x61fe897571fc00a7ULL
 
 /* Seed 4 at 96 by 54, grown 600 ticks, then 300 ticks compared: rules 7's
  * world, 120 animals growing to 161. The number the machine the numbers were
@@ -58,11 +59,11 @@
 /* This machine's re-pinned for the herd (rules 16, 2026-12-11): 89 animals
  * growing to 93 with the family bond and look-alikes stopping at the
  * shoreline (0x651df8edcdf7333c without the shoreline, 0xd2db960fd51175d5
- * before them); soaring's was 0xb7add5c88bc0cbbd. GitHub's two not read
- * yet: they fail there until a run gives them. */
+ * before them); soaring's was 0xb7add5c88bc0cbbd. GitHub's two (Linux gcc
+ * and clang alike, Windows MSYS2's gcc) read from run 49016838134's log. */
 #define SEED_4_96X54 0xc08b0ec4202ea99bULL
-#define SEED_4_96X54_CI 0x2deffc4580f83d65ULL
-#define SEED_4_96X54_WINDOWS 0xf1e584916bba8b16ULL
+#define SEED_4_96X54_CI 0x53f5ac6cd055e567ULL
+#define SEED_4_96X54_WINDOWS 0x215c6da4f5bd60f5ULL
 
 /* Re-pinned for rules 15 (hunters that smell prey and about 1,000 animals,
  * 2026-12-08): 73 animals growing to 100 on every machine. This machine's
