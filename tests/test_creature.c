@@ -283,6 +283,65 @@ static void test_move_blocked_without_a_point(void)
     world_free(&w);
 }
 
+/* Steps an animal at this speed takes in 40 ticks of always walking on, on open
+ * ground with the given step rule (keep_leftover_step). */
+static int steps_in_40_ticks(float speed, int keep_leftover)
+{
+    World w;
+    make_world(&w, 8, 8);
+    Settings s = instant_mating();
+    s.speed_min = 0.0f;
+    s.keep_leftover_step = keep_leftover;
+    Rng r;
+    rng_seed(&r, 1);
+    Pool p;
+    CHECK(pool_init(&p, 4));
+    int i = spawn(&p, &w, 3, 3);
+    p.items[i].energy = 1000.0f;
+    p.items[i].genome.g[GENE_SPEED] = speed;
+    p.items[i].move_points = 0.0f;
+    int steps = 0;
+    for (int t = 0; t < 40; t++) {
+        int x = p.items[i].x, y = p.items[i].y;
+        creature_act(&w, &p, i, (Action){.kind = ACT_MOVE, .hold = 1}, &s, &r);
+        steps += p.items[i].x != x || p.items[i].y != y;
+    }
+    pool_free(&p);
+    world_free(&w);
+    return steps;
+}
+
+/* The cap on move points: 1 under the old rule, 1 plus the tick's earning when
+ * the leftover step is kept. */
+static void test_move_points_cap(void)
+{
+    Settings s = settings_default();
+    s.keep_leftover_step = 0;
+    CHECK(move_points_cap(1.44f, 0.72f, &s) == 1.0f);
+    CHECK(move_points_cap(0.72f, 0.72f, &s) == 0.72f);
+    s.keep_leftover_step = 1;
+    CHECK(move_points_cap(1.44f, 0.72f, &s) == 1.44f);
+    CHECK(move_points_cap(2.5f, 0.72f, &s) == 1.72f);
+    CHECK(move_points_cap(0.72f, 0.72f, &s) == 0.72f);
+}
+
+/* The old rule: below full speed an animal steps every other tick at most, so
+ * 0.5 and 0.99 walk alike. Keeping the leftover step, it steps on a share of
+ * ticks equal to its speed, and full speed is the same under both rules. */
+static void test_leftover_step_walks_at_its_speed(void)
+{
+    CHECK(steps_in_40_ticks(0.5f, 0) == 20);
+    CHECK(steps_in_40_ticks(0.75f, 0) == 20);
+    CHECK(steps_in_40_ticks(0.99f, 0) == 20);
+    CHECK(steps_in_40_ticks(1.0f, 0) == 40);
+    CHECK(steps_in_40_ticks(0.5f, 1) == 20);
+    CHECK(steps_in_40_ticks(0.75f, 1) == 30);
+    CHECK(steps_in_40_ticks(0.25f, 1) == 10);
+    int fast = steps_in_40_ticks(0.99f, 1);
+    CHECK(fast >= 38 && fast <= 40);
+    CHECK(steps_in_40_ticks(1.0f, 1) == 40);
+}
+
 /* The region tests' ground: every cell soil, with this temperature and water. */
 static void set_climate(World *w, float temperature, float water)
 {
@@ -4828,6 +4887,8 @@ int main(void)
     test_spawn_needs_free_soil();
     test_move_wraps();
     test_move_blocked_turns_aside();
+    test_move_points_cap();
+    test_leftover_step_walks_at_its_speed();
     test_leaf_bite_leaves_the_root();
     test_colour_match_hides_and_mismatch_shows();
     test_hidden_creature_in_the_view();
