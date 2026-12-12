@@ -97,7 +97,10 @@ _Static_assert(sizeof(SAVE_MAGIC_OLD) == SAVE_MAGIC_LEN + 1, "old save marker le
 /* 43: the smell of prey, four more senses, so longer genomes, and three
  * settings (rules 15, gorge then hunt). */
 /* 44: soaring, two settings (the sky hunting study). */
-#define SAVE_VERSION 44u
+/* 45: the herd (rules 16), four more senses, so longer genomes, and three
+ * settings (the engaging animals plan, step 3). */
+/* 46: two more herd settings, herd_alike and family_bond (rules 16). */
+#define SAVE_VERSION 46u
 
 /* No value in a healthy world comes near this. Bounding them keeps sums
  * from reaching infinity, and float-to-int conversions defined. */

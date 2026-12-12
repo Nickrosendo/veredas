@@ -675,6 +675,10 @@ float view_clarity(float d, float sight);
 float sight_reach(const Creature *seen, int seen_cell, const World *w,
                   const Settings *s);
 
+/* How far c senses its relatives now (SENSE_HERD_, brain.h): as far as its
+ * views see at this light, herd_cells at most; 0 with the herd sense off. */
+int creature_herd_reach(const Creature *c, float light, const Settings *s);
+
 /* How many ticks c remembers a good meal's place: its place-memory gene times
  * place_memory_max, rounded. 0 means no memory at all. */
 int creature_place_span(const Creature *c, const Settings *s);

@@ -111,9 +111,12 @@
  * hunter's smell of prey and cheap rest while digesting, and hunters
  * that spare only close relatives and smell anyone else (rules 15); then
  * soaring: flyers' steps in the air cheaper and quicker by their wings (the
- * sky hunting study, 2026-12-09).
+ * sky hunting study, 2026-12-09); then the herd: a sense of which way
+ * relatives lie and a pull towards them, and fear passed on by sight, the
+ * family bond and herds of look-alikes, both stopping at the shoreline
+ * (rules 16, 2026-12-11 and 12).
  */
-#define SEED_7_AFTER_500 0x7636b401546d2808ULL
+#define SEED_7_AFTER_500 0xa6f040b644c9082cULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
  * (found 2026-11-19: the runner image changed, and the old code's pin failed
@@ -138,7 +141,8 @@
  * smell prey and about 1,000 animals, 2026-12-08) read from GitHub run
  * 48221679114's log, gcc and clang alike. For soaring (the sky hunting
  * study, 2026-12-09) read from GitHub run 48354299691's log, gcc and clang
- * alike. */
+ * alike. Not yet read for rules 16 (the herd, 2026-12-11): the old value
+ * stays until a GitHub run gives the new one, so this check fails there. */
 #define SEED_7_AFTER_500_CI 0x042e6ebae7a92418ULL
 
 /* One creature in a bare 16x16 world with the scripted brain, resting for a
@@ -211,7 +215,7 @@ static void test_same_seed_same_checksum(void)
      * value above changes how worlds unfold, so old world codes would replay
      * wrong: raise VEREDAS_RULES (sim.h) in the same commit, and this number with
      * it. Checked on every platform, since it is the rule, not the maths. */
-    CHECK(VEREDAS_RULES == 15);
+    CHECK(VEREDAS_RULES == 16);
     sim_free(&a);
     sim_free(&b);
 }

@@ -1197,17 +1197,32 @@ static int sense_toward(const World *w, const Creature *c, int tx, int ty,
     return ax > ay ? ax : ay;
 }
 
+/* Whether (x, y) is a water cell: which side of the shoreline it is on. The
+ * herd and the grown young's bond count only those on the same side (rules 16,
+ * 2026-12-12: pulled back to kin and look-alikes on land, lines that took to
+ * the sea alive at year 23 fell from 6 of 15 worlds to 1). */
+static bool in_water(const World *w, int x, int y)
+{
+    return w->terrain[world_idx(w, x, y)] == TERRAIN_WATER;
+}
+
 /* The SENSE_MOTHER_ senses (B8): a young one's way to its living mother. */
 static void sense_mother(const World *w, const Pool *p, const Creature *c,
                          const Settings *s, Senses *out)
 {
+    /* Grown up (rules 16, the family bond), it still feels her, at
+     * family_bond of a young one's pull; with the bond at 0 not at all. */
+    bool grown = c->age >= (uint32_t)s->mate_age;
     if (c->mother_slot < 0 || c->mother_slot >= p->capacity ||
-        c->age >= (uint32_t)s->mate_age) {
+        (grown && s->family_bond <= 0.0f)) {
         return;
     }
     const Creature *m = &p->items[c->mother_slot];
     if (!m->alive || m->id != c->mother) {
         return; /* an orphan, or her slot has someone else in it now */
+    }
+    if (grown && in_water(w, m->x, m->y) != in_water(w, c->x, c->y)) {
+        return; /* grown, and she is across the shoreline */
     }
     int dx = wrapped_delta(c->x, m->x, w->w);
     int dy = wrapped_delta(c->y, m->y, w->h);
@@ -1215,7 +1230,8 @@ static void sense_mother(const World *w, const Pool *p, const Creature *c,
                                                           : (dy < 0 ? -dy : dy);
     out->v[SENSE_MOTHER_NEAR] = clamp01(1.0f - (float)cells / 16.0f);
     if (cells > 1) {
-        sense_toward(w, c, m->x, m->y, 1.0f, out, SENSE_MOTHER_LEFT);
+        sense_toward(w, c, m->x, m->y, grown ? s->family_bond : 1.0f, out,
+                     SENSE_MOTHER_LEFT);
     }
 }
 
@@ -1277,6 +1293,112 @@ static void sense_prey(const World *w, const Pool *p, const Creature *c,
     float strength = sum < 1.0f ? sum : 1.0f;
     sense_toward(w, c, (c->x + tx + w->w) % w->w, (c->y + ty + w->h) % w->h,
                  strength * hunger, out, SENSE_PREY_LEFT);
+}
+
+int creature_herd_reach(const Creature *c, float light, const Settings *s)
+{
+    if (s->herd_cells <= 0) {
+        return 0;
+    }
+    /* As far as its views still see (VIEW_REACH sights), herd_cells at most. */
+    float seen = (float)creature_sight_now(c, light, s) * VIEW_REACH;
+    int reach = (int)(seen + 0.5f);
+    return reach < s->herd_cells ? reach : s->herd_cells;
+}
+
+/* The SENSE_HERD_ senses (brain.h), and the fear of a relative seen running
+ * (herd_fear_share): one look over the square around c on its own grid. */
+static void sense_herd(const World *w, const Pool *p, const Creature *c,
+                       const Settings *s, Senses *out)
+{
+    int reach = creature_herd_reach(c, p->light, s);
+    if (reach <= 0) {
+        return;
+    }
+    const int32_t *grid = creature_grid(w, c);
+    /* Only herd-mates on its own side of the shoreline count, for the pull
+     * and for fear passed on alike. */
+    bool wet = in_water(w, c->x, c->y);
+    /* sum: the pull's strength, each counting 1 - cells / (reach + 1). The
+     * way: the middle weighted by 1 / cells squared, so the nearest decide it
+     * (2026-12-11: weighted like the strength, the middle of look-alikes
+     * scattered all round was often empty ground, and groups did not close). */
+    float sum = 0.0f, near_sum = 0.0f, sum_x = 0.0f, sum_y = 0.0f;
+    int seen = 0;
+    float fear = 0.0f; /* the most scared relative's, and of where */
+    int fear_x = 0, fear_y = 0;
+    for (int dy = -reach; dy <= reach; dy++) {
+        for (int dx = -reach; dx <= reach; dx++) {
+            if (dx == 0 && dy == 0) {
+                continue;
+            }
+            int slot = grid[world_idx(w, c->x + dx, c->y + dy)];
+            if (slot < 0) {
+                continue;
+            }
+            const Creature *o = &p->items[slot];
+            /* o == c only on a map smaller than the square, wrapped round.
+             * One of its herd: of its family line, or looking like it (the
+             * cheap test first: a few body genes against the whole genome). */
+            if (o == c || !o->alive || in_water(w, o->x, o->y) != wet ||
+                (genome_body_likeness(&c->genome, &o->genome) < s->herd_alike &&
+                 pool_kinship(p, c, o) < s->herd_kin)) {
+                continue;
+            }
+            seen++;
+            /* A relative running from an attack: the same tie rule as a call
+             * (hear_one), so the lower place wins between two equally scared. */
+            if (s->herd_fear_share > 0.0f && o->danger >= s->herd_fear_min &&
+                (o->danger > fear ||
+                 (o->danger == fear &&
+                  (o->danger_y < fear_y ||
+                   (o->danger_y == fear_y && o->danger_x < fear_x))))) {
+                fear = o->danger;
+                fear_x = o->danger_x;
+                fear_y = o->danger_y;
+            }
+            int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+            int cells = ax > ay ? ax : ay;
+            if (cells < 2) {
+                continue; /* beside it already: no pull from this one */
+            }
+            sum += 1.0f - (float)cells / (float)(reach + 1);
+            float weight = 1.0f / (float)(cells * cells);
+            near_sum += weight;
+            sum_x += weight * (float)dx;
+            sum_y += weight * (float)dy;
+        }
+    }
+    out->v[SENSE_HERD_COUNT] = seen >= 8 ? 1.0f : (float)seen / 8.0f;
+    float passed = fear * s->herd_fear_share;
+    if (passed > out->warned) {
+        out->warned = passed;
+        out->warned_x = fear_x;
+        out->warned_y = fear_y;
+    }
+    if (sum <= 0.0f) {
+        return;
+    }
+    /* Rounded away from 0 by hand, as in sense_prey. */
+    float mx = sum_x / near_sum, my = sum_y / near_sum;
+    int tx = (int)(mx < 0.0f ? mx - 0.5f : mx + 0.5f);
+    int ty = (int)(my < 0.0f ? my - 0.5f : my + 0.5f);
+    if (tx == 0 && ty == 0) {
+        return; /* they lie all round it: it is in the middle already */
+    }
+    float strength = sum < 1.0f ? sum : 1.0f;
+    sense_toward(w, c, world_wrap(c->x + tx, w->w), world_wrap(c->y + ty, w->h),
+                 strength, out, SENSE_HERD_LEFT);
+    /* Behind it, sense_toward gives none of the three. For the herd that is
+     * the way it is leaving them, so it reads on the side they lean to (the
+     * right when straight behind): it turns round to them (2026-12-11:
+     * without it, an animal walking away from its group felt nothing). */
+    if (out->v[SENSE_HERD_LEFT] == 0.0f && out->v[SENSE_HERD_AHEAD] == 0.0f &&
+        out->v[SENSE_HERD_RIGHT] == 0.0f) {
+        uint8_t right = turned(c->heading, 1);
+        int side = tx * STEP_X[right] + ty * STEP_Y[right];
+        out->v[side < 0 ? SENSE_HERD_LEFT : SENSE_HERD_RIGHT] = strength;
+    }
 }
 
 /* SENSE_TIRED and the SENSE_HOME_ senses (B8). */
@@ -1439,6 +1561,7 @@ static void sense_all(const World *w, const Pool *p, int idx,
     sense_neighbours(w, p, c, s, out);
     sense_prey(w, p, c, s, out->v[SENSE_HUNGER], out);
     hear_calls(w, p, c, s, out);
+    sense_herd(w, p, c, s, out); /* after the calls: it may raise their warning */
 
     BiteChoice bite = creature_bite_choice(w, p, idx, s);
     out->v[SENSE_REACH_FOOD] = bite.kind != BITE_NOTHING ? 1.0f : 0.0f;

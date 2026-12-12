@@ -98,6 +98,9 @@ static const InstinctWeight INSTINCT[] = {
     {true, 1, SENSE_PREY_LEFT, 3.0f},
     {true, 1, SENSE_PREY_RIGHT, -3.0f},
     {true, 2, SENSE_PREY_AHEAD, 3.0f},
+    /* The herd (rules 16): walk on when relatives lie ahead; the turn
+     * towards them is hidden 9's, below. */
+    {true, 2, SENSE_HERD_AHEAD, 4.0f},
     /* hidden 2: the way ahead is good */
     {true, 2, PLANT_IN(VIEW_AHEAD), 4.0f},
     {true, 2, SENSE_PLACE_AHEAD, 2.0f},
@@ -143,6 +146,14 @@ static const InstinctWeight INSTINCT[] = {
     {true, 8, SENSE_DANGER_RIGHT, 4.0f},
     {true, 8, SENSE_DANGER_AHEAD, 4.0f},
     {true, 8, NET_IN, -4.0f},
+    /* hidden 9 (rules 16): the way to the herd, + for left. A value of its
+     * own, not hidden 1: plants are in view nearly everywhere, and there they
+     * outpulled it (2026-12-11, at 2 and at 4 in hidden 1, the share of
+     * plant-eaters with a relative within 5 cells hardly moved). Here it
+     * weighs on turning as much as hidden 1 does, so of two ways with food
+     * the one with the family wins: groups drift to food together. */
+    {true, 9, SENSE_HERD_LEFT, 4.0f},
+    {true, 9, SENSE_HERD_RIGHT, -4.0f},
     /* hidden 7: afraid of an attack, wherever it lies. */
     {true, 7, SENSE_DANGER_NEAR, 4.0f},
     {true, 7, NET_IN, -4.0f},
@@ -177,6 +188,8 @@ static const InstinctWeight INSTINCT[] = {
     {false, ACT_TURN_LEFT, 1, 3.0f},
     {false, ACT_TURN_LEFT, NET_HIDDEN, 3.5f}, /* -0.5, and 4 for hidden 8 */
     {false, ACT_TURN_RIGHT, 1, -3.0f},
+    {false, ACT_TURN_LEFT, 9, 3.0f},
+    {false, ACT_TURN_RIGHT, 9, -3.0f},
     /* A little turning while searching, so the walk bends now and then:
      * 0.5 * hidden 3 is -0.5 at its floor, the same as turning left's -0.5, so
      * a creature not searching turns either way alike. */

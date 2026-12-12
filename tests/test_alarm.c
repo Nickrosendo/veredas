@@ -346,6 +346,9 @@ static void test_warning_passed_on(void)
     set.founders_per_sea_cell = 0.0f;
     set.min_creatures = 0;
     set.veg_start_chance = 0.0f;
+    /* Calls alone: c would also see a running from 8 cells away (the herd,
+     * rules 16; tested in test_creature.c, test_herd_senses). */
+    set.herd_fear_share = 0.0f;
     Sim sim;
     CHECK(sim_init(&sim, &set, 7, 64, 32));
     for (int i = 0; i < 64 * 32; i++) {

@@ -604,10 +604,11 @@ static void test_known_world_pixels(void)
          * 2026-12-12): the same world; hungry, hurt, old and young animals
          * in their postures, a courting pair standing to each other; 0.1 to
          * 2 % of pixels, all of them animals; old and new written out and
-         * compared side by side with the changed pixels marked. */
+         * compared side by side with the changed pixels marked. The herd
+         * (rules 16), merged after it: another world; no drawing file changed. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0x8c5960da9feff34du, 0xb4c2949fd9caedcdu,
-            0x8169969e2e734b20u, 0x48bf0161945755bdu,
+            0x31aa286847d1d83du, 0xd3e735ceb5ffea1eu,
+            0x2a5ff3a2c25bc907u, 0xbc7f97f8e6f5fa6du,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1687,9 +1688,10 @@ static void test_underwater_pixels(void)
      * (2026-12-08): another world, fewer animals; no drawing file changed.
      * Soaring (2026-12-09): another world; no drawing file changed. The
      * body tells the story (step 2, 2026-12-12): the same world, animals in
-     * their postures; compared side by side. */
+     * their postures; compared side by side. The herd (rules 16),
+     * merged after it: another world; no drawing file changed. */
     static const uint64_t EXPECTED[3] = {
-        0x6b731584cc8ddadeu, 0xbab11bc5000f988au, 0xa3f211328cdce75bu,
+        0x2cb77ea22e3bb8f4u, 0x799a1e15303fb420u, 0x22217131892a9d7au,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -3010,9 +3012,10 @@ static void test_sky_pixels(void)
      * animals; no drawing file changed. Soaring (2026-12-09): another world;
      * no drawing file changed. The body tells the story (step 2,
      * 2026-12-12): the same world, animals in their postures; compared side
-     * by side. */
+     * by side. The herd (rules 16), merged after it: another world; no
+     * drawing file changed. */
     static const uint64_t EXPECTED[3] = {
-        0x80e5d36ff5df2dd0u, 0x4273b28a2c901edbu, 0x28320fa9104abb04u,
+        0x420b017821a57be0u, 0x82d1bb093e431f5eu, 0xc74bf836727ddea5u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {

@@ -4646,8 +4646,19 @@ static void test_mother_senses(void)
     c->heading = HEADING_EAST; /* she is now to its left */
     creature_sense(&w, &p, kid, &s, &in);
     CHECK(in.v[SENSE_MOTHER_LEFT] == 1.0f && in.v[SENSE_MOTHER_AHEAD] == 0.0f);
-    /* Grown up: no mother sense. */
+    /* Grown up: the family bond, at family_bond of the pull, and the
+     * nearness as before (rules 16). */
     c->age = (uint32_t)s.mate_age;
+    creature_sense(&w, &p, kid, &s, &in);
+    CHECK(near(in.v[SENSE_MOTHER_LEFT], s.family_bond));
+    CHECK(near(in.v[SENSE_MOTHER_NEAR], 1.0f - 5.0f / 16.0f));
+    /* Grown, with her in water and it on land: no bond felt. */
+    w.terrain[world_idx(&w, 30, 25)] = TERRAIN_WATER;
+    creature_sense(&w, &p, kid, &s, &in);
+    CHECK(in.v[SENSE_MOTHER_LEFT] == 0.0f && in.v[SENSE_MOTHER_NEAR] == 0.0f);
+    w.terrain[world_idx(&w, 30, 25)] = TERRAIN_SOIL;
+    /* With the bond at 0: no mother sense, as before rules 16. */
+    s.family_bond = 0.0f;
     creature_sense(&w, &p, kid, &s, &in);
     CHECK(in.v[SENSE_MOTHER_LEFT] == 0.0f && in.v[SENSE_MOTHER_NEAR] == 0.0f);
     /* Young, but her slot holds someone else: an orphan. */
@@ -4655,6 +4666,92 @@ static void test_mother_senses(void)
     c->mother = p.items[mom].id + 100;
     creature_sense(&w, &p, kid, &s, &in);
     CHECK(in.v[SENSE_MOTHER_LEFT] == 0.0f && in.v[SENSE_MOTHER_NEAR] == 0.0f);
+    pool_free(&p);
+    world_free(&w);
+}
+
+/* Rules 16, the herd: a relative two cells or more away pulls the way it lies,
+ * fading with distance; a stranger does not; one beside it is counted but does
+ * not pull; and a relative seen running from an attack passes on part of its
+ * fear and the place, as a call does. */
+static void test_herd_senses(void)
+{
+    Settings s = instant_mating();
+    s.herd_cells = 10; /* below the longest sight's 15 cells: the cap holds */
+    CHECK(SENSE_HERD_AHEAD == SENSE_HERD_LEFT + 1);
+    CHECK(SENSE_HERD_RIGHT == SENSE_HERD_LEFT + 2);
+    World w;
+    make_world(&w, 64, 64);
+    Pool p;
+    CHECK(pool_init(&p, 4));
+    int me = spawn(&p, &w, 30, 30);
+    int kin = spawn(&p, &w, 30, 26); /* 4 cells north */
+    p.items[kin].genome = p.items[me].genome;
+    Creature *c = &p.items[me];
+    c->heading = HEADING_NORTH;
+    c->genome.g[GENE_SIGHT] = 1.0f; /* the longest sight: reach herd_cells */
+    p.items[kin].genome.g[GENE_SIGHT] = 1.0f;
+    CHECK(creature_herd_reach(c, 1.0f, &s) == s.herd_cells);
+    Senses in;
+    creature_sense(&w, &p, me, &s, &in);
+    float weight = 1.0f - 4.0f / (float)(s.herd_cells + 1);
+    CHECK(near(in.v[SENSE_HERD_AHEAD], weight));
+    CHECK(in.v[SENSE_HERD_LEFT] == 0.0f && in.v[SENSE_HERD_RIGHT] == 0.0f);
+    CHECK(near(in.v[SENSE_HERD_COUNT], 1.0f / 8.0f));
+    c->heading = HEADING_EAST; /* the relative is now to its left */
+    creature_sense(&w, &p, me, &s, &in);
+    CHECK(near(in.v[SENSE_HERD_LEFT], weight) && in.v[SENSE_HERD_AHEAD] == 0.0f);
+    c->heading = HEADING_SOUTH; /* straight behind: read on the right */
+    creature_sense(&w, &p, me, &s, &in);
+    CHECK(near(in.v[SENSE_HERD_RIGHT], weight) && in.v[SENSE_HERD_LEFT] == 0.0f);
+    c->heading = HEADING_EAST;
+    /* A stranger instead: nothing. */
+    for (int i = 0; i < GENOME_LEN; i++) {
+        p.items[kin].genome.g[i] += 0.3f; /* every gene far from its own */
+    }
+    creature_sense(&w, &p, me, &s, &in);
+    CHECK(in.v[SENSE_HERD_LEFT] == 0.0f && in.v[SENSE_HERD_COUNT] == 0.0f);
+    /* A stranger that looks like it: one of its herd too. */
+    for (int i = 0; i < GENE_TRAITS; i++) {
+        p.items[kin].genome.g[i] = c->genome.g[i];
+    }
+    creature_sense(&w, &p, me, &s, &in);
+    CHECK(near(in.v[SENSE_HERD_LEFT], weight));
+    s.herd_alike = 1.5f; /* family only */
+    creature_sense(&w, &p, me, &s, &in);
+    CHECK(in.v[SENSE_HERD_LEFT] == 0.0f);
+    /* A relative beside it (the stranger still there): counted, no pull. */
+    kin = spawn(&p, &w, 31, 30);
+    p.items[kin].genome = c->genome;
+    creature_sense(&w, &p, me, &s, &in);
+    CHECK(in.v[SENSE_HERD_LEFT] == 0.0f && in.v[SENSE_HERD_AHEAD] == 0.0f &&
+          in.v[SENSE_HERD_RIGHT] == 0.0f);
+    CHECK(near(in.v[SENSE_HERD_COUNT], 1.0f / 8.0f));
+    /* It runs from an attack: the fear passes on, at herd_fear_share. */
+    p.items[kin].danger = 0.8f;
+    p.items[kin].danger_x = 40;
+    p.items[kin].danger_y = 31;
+    creature_sense(&w, &p, me, &s, &in);
+    CHECK(near(in.warned, 0.8f * s.herd_fear_share));
+    CHECK(in.warned_x == 40 && in.warned_y == 31);
+    /* Below herd_fear_min, or with the share at 0: nothing passes. */
+    p.items[kin].danger = s.herd_fear_min * 0.5f;
+    creature_sense(&w, &p, me, &s, &in);
+    CHECK(in.warned == 0.0f);
+    p.items[kin].danger = 0.8f;
+    s.herd_fear_share = 0.0f;
+    creature_sense(&w, &p, me, &s, &in);
+    CHECK(in.warned == 0.0f);
+    /* Across the shoreline: the relative beside it stands in water, it on
+     * land, so it is not felt at all (rules 16, 2026-12-12). */
+    w.terrain[world_idx(&w, 31, 30)] = TERRAIN_WATER;
+    creature_sense(&w, &p, me, &s, &in);
+    CHECK(in.v[SENSE_HERD_COUNT] == 0.0f);
+    w.terrain[world_idx(&w, 31, 30)] = TERRAIN_SOIL;
+    /* The sense off: nothing at all. */
+    s.herd_cells = 0;
+    creature_sense(&w, &p, me, &s, &in);
+    CHECK(in.v[SENSE_HERD_COUNT] == 0.0f);
     pool_free(&p);
     world_free(&w);
 }
@@ -4750,6 +4847,7 @@ int main(void)
     test_mate_needs_both();
     test_courtship();
     test_mother_senses();
+    test_herd_senses();
     test_fear_tired_home();
     test_mate_reach();
     test_mate_by_kin();
