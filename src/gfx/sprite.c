@@ -36,6 +36,7 @@ SpriteBody sprite_body_of(const BodyTraits *traits, int species, float real_size
     b.k_level = (uint8_t)species_k_level(real_size);
     b.base = (uint8_t)(base >= 0 && base < SPRITE_BASES ? base : SPRITE_BASE_NORMAL);
     b.facing = ART_FACING_SIDE;
+    b.shape = (Shape){0};
     return b;
 }
 
@@ -58,7 +59,10 @@ bool sprite_body_equal(const SpriteBody *a, const SpriteBody *b)
            a->facing == b->facing && x->size == y->size && x->speed == y->speed && x->sight == y->sight &&
            x->plant == y->plant && x->meat == y->meat && x->armour == y->armour &&
            x->weapon == y->weapon && x->legs == y->legs && x->swim == y->swim &&
-           x->sea == y->sea && x->air == y->air && x->aloft == y->aloft;
+           x->sea == y->sea && x->air == y->air && x->aloft == y->aloft &&
+           a->shape.legs == b->shape.legs && a->shape.squash == b->shape.squash &&
+           a->shape.narrow == b->shape.narrow && a->shape.head == b->shape.head &&
+           a->shape.big_eye == b->shape.big_eye;
 }
 
 /* The fight's three: a stance of 24 poses like the rest, a 0.5 s flinch of 8,
@@ -215,6 +219,22 @@ void sprite_palette_flash(SpritePalette *out, const SpritePalette *in, float fla
     }
 }
 
+void sprite_palette_grey(SpritePalette *out, const SpritePalette *in, float grey)
+{
+    out->ink[INK_NONE] = 0;
+    for (int i = 1; i < INK_COUNT; i++) {
+        uint32_t p = in->ink[i];
+        Colour c = {(uint8_t)((p >> 16) & 0xFFu), (uint8_t)((p >> 8) & 0xFFu),
+                    (uint8_t)(p & 0xFFu)};
+        /* Lifted a little as well as greyed: old fur goes pale, not dark. */
+        float lum = 0.299f * (float)c.r + 0.587f * (float)c.g + 0.114f * (float)c.b;
+        float lifted = lum + 0.25f * (255.0f - lum);
+        uint8_t v = (uint8_t)(lifted > 255.0f ? 255.0f : lifted);
+        Colour g = {v, v, v};
+        out->ink[i] = pixel_of(palette_mix(c, g, grey));
+    }
+}
+
 bool sprite_palette_moonlit(SpritePalette *out, const SpritePalette *in, float night)
 {
     static const Colour MOON = {150, 165, 205};
@@ -238,7 +258,7 @@ bool sprite_palette_moonlit(SpritePalette *out, const SpritePalette *in, float n
 
 /* ---- The cache ---- */
 
-/* No key is ever this: a real one uses only the low 41 bits. */
+/* No key is ever this: a real one uses only the low 51 bits. */
 #define KEY_NONE UINT64_MAX
 
 /* A trait of 0, 1/3, 2/3 or 1 as the step 0..3. */
@@ -257,6 +277,9 @@ static uint64_t trait_step(float t)
 /* Where key_of keeps the facing: a body's standing measures are the same
  * whichever way it faces, so draw_raster keeps them under the side's key. */
 #define KEY_FACING_SHIFT 39
+/* And the posture, ten bits above it (shape.h). */
+#define KEY_SHAPE_SHIFT 41
+#define KEY_SHAPE_MASK ((uint64_t)1023u << KEY_SHAPE_SHIFT)
 
 static uint64_t key_of(const SpriteBody *b, int action, int frame)
 {
@@ -280,6 +303,15 @@ static uint64_t key_of(const SpriteBody *b, int action, int frame)
      * (41 bits in all). */
     key |= (uint64_t)(t->aloft > 0.5f) << 38;
     key |= (uint64_t)(b->facing & 3u) << KEY_FACING_SHIFT;
+    /* The posture (step 2), ten bits from bit 41: legs, squash and narrow
+     * two each, the head three (-3..3 kept as 0..6), the big eye one. 51 bits
+     * in all. */
+    const Shape *sh = &b->shape;
+    uint64_t shape = (uint64_t)(sh->legs & 3u) | (uint64_t)(sh->squash & 3u) << 2 |
+                     (uint64_t)(sh->narrow & 3u) << 4 |
+                     (uint64_t)((unsigned)(sh->head + SHAPE_HEAD_MAX) & 7u) << 6 |
+                     (uint64_t)(sh->big_eye ? 1u : 0u) << 9;
+    key |= shape << KEY_SHAPE_SHIFT;
     return key;
 }
 
@@ -514,9 +546,10 @@ static float capped_scale(const SpriteBody *b, float scale)
 }
 
 /* Draws the picture of b, in that frame of that action, into the scratch
- * raster. Nothing is kept yet: keep() does that, once the size is known. */
-static void draw_raster(SpriteCache *c, const SpriteBody *b, int action, int frame,
-                        Anatomy *a)
+ * raster, standing as drawn. Nothing is kept yet: keep() does that, once the
+ * size is known. */
+static void draw_drawn(SpriteCache *c, const SpriteBody *b, int action, int frame,
+                       Anatomy *a)
 {
     species_anatomy(a, b->species, &b->traits, sprite_k(b));
     const ArtClip *clip = c->art ? art_clip_facing(b->species, action, &b->traits, b->facing)
@@ -528,7 +561,8 @@ static void draw_raster(SpriteCache *c, const SpriteBody *b, int action, int fra
      * every pose, so it is drawn once a body and its measures kept
      * (SpriteStanding); a later picture of the body takes them from there.
      * Any action and pose give the body's key: ACTION_REST, pose 0. */
-    uint64_t body_key = key_of(b, ACTION_REST, 0) & ~((uint64_t)3u << KEY_FACING_SHIFT);
+    uint64_t body_key = key_of(b, ACTION_REST, 0) & ~((uint64_t)3u << KEY_FACING_SHIFT) &
+                        ~KEY_SHAPE_MASK;
     SpriteStanding *st = clip != NULL ? standing_slot(c, body_key) : NULL;
     if (st != NULL && st->key == body_key) {
         r->w = st->w;
@@ -577,6 +611,16 @@ static void draw_raster(SpriteCache *c, const SpriteBody *b, int action, int fra
     if (b->base == SPRITE_BASE_FAR) {
         r->eye_x = r->eye_y = -1;  /* Far pictures have no eyes, drawn or art */
     }
+}
+
+/* The picture of b as drawn (draw_drawn), then bent to its posture
+ * (shape.h): the facing says where its head is. A posture is never asked for
+ * at Far (the scene leaves it 0 there). */
+static void draw_raster(SpriteCache *c, const SpriteBody *b, int action, int frame,
+                        Anatomy *a)
+{
+    draw_drawn(c, b, action, frame, a);
+    shape_raster(c->raster, &b->shape, b->facing);
 }
 
 /* The store a picture of this many inks belongs in. */

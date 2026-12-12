@@ -15,8 +15,9 @@
 
 #define PARTICLES_MAX 1024
 
-/* A one-pixel dot, or the mockup's small 3 by 5 "z" (v9:507). */
-enum { PARTICLE_DOT, PARTICLE_Z };
+/* A one-pixel dot, the mockup's small 3 by 5 "z" (v9:507), or a 5 by 4
+ * heart over a courting pair (the engaging-animals plan, step 2). */
+enum { PARTICLE_DOT, PARTICLE_Z, PARTICLE_HEART };
 
 /*
  * One particle, in art pixels of the world, as the mockup's numbers are: a cell
@@ -29,7 +30,7 @@ typedef struct {
     float x, y, vx, vy;
     float grav, age, life; /* age and life in seconds */
     uint32_t colour;       /* a canvas pixel */
-    uint8_t kind;          /* PARTICLE_DOT or PARTICLE_Z */
+    uint8_t kind;          /* PARTICLE_DOT, PARTICLE_Z or PARTICLE_HEART */
 } Particle;
 
 /* p[0 .. count - 1] are alive. rng is the generator's state; last_ms the body

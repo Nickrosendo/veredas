@@ -145,6 +145,38 @@ int anim_falls_showing(const Anim *a, const Sim *s, uint64_t now_ms)
     return n;
 }
 
+/* 0 at or above `from`, 1 at or below `full`, in between a straight line. */
+static float share_below(float v, float from, float full)
+{
+    float u = (from - v) / (from - full);
+    return u < 0.0f ? 0.0f : (u > 1.0f ? 1.0f : u);
+}
+
+float anim_hunger(const Creature *c, const Settings *set)
+{
+    float need = creature_mate_needs(c, set);
+    return need > 0.0f ? share_below(c->energy / need, ANIM_HUNGRY_FROM, ANIM_HUNGRY_FULL)
+                       : 0.0f;
+}
+
+float anim_hurt(const Creature *c, const Settings *set)
+{
+    float most = creature_max_health(c, set);
+    return most > 0.0f ? share_below(c->health / most, ANIM_HURT_FROM, ANIM_HURT_FULL) : 0.0f;
+}
+
+float anim_old(const Creature *c, const Settings *set)
+{
+    /* The minus turns "below" round: aged rises with age. */
+    return share_below(-creature_aged(c, set), -ANIM_OLD_FROM, -ANIM_OLD_FULL);
+}
+
+float anim_youth(const Creature *c)
+{
+    /* Floats, so an age past UINT32_MAX's half cannot wrap anything. */
+    return share_below(-(float)c->age, -(float)ANIM_YOUNG_UNTIL, -(float)ANIM_YOUNG_FULL);
+}
+
 /* The shortest signed step from a to b on a wrapped axis of this size. */
 static int wrapped_step(int a, int b, int size)
 {
@@ -183,6 +215,10 @@ static void first_sight(AnimSlot *m, const Creature *c, uint64_t tick)
     m->up_tick = tick;
     m->clip = -1;
     m->clip_ms = 0;
+    m->prev_clip = -1;
+    m->look = ANIM_LOOK_NONE;
+    m->look_x = m->look_y = 0;
+    m->look_ms = 0;
     m->ease_in = false;
     m->noted_tick = tick;
     m->glance_ms = 0;
@@ -478,6 +514,12 @@ static int choose_clip(const AnimSlot *m, const Creature *c, const Sim *s,
     if (bite != BITE_NOTHING) {
         return ACTION_BITE;
     }
+    /* Courting or mating: it stands to its mate (anim_pose draws the pose),
+     * not grazing past it. Until 2026-12-12 it fell through to the rest or
+     * the graze, and a pair could not be told (step 0, fault 7). */
+    if (c->court_ticks > 0 || c->current.kind == ACT_MATE) {
+        return ACTION_REST;
+    }
     int goal = goal_of(s, slot);
     if (goal == GOAL_EAT) {
         return m->clip == ACTION_BITE ? ACTION_BITE : ACTION_GRAZE;
@@ -486,6 +528,48 @@ static int choose_clip(const AnimSlot *m, const Creature *c, const Sim *s,
         return ACTION_GRAZE;
     }
     return ACTION_REST;
+}
+
+/* What the creature in `slot` looks at standing (an ANIM_LOOK_ value), its
+ * cell in *x, *y: an attack it noticed and still fears; the one it courts,
+ * while that one is still there; the food it remembers, while it is half
+ * hungry or more and not on it. Only its own state is read. */
+static int look_of(const Sim *s, int slot, int *x, int *y)
+{
+    const Creature *c = &s->pool.items[slot];
+    if (c->danger > ANIM_ALERT_DANGER) {
+        *x = c->danger_x;
+        *y = c->danger_y;
+        return ANIM_LOOK_THREAT;
+    }
+    if (c->court_ticks > 0 && c->court_slot >= 0 && c->court_slot < s->pool.capacity) {
+        const Creature *o = &s->pool.items[c->court_slot];
+        if (o->alive && o->id == c->court_with) {
+            *x = o->x;
+            *y = o->y;
+            return ANIM_LOOK_MATE;
+        }
+    }
+    if (c->meal_known && anim_hunger(c, &s->set) >= 0.5f &&
+        (c->meal_x != c->x || c->meal_y != c->y)) {
+        *x = c->meal_x;
+        *y = c->meal_y;
+        return ANIM_LOOK_FOOD;
+    }
+    return ANIM_LOOK_NONE;
+}
+
+/* Notes what m's creature looks at; a new kind of thing restarts the lean. */
+static void note_look(AnimSlot *m, const Sim *s, int slot, uint64_t body_ms)
+{
+    int x = 0, y = 0;
+    int look = look_of(s, slot, &x, &y);
+    if (look != m->look) {
+        m->look = (int8_t)look; /* an ANIM_LOOK_ value, under 4 */
+        m->look_ms = body_ms;
+    }
+    m->look_x = x;
+    m->look_y = y;
 }
 
 void anim_update(Anim *a, const Sim *s, int ticks_per_second, uint64_t body_ms)
@@ -526,8 +610,10 @@ void anim_update(Anim *a, const Sim *s, int ticks_per_second, uint64_t body_ms)
                    creature_attack_target(&s->world, &s->pool, i, &s->set) >= 0) {
             bite = POSE_ATTACK;
         }
+        note_look(m, s, i, body_ms);
         int clip = choose_clip(m, c, s, i, on_the_move, bite, fruit, body_ms);
         if (clip != m->clip) {
+            m->prev_clip = m->clip;
             m->clip = (int8_t)clip;
             m->clip_ms = body_ms;
         }
@@ -545,6 +631,13 @@ static void moving(const Anim *a, const AnimSlot *m, const Creature *c, const Si
     float cells_per_second = (float)a->ticks_per_second / m->move_ticks;
     float seconds = pose_cycle_seconds(&b, out->action) /
                     pose_cadence(&b, out->action, cells_per_second);
+    /* Step 2: a hungry animal's steps drag, an old one's and a hurt one's
+     * are slower: the legs go round more slowly, while it crosses its cells
+     * as fast as the rules move it. Not swimmers or flyers up in the air. */
+    if (c->up == 0 && !creature_sea_body(c)) {
+        seconds *= 1.0f + 0.5f * anim_hunger(c, &s->set) + 0.4f * anim_old(c, &s->set) +
+                   0.3f * anim_hurt(c, &s->set);
+    }
     out->frame = pose_frame(now_ms, c->id, out->action, seconds);
 }
 
@@ -664,9 +757,175 @@ static bool idle_look(uint32_t id, uint64_t now_ms)
     return (now_ms + offset) % period < 700u;
 }
 
+/* Rounds v to the nearest whole number, as an int. */
+static int nearest(float v)
+{
+    return (int)lroundf(v);
+}
+
+static int at_most(int v, int top)
+{
+    return v > top ? top : v;
+}
+
+static int larger(int a, int b)
+{
+    return a > b ? a : b;
+}
+
+/* Lying down and getting up (step 2): the stage of either, or -1 for
+ * neither. A sleep begun less than ANIM_LIE_DOWN_MS ago lies down in four
+ * stages; a sleep ended less than ANIM_STAND_UP_MS ago gets up in three. Not when the world jumps (fast speeds), where a clip lasts a
+ * blink. *down says which. */
+static int lie_stage(const Anim *a, const AnimSlot *m, int clip, uint64_t now_ms,
+                     bool *down)
+{
+    if (a->jump || clip != m->clip || now_ms < m->clip_ms) {
+        return -1;
+    }
+    uint64_t since = now_ms - m->clip_ms;
+    /* prev_clip -1: first seen asleep, so already lying there. */
+    if (clip == ACTION_SLEEP && m->prev_clip >= 0 && since < ANIM_LIE_DOWN_MS) {
+        *down = true;
+        return (int)(since * 4u / ANIM_LIE_DOWN_MS);
+    }
+    if (clip != ACTION_SLEEP && m->prev_clip == ACTION_SLEEP && since < ANIM_STAND_UP_MS) {
+        *down = false;
+        return (int)(since * 3u / ANIM_STAND_UP_MS);
+    }
+    return -1;
+}
+
+/* The body tells the story (the engaging-animals plan, step 2): the
+ * posture of a hungry, hurt, old or young animal, lying down and getting up,
+ * the curl of a sleeper, the head leaning to what it looks at. All drawn
+ * from the creature's state; nothing here is read back by the rules.
+ * Swimmers and flyers up in the air keep their look. */
+static void body_story(const Anim *a, const AnimSlot *m, const Creature *c, const Sim *s,
+                       int clip, bool on_the_move, uint64_t now_ms, AnimPose *out)
+{
+    if (c->up > 0 || creature_sea_body(c)) {
+        return;
+    }
+    float hunger = anim_hunger(c, &s->set), hurt = anim_hurt(c, &s->set);
+    float old = anim_old(c, &s->set), youth = anim_youth(c);
+    /* Hungry: lower on its legs, the head hanging. Hurt: a little lower, the
+     * head down. Old: the head down a little, the colours greyer. Young:
+     * short legs, a rounder body, a big eye, the head up. */
+    int legs = larger(larger(nearest(3.0f * hunger), nearest(hurt)), nearest(2.0f * youth));
+    /* Young: drawn smaller, by up to two size levels (species_k_level), so
+     * it reads as a young one beside its mother. */
+    out->shrink = nearest(2.0f * youth);
+    int head = larger(larger(nearest(3.0f * hunger), nearest(hurt)), old >= 0.5f ? 1 : 0);
+    int narrow = youth >= 0.5f ? 1 : 0;
+    if (youth >= 0.5f && head == 0) {
+        head = -1;
+    }
+    out->grey = 0.6f * old;
+    out->shape.big_eye = youth >= 0.5f;
+    int squash = 0;
+
+    bool down = false;
+    int stage = lie_stage(a, m, clip, now_ms, &down);
+    if (stage >= 0 && !down && on_the_move) {
+        /* Woken and off at once: it rises as it goes, the walk kept, the
+         * legs still folded and straightening. */
+        stage = stage < 1 ? 1 : stage;
+        legs = larger(legs, stage == 1 ? 3 : 1);
+        squash = stage == 1 ? 1 : 0;
+        head = 0;
+    } else if (stage >= 0) {
+        /* Down: legs folding, the body sinking, then the sleep, curling.
+         * Up: the sleep uncurled, the body rising, the legs straightening. */
+        static const struct {
+            int action, legs, squash, narrow;
+        } DOWN[4] = {{ACTION_REST, 2, 0, 0}, {ACTION_REST, 3, 1, 0},
+                     {ACTION_REST, 3, 2, 0}, {ACTION_SLEEP, 0, 0, 1}},
+          UP[3] = {{ACTION_SLEEP, 0, 0, 1}, {ACTION_REST, 3, 1, 0}, {ACTION_REST, 1, 0, 0}};
+        int k = at_most(stage, down ? 3 : 2);
+        int action = down ? DOWN[k].action : UP[k].action;
+        out->action = action;
+        out->frame = 0;
+        out->eyes = 0.4f;
+        out->bob = 0;
+        legs = larger(legs, down ? DOWN[k].legs : UP[k].legs);
+        squash = down ? DOWN[k].squash : UP[k].squash;
+        narrow = larger(narrow, down ? DOWN[k].narrow : UP[k].narrow);
+        head = 0;
+    } else if (out->action == ACTION_SLEEP) {
+        /* Asleep it curls: nose to tail, the body short and round. */
+        legs = 0;
+        head = 0;
+        narrow = SHAPE_NARROW_MAX;
+    }
+    bool walking = out->action == ACTION_WALK || out->action == ACTION_RUN;
+    if (walking && hurt >= 0.5f && out->frame < SPRITE_FRAMES[out->action] / 2) {
+        /* The limp: on one step of the two the body dips and the head nods,
+         * as it spares the hurt leg. */
+        out->bob = 1;
+        head += 1;
+    }
+    bool standing = out->action == ACTION_REST && stage < 0;
+    if (standing && out->bite == BITE_NOTHING && m->opponent < 0 &&
+        m->look != ANIM_LOOK_NONE && !a->jump && now_ms >= m->look_ms) {
+        /* It looks at what it looks at: the body turns to face it, with the
+         * quarter turn when that turns it round, and the head leans to it:
+         * up at a threat, in to a mate, down to food. */
+        int was_facing = out->facing;
+        bool was_flip = out->flip;
+        face_cell(out, &s->world, c->x, c->y, m->look_x, m->look_y);
+        uint64_t since = now_ms - m->look_ms;
+        bool turned = out->facing != was_facing ||
+                      (out->facing == ART_FACING_SIDE && out->flip != was_flip);
+        if (since < ANIM_TURN_MS && turned) {
+            out->facing = was_facing == ART_FACING_SIDE && out->facing == ART_FACING_SIDE
+                              ? ART_FACING_SOUTH
+                              : ART_FACING_SIDE;
+        }
+        float lean = since >= ANIM_LEAN_MS ? 1.0f : (float)since / (float)ANIM_LEAN_MS;
+        int want = m->look == ANIM_LOOK_THREAT ? -2 : m->look == ANIM_LOOK_MATE ? 1 : 2;
+        head = nearest((float)want * lean);
+        if (m->look == ANIM_LOOK_MATE) {
+            out->eyes = 0.4f; /* eyes half shut, content */
+        }
+    }
+    if (out->action == ACTION_GRAZE || out->action == ACTION_BITE ||
+        out->action == ACTION_ATTACK || out->action == ACTION_STANCE ||
+        out->action == ACTION_FALL || out->action == ACTION_HURT) {
+        head = 0; /* the clip moves the head itself */
+    }
+    /* The casts: each value is brought into its range first. */
+    out->shape.legs = (uint8_t)at_most(legs, SHAPE_LEGS_MAX);
+    out->shape.squash = (uint8_t)at_most(squash, SHAPE_SQUASH_MAX);
+    out->shape.narrow = (uint8_t)at_most(narrow, SHAPE_NARROW_MAX);
+    head = head > SHAPE_HEAD_MAX ? SHAPE_HEAD_MAX : head < -SHAPE_HEAD_MAX ? -SHAPE_HEAD_MAX : head;
+    out->shape.head = (int8_t)head;
+}
+
+/* Courting, standing by its mate: it leans in and back, a nuzzle, a step's
+ * fraction of a cell, on its own clock. After the hits, which set the push
+ * afresh; not while it is being hit. */
+static void nuzzle(const AnimSlot *m, const Creature *c, const Sim *s, uint64_t now_ms,
+                   AnimPose *out)
+{
+    if (m->look != ANIM_LOOK_MATE || out->action != ACTION_REST || out->flash > 0.0f ||
+        out->shape.squash > 0) {
+        return;
+    }
+    int dx = wrapped_step(c->x, m->look_x, s->world.w);
+    int dy = wrapped_step(c->y, m->look_y, s->world.h);
+    float secs = (float)((now_ms + (uint64_t)(c->id % 997u) * 11u) % 60000u) / 1000.0f;
+    float in = 0.5f + 0.5f * sinf(secs * 6.2831853f / 1.4f);
+    out->knock_x += (dx > 0 ? 1.0f : dx < 0 ? -1.0f : 0.0f) * 0.1f * in;
+    out->knock_y += (dy > 0 ? 1.0f : dy < 0 ? -1.0f : 0.0f) * 0.1f * in;
+}
+
 void anim_pose(const Anim *a, const Sim *s, int slot, float tick_fraction,
                uint64_t now_ms, AnimPose *out)
 {
+    out->shape = (Shape){0};
+    out->grey = 0.0f;
+    out->shrink = 0;
     const AnimSlot *m = &a->slots[slot];
     const Creature *c = &s->pool.items[slot];
     const World *w = &s->world;
@@ -821,6 +1080,8 @@ void anim_pose(const Anim *a, const Sim *s, int slot, float tick_fraction,
     float pop = ((float)(s->tick - m->born_tick) + tick_fraction) /
                 (float)ANIM_POP_TICKS;
     out->pop = pop > 1.0f ? 1.0f : pop;
+    body_story(a, m, c, s, clip, on_the_move, now_ms, out);
     being_hit(a, s, slot, now_ms, out);
     flinch(a, s, slot, now_ms, out);
+    nuzzle(m, c, s, now_ms, out);
 }
