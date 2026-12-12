@@ -110,12 +110,19 @@ typedef struct {
 } AnimSlot;
 
 /* A falling body on screen (the longer fights plan, Task 5): the dead
- * animal is drawn falling for ANIM_FALL_MS, lying for ANIM_LIE_MS, then
- * fading into its bones for ANIM_FADE_MS. The bones of its cell stay hidden
- * until the fade begins. */
+ * animal is drawn falling for ANIM_FALL_MS, lying for anim_lie_ms, then
+ * fading for ANIM_FADE_MS. The bones of its cell stay hidden until the fade
+ * is over. */
 #define ANIM_FALL_MS 900u
-#define ANIM_LIE_MS 800u
-#define ANIM_FADE_MS 600u
+/* How long the body lies before it fades (anim_lie_ms): ANIM_LIE_TICKS ticks
+ * of the world's speed, so 8 s at the default 2 a second, between
+ * ANIM_LIE_MIN_MS and ANIM_LIE_MAX_MS. Until 2026-12-11 a body lay for 0.8 s
+ * and was bones 2.3 s after the blow: a death passed before it was seen
+ * (the engaging-animals plan, step 0). */
+#define ANIM_LIE_TICKS 16u
+#define ANIM_LIE_MIN_MS 1500u
+#define ANIM_LIE_MAX_MS 8000u
+#define ANIM_FADE_MS 1200u
 
 /* One entry of the falling bodies, the same index as the pool's ring
  * (Pool.falls): which death (its number in the pool's count of deaths), and
@@ -196,13 +203,16 @@ void anim_update(Anim *a, const Sim *s, int ticks_per_second, uint64_t body_ms);
 void anim_pose(const Anim *a, const Sim *s, int slot, float tick_fraction,
                uint64_t now_ms, AnimPose *out);
 
+/* How long a fallen body lies still, in body ms, at the speed last given to
+ * anim_update (ANIM_LIE_TICKS). */
+uint64_t anim_lie_ms(const Anim *a);
 /* The k-th falling body (0 to FALLS_KEPT - 1), if it shows at body time
  * now_ms: its pose in *out, how far it has faded (0 to 1) in *fade, the body
  * as it died in *body (inside the pool's ring). False when there is none. */
 bool anim_fall(const Anim *a, const Sim *s, int k, uint64_t now_ms, AnimPose *out,
                float *fade, const Creature **body);
 /* Whether the bones of cell (x, y) are hidden at now_ms: a body there still
- * falling or lying, not yet fading. */
+ * falling, lying or fading; the bones show once it has faded. */
 bool anim_bones_hidden(const Anim *a, const Sim *s, int x, int y, uint64_t now_ms);
 /* How many falling bodies show at now_ms. */
 int anim_falls_showing(const Anim *a, const Sim *s, uint64_t now_ms);

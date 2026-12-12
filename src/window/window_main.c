@@ -2037,7 +2037,8 @@ static const Creature *update_following(App *a, float fraction)
         float x, y;
         if (!a->inspect.following &&
             scene_fall_of(&a->scene, screen_world(a), a->fall_watch, &x, &y)) {
-            camera_centre_on(&a->camera, x, y);
+            /* + 0.5f: the middle of its cell, as for a followed animal. */
+            camera_centre_on(&a->camera, x + 0.5f, y + 0.5f);
         } else {
             a->fall_watching = false;
             a->look_now = !a->inspect.following;
@@ -2860,8 +2861,9 @@ static int air_hurt_slot(const App *a)
 }
 
 /* For --until fall: a body on the ground lying still where it fell (not
- * falling, not fading), the largest; its place in *x, *y. */
-static bool fall_place(const App *a, float *x, float *y)
+ * falling, not fading), the largest; its place in *x, *y and who it was in
+ * *id. */
+static bool fall_place(const App *a, float *x, float *y, uint32_t *id)
 {
     bool found = false;
     float best_size = 0.0f;
@@ -2882,6 +2884,7 @@ static bool fall_place(const App *a, float *x, float *y)
             best_size = size;
             *x = p.x;
             *y = p.y;
+            *id = c->id;
             found = true;
         }
     }
@@ -2937,13 +2940,24 @@ static void check_stop(App *a)
         return;
     }
     float fx, fy;
-    if (a->until == UNTIL_FALL && fall_place(a, &fx, &fy)) {
-        /* Nobody to follow: the camera on the body, + 0.5f its cell's middle. */
+    uint32_t fall_id;
+    if (a->until == UNTIL_FALL && fall_place(a, &fx, &fy, &fall_id)) {
+        /* Nobody to follow: the camera on the body, + 0.5f its cell's middle,
+         * and held there while it shows (update_following), as for a
+         * followed animal's death. With --after the run goes on, so the
+         * body is seen lying and fading; until 2026-12-11 it stopped here
+         * whatever --after said, and the recorded frames never showed it. */
         camera_centre_on(&a->camera, fx + 0.5f, fy + 0.5f);
+        a->fall_watch = fall_id;
+        a->fall_watching = true;
         draw_frame(a, tick_fraction(a));
         printf("until frame %ld\n", a->frames_done);
         a->until = UNTIL_NONE;
-        platform_post_quit();
+        if (a->opt->after > 0) {
+            a->stop_at = a->frames_done + a->opt->after;
+        } else {
+            platform_post_quit();
+        }
         return;
     }
     int slot = a->until == UNTIL_FALL ? -1 : until_subject(a);

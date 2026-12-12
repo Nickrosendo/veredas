@@ -77,7 +77,16 @@ static bool fall_age(const Anim *a, const Sim *s, int k, uint64_t now_ms,
         return false;
     }
     *age = now_ms > e->start_ms ? now_ms - e->start_ms : 0;
-    return *age < ANIM_FALL_MS + ANIM_LIE_MS + ANIM_FADE_MS;
+    return *age < ANIM_FALL_MS + anim_lie_ms(a) + ANIM_FADE_MS;
+}
+
+uint64_t anim_lie_ms(const Anim *a)
+{
+    int tps = a->ticks_per_second > 0 ? a->ticks_per_second : 2;
+    uint64_t ms = (uint64_t)ANIM_LIE_TICKS * 1000u / (uint64_t)tps;
+    return ms < ANIM_LIE_MIN_MS ? ANIM_LIE_MIN_MS
+         : ms > ANIM_LIE_MAX_MS ? ANIM_LIE_MAX_MS
+                                : ms;
 }
 
 bool anim_fall(const Anim *a, const Sim *s, int k, uint64_t now_ms, AnimPose *out,
@@ -104,7 +113,7 @@ bool anim_fall(const Anim *a, const Sim *s, int k, uint64_t now_ms, AnimPose *ou
         out->frame = frames - 1; /* lying still, eyes shut */
         out->eyes = 0.0f;
     }
-    uint64_t lie_end = ANIM_FALL_MS + ANIM_LIE_MS;
+    uint64_t lie_end = ANIM_FALL_MS + anim_lie_ms(a);
     *fade = age < lie_end ? 0.0f : (float)(age - lie_end) / (float)ANIM_FADE_MS;
     return true;
 }
@@ -115,8 +124,8 @@ bool anim_bones_hidden(const Anim *a, const Sim *s, int x, int y, uint64_t now_m
         uint64_t age;
         /* The body is looked at only once fall_age has said the ring is
          * there: &falls[k] on a NULL ring would already be undefined. */
-        if (!fall_age(a, s, k, now_ms, &age) || age >= ANIM_FALL_MS + ANIM_LIE_MS) {
-            continue;
+        if (!fall_age(a, s, k, now_ms, &age)) {
+            continue; /* none, or faded: its bones show */
         }
         const Creature *c = &s->pool.falls[k].body;
         if (c->x == x && c->y == y) {
