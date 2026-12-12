@@ -595,10 +595,12 @@ static void test_known_world_pixels(void)
          * and compared side by side. Rules 15 (2026-12-08, room for animals
          * 0.45): another world, under half the animals; no drawing file
          * changed; not compared side by side. Soaring (2026-12-09): flyers
-         * move faster in the air, another world; no drawing file changed. */
+         * move faster in the air, another world; no drawing file changed.
+         * The herd (rules 16, 2026-12-11): another world; no drawing file
+         * changed. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0x8c5960da9feff34du, 0x0dc8b5a8a0dc6189u,
-            0xe13d4b0a0c859048u, 0x48bf0161945755bdu,
+            0x6ca7ed8267dce72du, 0x2a0b5cf1cd2ffa13u,
+            0xfac4d2c9975236bcu, 0xc6ec315359d3ab0du,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1670,9 +1672,10 @@ static void test_underwater_pixels(void)
      * fight on screen (Tasks 5 and 6, 2026-12-05): the same world, with dead
      * sea animals drawn falling; compared side by side. Rules 15
      * (2026-12-08): another world, fewer animals; no drawing file changed.
-     * Soaring (2026-12-09): another world; no drawing file changed. */
+     * Soaring (2026-12-09): another world; no drawing file changed. The herd
+     * (rules 16, 2026-12-11): another world; no drawing file changed. */
     static const uint64_t EXPECTED[3] = {
-        0x3408ac13055020d4u, 0x56cf1384f55854f3u, 0x7cd0f263cd9b94aeu,
+        0xa8785cb951e96890u, 0xcf4ce8df440bb363u, 0x637f05aa5b7f4f08u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -2991,9 +2994,10 @@ static void test_sky_pixels(void)
      * faster healing and the stoop that grips: another world, no drawing file changed; not
      * compared side by side. Rules 15 (2026-12-08): another world, fewer
      * animals; no drawing file changed. Soaring (2026-12-09): another world;
-     * no drawing file changed. */
+     * no drawing file changed. The herd (rules 16, 2026-12-11): another
+     * world; no drawing file changed. */
     static const uint64_t EXPECTED[3] = {
-        0x80e5d36ff5df2dd0u, 0x540d718a09d3a875u, 0xad38860929a2f1c4u,
+        0x8c1db826b39f9792u, 0x5310d8252470b7cfu, 0x4c2acc6dec93e59u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {

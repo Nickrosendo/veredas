@@ -617,6 +617,22 @@ typedef struct {
     int prey_smell_cells;
     int digest_rest_ticks;
     float digest_rest_cut;
+    /* The herd (rules 16, the engaging animals plan, step 3): a creature
+     * senses its relatives out to herd_cells at most (SENSE_HERD_, brain.h;
+     * 0: no herd sense), and as far as it sees, two and a half sights by day.
+     * A relative it sees that is afraid of an attack (Creature.danger) at
+     * herd_fear_min or more scares it too, by herd_fear_share of that fear and
+     * of the same place, as a warning call does: the group runs the same way.
+     * 0: seeing a relative run does nothing. */
+    int herd_cells;
+    /* Who counts as one of its herd: kinship at herd_kin or more. Below
+     * kin_sense (0.5), which is close family only: at year 20 a plant-eater
+     * has about 1.3 such relatives alive, the nearest about 50 cells away, so
+     * there is nobody to gather with. At 0.2 it has about 14, its wider
+     * family line. */
+    float herd_kin;
+    float herd_fear_min;
+    float herd_fear_share;
     /* The followed creature's quiet help (rules 15): while the player follows
      * it (ACTION_FOLLOW, actions.h), it pays follow_help less of its upkeep
      * and of every hit it takes. Nothing shows it. 0: no help. */

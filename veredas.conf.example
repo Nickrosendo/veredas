@@ -694,3 +694,15 @@ digest_rest_ticks = 150
 
 # share of resting upkeep a full meat gene saves while digesting (0 to 1)
 digest_rest_cut = 0.6
+
+# how far at most a creature senses its relatives (0: no herd sense) (0 to 32)
+herd_cells = 16
+
+# kinship from which another counts as one of its herd (0 to 1)
+herd_kin = 0.2
+
+# fear from which a relative seen running scares the others (0 to 1)
+herd_fear_min = 0.5
+
+# share of a running relative's fear the others who see it take (0: none) (0 to 1)
+herd_fear_share = 0.5

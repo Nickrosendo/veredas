@@ -385,6 +385,10 @@ Settings settings_default(void)
         .prey_smell_cells = 12,
         .digest_rest_ticks = 150,
         .digest_rest_cut = 0.6f,
+        .herd_cells = 16,
+        .herd_kin = 0.2f,
+        .herd_fear_min = 0.5f,
+        .herd_fear_share = 0.5f,
     };
     return s;
 }
@@ -704,6 +708,13 @@ static const SettingInfo TABLE[] = {
     INT_ROW(digest_rest_ticks, 0, 65535, "ticks after a meal a hunter rests cheaply"),
     FLOAT_ROW(digest_rest_cut, 0, 1, "share of resting upkeep a full meat gene saves "
                                      "while digesting"),
+    INT_ROW(herd_cells, 0, 32, "how far at most a creature senses its relatives "
+                               "(0: no herd sense)"),
+    FLOAT_ROW(herd_kin, 0, 1, "kinship from which another counts as one of its herd"),
+    FLOAT_ROW(herd_fear_min, 0, 1, "fear from which a relative seen running scares "
+                                   "the others"),
+    FLOAT_ROW(herd_fear_share, 0, 1, "share of a running relative's fear the others "
+                                     "who see it take (0: none)"),
 };
 
 int settings_count(void)

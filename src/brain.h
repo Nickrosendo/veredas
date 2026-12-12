@@ -61,7 +61,7 @@ enum {
  * views: view k's value j is at SENSE_VIEWS + k * VIEW_VALUES + j. After the
  * views come the drives, then the memory values, the last ones between -1 and 1.
  * The neural network has one input per sense, so its NET_IN must equal
- * SENSE_COUNT (78). An enum value may be set from earlier ones, and the next
+ * SENSE_COUNT (86). An enum value may be set from earlier ones, and the next
  * goes on counting from there. */
 enum {
     SENSE_ENERGY,
@@ -165,6 +165,18 @@ enum {
     SENSE_PREY_AHEAD,
     SENSE_PREY_RIGHT,
     SENSE_PREY_NEAR,
+    /* The herd (the engaging animals plan, step 3): its relatives (kinship at
+     * herd_kin or more, its wider family line) on its own ground or water or in its own air, out to
+     * herd_reach cells (creature_herd_reach), each counting more the nearer
+     * it is, 1 - cells / (reach + 1). Which way the ones two cells away or
+     * more mostly lie, as SENSE_PREY_ reads, at their summed weight, 1 at
+     * most: in the middle of a group they lie all round, so the pull is gone.
+     * And how many it sees, 8 or more reading 1. A meat-eater feels its own
+     * relatives the same way, so packs are free to evolve too. */
+    SENSE_HERD_LEFT,
+    SENSE_HERD_AHEAD,
+    SENSE_HERD_RIGHT,
+    SENSE_HERD_COUNT,
     SENSE_MEMORY,
     SENSE_COUNT = SENSE_MEMORY + MEMORY_VALUES
 };

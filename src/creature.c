@@ -1279,6 +1279,90 @@ static void sense_prey(const World *w, const Pool *p, const Creature *c,
                  strength * hunger, out, SENSE_PREY_LEFT);
 }
 
+int creature_herd_reach(const Creature *c, float light, const Settings *s)
+{
+    if (s->herd_cells <= 0) {
+        return 0;
+    }
+    /* As far as its views still see (VIEW_REACH sights), herd_cells at most. */
+    float seen = (float)creature_sight_now(c, light, s) * VIEW_REACH;
+    int reach = (int)(seen + 0.5f);
+    return reach < s->herd_cells ? reach : s->herd_cells;
+}
+
+/* The SENSE_HERD_ senses (brain.h), and the fear of a relative seen running
+ * (herd_fear_share): one look over the square around c on its own grid. */
+static void sense_herd(const World *w, const Pool *p, const Creature *c,
+                       const Settings *s, Senses *out)
+{
+    int reach = creature_herd_reach(c, p->light, s);
+    if (reach <= 0) {
+        return;
+    }
+    const int32_t *grid = creature_grid(w, c);
+    float sum = 0.0f, sum_x = 0.0f, sum_y = 0.0f;
+    int seen = 0;
+    float fear = 0.0f; /* the most scared relative's, and of where */
+    int fear_x = 0, fear_y = 0;
+    for (int dy = -reach; dy <= reach; dy++) {
+        for (int dx = -reach; dx <= reach; dx++) {
+            if (dx == 0 && dy == 0) {
+                continue;
+            }
+            int slot = grid[world_idx(w, c->x + dx, c->y + dy)];
+            if (slot < 0) {
+                continue;
+            }
+            const Creature *o = &p->items[slot];
+            /* o == c only on a map smaller than the square, wrapped round. */
+            if (o == c || !o->alive || pool_kinship(p, c, o) < s->herd_kin) {
+                continue;
+            }
+            seen++;
+            /* A relative running from an attack: the same tie rule as a call
+             * (hear_one), so the lower place wins between two equally scared. */
+            if (s->herd_fear_share > 0.0f && o->danger >= s->herd_fear_min &&
+                (o->danger > fear ||
+                 (o->danger == fear &&
+                  (o->danger_y < fear_y ||
+                   (o->danger_y == fear_y && o->danger_x < fear_x))))) {
+                fear = o->danger;
+                fear_x = o->danger_x;
+                fear_y = o->danger_y;
+            }
+            int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+            int cells = ax > ay ? ax : ay;
+            if (cells < 2) {
+                continue; /* beside it already: no pull from this one */
+            }
+            float weight = 1.0f - (float)cells / (float)(reach + 1);
+            sum += weight;
+            sum_x += weight * (float)dx;
+            sum_y += weight * (float)dy;
+        }
+    }
+    out->v[SENSE_HERD_COUNT] = seen >= 8 ? 1.0f : (float)seen / 8.0f;
+    float passed = fear * s->herd_fear_share;
+    if (passed > out->warned) {
+        out->warned = passed;
+        out->warned_x = fear_x;
+        out->warned_y = fear_y;
+    }
+    if (sum <= 0.0f) {
+        return;
+    }
+    /* Rounded away from 0 by hand, as in sense_prey. */
+    float mx = sum_x / sum, my = sum_y / sum;
+    int tx = (int)(mx < 0.0f ? mx - 0.5f : mx + 0.5f);
+    int ty = (int)(my < 0.0f ? my - 0.5f : my + 0.5f);
+    if (tx == 0 && ty == 0) {
+        return; /* they lie all round it: it is in the middle already */
+    }
+    float strength = sum < 1.0f ? sum : 1.0f;
+    sense_toward(w, c, world_wrap(c->x + tx, w->w), world_wrap(c->y + ty, w->h),
+                 strength, out, SENSE_HERD_LEFT);
+}
+
 /* SENSE_TIRED and the SENSE_HOME_ senses (B8). */
 static void sense_tired_home(const World *w, const Creature *c, const Settings *s,
                              Senses *out)
@@ -1439,6 +1523,7 @@ static void sense_all(const World *w, const Pool *p, int idx,
     sense_neighbours(w, p, c, s, out);
     sense_prey(w, p, c, s, out->v[SENSE_HUNGER], out);
     hear_calls(w, p, c, s, out);
+    sense_herd(w, p, c, s, out); /* after the calls: it may raise their warning */
 
     BiteChoice bite = creature_bite_choice(w, p, idx, s);
     out->v[SENSE_REACH_FOOD] = bite.kind != BITE_NOTHING ? 1.0f : 0.0f;
