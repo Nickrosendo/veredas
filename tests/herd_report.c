@@ -14,10 +14,13 @@
  * Two circles of relatives, fixed here so that both rules are measured alike:
  * close family, kinship CLOSE (0.5, kin_sense: what the animals feel as
  * family in SENSE_KIN_NEAR), and the family line, kinship LINE (0.2, rules
- * 16's herd_kin). "A relative" below is of the family line.
+ * 16's herd_kin). And a herd-mate: of the family line, or looking alike
+ * (genome_body_likeness at ALIKE, 0.75, or more: about 90 look-alikes each at
+ * year 20 on seed 1, against 17 of the family line). "A herd-mate" below is
+ * either; groups, holding and fleeing together count herd-mates.
  *
- * NEAR: every SAMPLE ticks, the share with a relative within NEAR cells on its
- *   own grid; the same for close family, and for a member of its own lineage
+ * NEAR: every SAMPLE ticks, the share with a herd-mate within NEAR cells on
+ *   its own grid; the same for a relative, for close family, and for a member of its own lineage
  *   (the family name the card shows: the fault list's 73 to 85 % alone was
  *   measured this way).
  * GROUP: the same samples, the plant-eaters linked to relatives within LINK
@@ -45,6 +48,7 @@
 #define SAMPLE 5
 #define CLOSE 0.5f
 #define LINE 0.2f
+#define ALIKE 0.75f
 
 /* The larger of the two wrapped distances: the steps between two cells. */
 static int steps_between(const World *w, const Creature *a, const Creature *b)
@@ -113,6 +117,7 @@ int main(int argc, char **argv)
         return 1;
     }
     double samples = 0, eaters_seen = 0, kin_near = 0, close_near = 0, line_near = 0;
+    double mate_near = 0;
     double group_weighted = 0, in_threes = 0;
     long median_hist[64] = {0};
     double runs = 0, run_ticks = 0;
@@ -153,7 +158,8 @@ int main(int argc, char **argv)
             eater_ticks++;
             crowd_sum += creature_crowd_cost(w, c, &s.set);
             const int32_t *grid = creature_grid(w, c);
-            bool kin = false, close = false, line = false, together = false;
+            bool kin = false, mate = false, close = false, line = false;
+            bool together = false;
             for (int dy = -NEAR; dy <= NEAR; dy++) {
                 for (int dx = -NEAR; dx <= NEAR; dx++) {
                     int j = grid[world_idx(w, c->x + dx, c->y + dy)];
@@ -162,8 +168,10 @@ int main(int argc, char **argv)
                     }
                     const Creature *o = &s.pool.items[j];
                     float kinship = pool_kinship(&s.pool, c, o);
-                    bool rel = kinship >= LINE;
-                    kin = kin || rel;
+                    kin = kin || kinship >= LINE;
+                    bool rel = kinship >= LINE ||
+                               genome_body_likeness(&c->genome, &o->genome) >= ALIKE;
+                    mate = mate || rel;
                     close = close || kinship >= CLOSE;
                     line = line || o->lineage == c->lineage;
                     if (rel && fled[i] && fled[j] && o->heading == c->heading) {
@@ -182,7 +190,7 @@ int main(int argc, char **argv)
                 flee_together += together;
             }
             /* The unbroken stretch with a relative near, per animal. */
-            if (kin) {
+            if (mate) {
                 if (run_id[i] != c->id) {
                     run_id[i] = c->id;
                     run_from[i] = t;
@@ -207,6 +215,7 @@ int main(int argc, char **argv)
             if (sample) {
                 eaters_seen++;
                 kin_near += kin;
+                mate_near += mate;
                 close_near += close;
                 line_near += line;
             }
@@ -231,7 +240,8 @@ int main(int argc, char **argv)
      * alive anywhere, the share with none, and how far the nearest is, for
      * kinship CLOSE, 0.3 and LINE, and for the same family name. */
     const float circle[3] = {CLOSE, 0.3f, LINE};
-    for (int k = 0; k < 4; k++) {
+    const float alike[3] = {0.7f, 0.75f, 0.8f};
+    for (int k = 0; k < 7; k++) {
         double rel_sum = 0, rel_none = 0, nearest_sum = 0, with_rel = 0, counted = 0;
         double within10 = 0;
         for (int i = 0; i < cap; i++) {
@@ -246,8 +256,10 @@ int main(int argc, char **argv)
                 if (j == i || !eater(o)) {
                     continue;
                 }
-                bool is = k < 3 ? pool_kinship(&s.pool, c, o) >= circle[k]
-                                : o->lineage == c->lineage;
+                bool is = k < 3   ? pool_kinship(&s.pool, c, o) >= circle[k]
+                          : k == 3 ? o->lineage == c->lineage
+                                   : genome_body_likeness(&c->genome, &o->genome) >=
+                                         alike[k - 4];
                 if (!is) {
                     continue;
                 }
@@ -265,7 +277,8 @@ int main(int argc, char **argv)
         }
         double n = counted > 0 ? counted : 1;
         printf("KIN %s %.2f: relatives_each %.2f none %.1f nearest %.1f within10 %.1f\n",
-               k < 3 ? "kinship" : "lineage", k < 3 ? circle[k] : 0.0f, rel_sum / n,
+               k < 3 ? "kinship" : k == 3 ? "lineage" : "alike",
+               k < 3 ? circle[k] : k == 3 ? 0.0f : alike[k - 4], rel_sum / n,
                100.0 * rel_none / n, with_rel > 0 ? nearest_sum / with_rel : 0.0,
                100.0 * within10 / n);
     }
@@ -280,11 +293,11 @@ int main(int argc, char **argv)
         }
     }
     double tk = ticks > 0 ? ticks : 1;
-    printf("HERD seed %ld near_kin %.1f near_close %.1f near_line %.1f group_mean %.2f "
+    printf("HERD seed %ld near_mate %.1f near_kin %.1f near_close %.1f near_line %.1f group_mean %.2f "
            "group_median %d in_3plus %.1f hold %.1f flee_share %.2f "
            "flee_together %.1f together_per_1000 %.2f alive %.0f eaters %.0f "
            "hunters %.1f crowd %.4f\n",
-           seed, 100.0 * kin_near / e, 100.0 * close_near / e, 100.0 * line_near / e, group_weighted / e,
+           seed, 100.0 * mate_near / e, 100.0 * kin_near / e, 100.0 * close_near / e, 100.0 * line_near / e, group_weighted / e,
            median, 100.0 * in_threes / e, runs > 0 ? run_ticks / runs : 0.0,
            100.0 * flee_ticks / (eater_ticks > 0 ? eater_ticks : 1),
            100.0 * flee_together / (flee_ticks > 0 ? flee_ticks : 1),
