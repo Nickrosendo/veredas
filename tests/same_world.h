@@ -39,7 +39,7 @@
  * this machine's from its own test run, GitHub's two read from run
  * 48354299691's log. This machine's re-pinned for the herd (rules 16,
  * 2026-12-11) from its own test run; GitHub's two not read yet. */
-#define SAME_WORLD_MATHS 0x42cfc423f88410f9ULL
+#define SAME_WORLD_MATHS 0xf63064e653697358ULL
 #define SAME_WORLD_MATHS_CI 0x042e6ebae7a92418ULL
 #define SAME_WORLD_MATHS_WINDOWS 0x760f950fb4addee3ULL
 
@@ -55,10 +55,11 @@
  * 2026-12-01 to 03): rules 12's world, 114 animals growing to 159; GitHub's
  * Linux (gcc and clang alike) and Windows numbers for it read from run
  * 47125495872's log. */
-/* This machine's re-pinned for the herd (rules 16, 2026-12-11): 83 animals
- * growing to 108; soaring's was 0xb7add5c88bc0cbbd. GitHub's two not read
+/* This machine's re-pinned for the herd (rules 16, 2026-12-11): 84 animals
+ * growing to 86 with the family bond and look-alikes (0xd2db960fd51175d5
+ * before them); soaring's was 0xb7add5c88bc0cbbd. GitHub's two not read
  * yet: they fail there until a run gives them. */
-#define SEED_4_96X54 0xd2db960fd51175d5ULL
+#define SEED_4_96X54 0x651df8edcdf7333cULL
 #define SEED_4_96X54_CI 0x2deffc4580f83d65ULL
 #define SEED_4_96X54_WINDOWS 0xf1e584916bba8b16ULL
 

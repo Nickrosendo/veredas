@@ -387,6 +387,8 @@ Settings settings_default(void)
         .digest_rest_cut = 0.6f,
         .herd_cells = 16,
         .herd_kin = 0.2f,
+        .herd_alike = 0.75f,
+        .family_bond = 0.5f,
         .herd_fear_min = 0.5f,
         .herd_fear_share = 0.5f,
     };
@@ -711,6 +713,10 @@ static const SettingInfo TABLE[] = {
     INT_ROW(herd_cells, 0, 32, "how far at most a creature senses its relatives "
                                "(0: no herd sense)"),
     FLOAT_ROW(herd_kin, 0, 1, "kinship from which another counts as one of its herd"),
+    FLOAT_ROW(herd_alike, 0, 2, "body likeness from which another counts as one of its "
+                                "herd (above 1: family only)"),
+    FLOAT_ROW(family_bond, 0, 1, "share of a young one's pull to its mother a grown "
+                                 "one keeps (0: none)"),
     FLOAT_ROW(herd_fear_min, 0, 1, "fear from which a relative seen running scares "
                                    "the others"),
     FLOAT_ROW(herd_fear_share, 0, 1, "share of a running relative's fear the others "

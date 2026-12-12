@@ -701,6 +701,12 @@ herd_cells = 16
 # kinship from which another counts as one of its herd (0 to 1)
 herd_kin = 0.2
 
+# body likeness from which another counts as one of its herd (above 1: family only) (0 to 2)
+herd_alike = 0.75
+
+# share of a young one's pull to its mother a grown one keeps (0: none) (0 to 1)
+family_bond = 0.5
+
 # fear from which a relative seen running scares the others (0 to 1)
 herd_fear_min = 0.5
 

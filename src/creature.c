@@ -1201,8 +1201,11 @@ static int sense_toward(const World *w, const Creature *c, int tx, int ty,
 static void sense_mother(const World *w, const Pool *p, const Creature *c,
                          const Settings *s, Senses *out)
 {
+    /* Grown up (rules 16, the family bond), it still feels her, at
+     * family_bond of a young one's pull; with the bond at 0 not at all. */
+    bool grown = c->age >= (uint32_t)s->mate_age;
     if (c->mother_slot < 0 || c->mother_slot >= p->capacity ||
-        c->age >= (uint32_t)s->mate_age) {
+        (grown && s->family_bond <= 0.0f)) {
         return;
     }
     const Creature *m = &p->items[c->mother_slot];
@@ -1215,7 +1218,8 @@ static void sense_mother(const World *w, const Pool *p, const Creature *c,
                                                           : (dy < 0 ? -dy : dy);
     out->v[SENSE_MOTHER_NEAR] = clamp01(1.0f - (float)cells / 16.0f);
     if (cells > 1) {
-        sense_toward(w, c, m->x, m->y, 1.0f, out, SENSE_MOTHER_LEFT);
+        sense_toward(w, c, m->x, m->y, grown ? s->family_bond : 1.0f, out,
+                     SENSE_MOTHER_LEFT);
     }
 }
 
@@ -1300,7 +1304,11 @@ static void sense_herd(const World *w, const Pool *p, const Creature *c,
         return;
     }
     const int32_t *grid = creature_grid(w, c);
-    float sum = 0.0f, sum_x = 0.0f, sum_y = 0.0f;
+    /* sum: the pull's strength, each counting 1 - cells / (reach + 1). The
+     * way: the middle weighted by 1 / cells squared, so the nearest decide it
+     * (2026-12-11: weighted like the strength, the middle of look-alikes
+     * scattered all round was often empty ground, and groups did not close). */
+    float sum = 0.0f, near_sum = 0.0f, sum_x = 0.0f, sum_y = 0.0f;
     int seen = 0;
     float fear = 0.0f; /* the most scared relative's, and of where */
     int fear_x = 0, fear_y = 0;
@@ -1314,8 +1322,12 @@ static void sense_herd(const World *w, const Pool *p, const Creature *c,
                 continue;
             }
             const Creature *o = &p->items[slot];
-            /* o == c only on a map smaller than the square, wrapped round. */
-            if (o == c || !o->alive || pool_kinship(p, c, o) < s->herd_kin) {
+            /* o == c only on a map smaller than the square, wrapped round.
+             * One of its herd: of its family line, or looking like it (the
+             * cheap test first: a few body genes against the whole genome). */
+            if (o == c || !o->alive ||
+                (genome_body_likeness(&c->genome, &o->genome) < s->herd_alike &&
+                 pool_kinship(p, c, o) < s->herd_kin)) {
                 continue;
             }
             seen++;
@@ -1335,8 +1347,9 @@ static void sense_herd(const World *w, const Pool *p, const Creature *c,
             if (cells < 2) {
                 continue; /* beside it already: no pull from this one */
             }
-            float weight = 1.0f - (float)cells / (float)(reach + 1);
-            sum += weight;
+            sum += 1.0f - (float)cells / (float)(reach + 1);
+            float weight = 1.0f / (float)(cells * cells);
+            near_sum += weight;
             sum_x += weight * (float)dx;
             sum_y += weight * (float)dy;
         }
@@ -1352,7 +1365,7 @@ static void sense_herd(const World *w, const Pool *p, const Creature *c,
         return;
     }
     /* Rounded away from 0 by hand, as in sense_prey. */
-    float mx = sum_x / sum, my = sum_y / sum;
+    float mx = sum_x / near_sum, my = sum_y / near_sum;
     int tx = (int)(mx < 0.0f ? mx - 0.5f : mx + 0.5f);
     int ty = (int)(my < 0.0f ? my - 0.5f : my + 0.5f);
     if (tx == 0 && ty == 0) {
@@ -1361,6 +1374,16 @@ static void sense_herd(const World *w, const Pool *p, const Creature *c,
     float strength = sum < 1.0f ? sum : 1.0f;
     sense_toward(w, c, world_wrap(c->x + tx, w->w), world_wrap(c->y + ty, w->h),
                  strength, out, SENSE_HERD_LEFT);
+    /* Behind it, sense_toward gives none of the three. For the herd that is
+     * the way it is leaving them, so it reads on the side they lean to (the
+     * right when straight behind): it turns round to them (2026-12-11:
+     * without it, an animal walking away from its group felt nothing). */
+    if (out->v[SENSE_HERD_LEFT] == 0.0f && out->v[SENSE_HERD_AHEAD] == 0.0f &&
+        out->v[SENSE_HERD_RIGHT] == 0.0f) {
+        uint8_t right = turned(c->heading, 1);
+        int side = tx * STEP_X[right] + ty * STEP_Y[right];
+        out->v[side < 0 ? SENSE_HERD_LEFT : SENSE_HERD_RIGHT] = strength;
+    }
 }
 
 /* SENSE_TIRED and the SENSE_HOME_ senses (B8). */

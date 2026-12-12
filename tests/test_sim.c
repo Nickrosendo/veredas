@@ -112,10 +112,10 @@
  * that spare only close relatives and smell anyone else (rules 15); then
  * soaring: flyers' steps in the air cheaper and quicker by their wings (the
  * sky hunting study, 2026-12-09); then the herd: a sense of which way
- * relatives lie and a pull towards them, and fear passed on by sight (rules
- * 16, 2026-12-11).
+ * relatives lie and a pull towards them, and fear passed on by sight, the
+ * family bond and herds of look-alikes (rules 16, 2026-12-11).
  */
-#define SEED_7_AFTER_500 0x42cfc423f88410f9ULL
+#define SEED_7_AFTER_500 0xf63064e653697358ULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
  * (found 2026-11-19: the runner image changed, and the old code's pin failed

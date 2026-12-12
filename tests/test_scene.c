@@ -604,8 +604,8 @@ static void test_known_world_pixels(void)
          * it: another world, with no small dark animal standing at Normal, so the
          * same four numbers as the herd alone; no drawing file changed. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0x6ca7ed8267dce72du, 0x2a0b5cf1cd2ffa13u,
-            0xfac4d2c9975236bcu, 0xc6ec315359d3ab0du,
+            0x6d08affcdffdc4a9u, 0x8604135d94792df0u,
+            0xc233b07e47cf0489u, 0x06d409cfb7650705u,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1680,7 +1680,7 @@ static void test_underwater_pixels(void)
      * Soaring (2026-12-09): another world; no drawing file changed. The herd
      * (rules 16, 2026-12-11): another world; no drawing file changed. */
     static const uint64_t EXPECTED[3] = {
-        0xa8785cb951e96890u, 0xcf4ce8df440bb363u, 0x637f05aa5b7f4f08u,
+        0xfc5e1773792b2aeeu, 0x51a32e187ad96d5bu, 0x6d1545e4c5544019u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -3002,7 +3002,7 @@ static void test_sky_pixels(void)
      * no drawing file changed. The herd (rules 16, 2026-12-11): another
      * world; no drawing file changed. */
     static const uint64_t EXPECTED[3] = {
-        0x8c1db826b39f9792u, 0x5310d8252470b7cfu, 0x4c2acc6dec93e59u,
+        0x4c2fb1a94fa385dcu, 0x99262220bebe5ba6u, 0x4ec68bc6191d0c0bu,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {

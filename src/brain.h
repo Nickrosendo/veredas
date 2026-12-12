@@ -126,7 +126,9 @@ enum {
      * mother is alive: which way she lies, the way SENSE_PLACE_ reads, 1 on
      * the one of left, ahead and right she lies most towards (none within a
      * step of her), and how near, 1 - cells / 16, stopping at 0. All 0 for an
-     * adult or an orphan. */
+     * orphan. A grown one (rules 16, the family bond) feels the way at
+     * family_bond instead of 1, and the nearness the same; all 0 with the bond
+     * at 0. */
     SENSE_MOTHER_LEFT,
     SENSE_MOTHER_AHEAD,
     SENSE_MOTHER_RIGHT,
@@ -169,8 +171,11 @@ enum {
      * herd_kin or more, its wider family line) on its own ground or water or in its own air, out to
      * herd_reach cells (creature_herd_reach), each counting more the nearer
      * it is, 1 - cells / (reach + 1). Which way the ones two cells away or
-     * more mostly lie, as SENSE_PREY_ reads, at their summed weight, 1 at
+     * more mostly lie, the nearest counting most (their middle weighted by 1 /
+     * cells squared), as SENSE_PREY_ reads, at their summed weight, 1 at
      * most: in the middle of a group they lie all round, so the pull is gone.
+     * Unlike SENSE_PREY_, behind it they read on the side they lean to, the
+     * right when straight behind, so it turns back to them.
      * And how many it sees, 8 or more reading 1. A meat-eater feels its own
      * relatives the same way, so packs are free to evolve too. */
     SENSE_HERD_LEFT,

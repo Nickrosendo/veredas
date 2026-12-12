@@ -4646,8 +4646,14 @@ static void test_mother_senses(void)
     c->heading = HEADING_EAST; /* she is now to its left */
     creature_sense(&w, &p, kid, &s, &in);
     CHECK(in.v[SENSE_MOTHER_LEFT] == 1.0f && in.v[SENSE_MOTHER_AHEAD] == 0.0f);
-    /* Grown up: no mother sense. */
+    /* Grown up: the family bond, at family_bond of the pull, and the
+     * nearness as before (rules 16). */
     c->age = (uint32_t)s.mate_age;
+    creature_sense(&w, &p, kid, &s, &in);
+    CHECK(near(in.v[SENSE_MOTHER_LEFT], s.family_bond));
+    CHECK(near(in.v[SENSE_MOTHER_NEAR], 1.0f - 5.0f / 16.0f));
+    /* With the bond at 0: no mother sense, as before rules 16. */
+    s.family_bond = 0.0f;
     creature_sense(&w, &p, kid, &s, &in);
     CHECK(in.v[SENSE_MOTHER_LEFT] == 0.0f && in.v[SENSE_MOTHER_NEAR] == 0.0f);
     /* Young, but her slot holds someone else: an orphan. */
@@ -4690,12 +4696,25 @@ static void test_herd_senses(void)
     c->heading = HEADING_EAST; /* the relative is now to its left */
     creature_sense(&w, &p, me, &s, &in);
     CHECK(near(in.v[SENSE_HERD_LEFT], weight) && in.v[SENSE_HERD_AHEAD] == 0.0f);
+    c->heading = HEADING_SOUTH; /* straight behind: read on the right */
+    creature_sense(&w, &p, me, &s, &in);
+    CHECK(near(in.v[SENSE_HERD_RIGHT], weight) && in.v[SENSE_HERD_LEFT] == 0.0f);
+    c->heading = HEADING_EAST;
     /* A stranger instead: nothing. */
     for (int i = 0; i < GENOME_LEN; i++) {
         p.items[kin].genome.g[i] += 0.3f; /* every gene far from its own */
     }
     creature_sense(&w, &p, me, &s, &in);
     CHECK(in.v[SENSE_HERD_LEFT] == 0.0f && in.v[SENSE_HERD_COUNT] == 0.0f);
+    /* A stranger that looks like it: one of its herd too. */
+    for (int i = 0; i < GENE_TRAITS; i++) {
+        p.items[kin].genome.g[i] = c->genome.g[i];
+    }
+    creature_sense(&w, &p, me, &s, &in);
+    CHECK(near(in.v[SENSE_HERD_LEFT], weight));
+    s.herd_alike = 1.5f; /* family only */
+    creature_sense(&w, &p, me, &s, &in);
+    CHECK(in.v[SENSE_HERD_LEFT] == 0.0f);
     /* A relative beside it (the stranger still there): counted, no pull. */
     kin = spawn(&p, &w, 31, 30);
     p.items[kin].genome = c->genome;

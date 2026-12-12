@@ -631,6 +631,17 @@ typedef struct {
      * there is nobody to gather with. At 0.2 it has about 14, its wider
      * family line. */
     float herd_kin;
+    /* Or looking like it: body likeness (genome_body_likeness, the
+     * VIEW_ALIKE value) at herd_alike or more, so a herd can be one kind of
+     * animal, not only one family. At year 20 a plant-eater has about 90
+     * such look-alikes at 0.75, 11 at 0.8, nearly everyone at 0.7. Above 1:
+     * family only. */
+    float herd_alike;
+    /* The family bond (rules 16): a grown young (at mate_age or older) still
+     * feels which way its living mother is (SENSE_MOTHER_, brain.h), at
+     * family_bond of a young one's pull, so lines stay together and herds
+     * grow from families. 0: the sense ends at mate_age, as before. */
+    float family_bond;
     float herd_fear_min;
     float herd_fear_share;
     /* The followed creature's quiet help (rules 15): while the player follows
