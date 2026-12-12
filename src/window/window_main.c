@@ -96,7 +96,10 @@ _Static_assert((int)PLAYLOG_LEVELS == (int)LEVEL_COUNT &&
  * (Tasks 5 and 6): a fight on land, one at sea held in jaws, one from the sky
  * held in talons, each just as a hit lands; and a body lying where it fell. */
 enum { UNTIL_NONE, UNTIL_POUNCE, UNTIL_GIANT, UNTIL_FIGHT, UNTIL_SEA_FIGHT,
-       UNTIL_SKY_FIGHT, UNTIL_FALL, UNTIL_STANCE, UNTIL_AIR_HURT };
+       UNTIL_SKY_FIGHT, UNTIL_FALL, UNTIL_STANCE, UNTIL_AIR_HURT,
+       /* The body tells the story (the engaging-animals plan, step 2). */
+       UNTIL_HUNGRY, UNTIL_HURT, UNTIL_OLD, UNTIL_YOUNG, UNTIL_SLEEP, UNTIL_WAKE,
+       UNTIL_ALERT, UNTIL_MATE };
 #define UNTIL_MAX_FRAMES (30L * 60 * FRAMES_PER_SECOND)
 #define WINDOW_W 1280
 #define WINDOW_H 720
@@ -163,7 +166,11 @@ static const char WINDOW_USAGE[] =
     "                    body lying where it fell), then follow it and stop;\n"
     "                    fight:wolf and the like wait for that species only;\n"
     "                    stance (two fighters between hits) and airhurt (a\n"
-    "                    flyer up in the air still flinching) take one too\n"
+    "                    flyer up in the air still flinching) take one too;\n"
+    "                    hungry, hurt, old and young (a land animal walking\n"
+    "                    that shows it fully), sleep and wake (one lying\n"
+    "                    down or getting up), alert (one standing that fears\n"
+    "                    an attack) and mate (one courting) follow the largest\n"
     "  --after N         with --until: go on N frames more, following it\n"
     "  --record PATH     with --frames: write every frame there, PPM pictures\n"
     "                    one after another, for a video tool to read\n"
@@ -2672,6 +2679,25 @@ static bool frame_needs_drawing(App *a)
     return needed;
 }
 
+/* The moments of the body (step 2), which name no species: the UNTIL_ value
+ * of `name` in *until, or false. */
+static bool body_moment(const char *name, int *until)
+{
+    static const struct {
+        const char *name;
+        int until;
+    } MOMENTS[] = {{"hungry", UNTIL_HUNGRY}, {"hurt", UNTIL_HURT}, {"old", UNTIL_OLD},
+                   {"young", UNTIL_YOUNG},   {"sleep", UNTIL_SLEEP}, {"wake", UNTIL_WAKE},
+                   {"alert", UNTIL_ALERT},   {"mate", UNTIL_MATE}};
+    for (size_t k = 0; k < sizeof MOMENTS / sizeof MOMENTS[0]; k++) {
+        if (strcmp(name, MOMENTS[k].name) == 0) {
+            *until = MOMENTS[k].until;
+            return true;
+        }
+    }
+    return false;
+}
+
 /* The --until moment with this name; false when there is none. A fight or a
  * fall may name a species after a colon, "fight:wolf", put in *species (-1
  * when none is named): for pictures of one species' fight clips. */
@@ -2692,7 +2718,9 @@ static bool until_from_name(const char *text, int *until, int *species)
                 *species = i;
             }
         }
-        if (*species < 0 || strcmp(name, "pounce") == 0 || strcmp(name, "giant") == 0) {
+        int body;
+        if (*species < 0 || strcmp(name, "pounce") == 0 || strcmp(name, "giant") == 0 ||
+            body_moment(name, &body)) {
             return false;
         }
     }
@@ -2712,7 +2740,7 @@ static bool until_from_name(const char *text, int *until, int *species)
         *until = UNTIL_STANCE;
     } else if (strcmp(name, "airhurt") == 0) {
         *until = UNTIL_AIR_HURT;
-    } else {
+    } else if (!body_moment(name, until)) {
         return false;
     }
     return true;
@@ -2860,6 +2888,68 @@ static int air_hurt_slot(const App *a)
     return best;
 }
 
+/* Whether the creature in `slot` fits the body moment a->until: a land
+ * animal on dry ground (soil: one wading is half hidden), and then for
+ * hungry, hurt, old and young walking (or running) and showing it fully (anim_hunger and the rest at 1); sleep and
+ * wake, its sleep clip begun or ended within the last 100 body ms; alert,
+ * standing still while an attack it noticed still frightens it (danger above
+ * a half); mate, courting another (court_ticks above 0) or mating now. */
+static bool body_fits(const App *a, int slot)
+{
+    const Sim *s = screen_world(a);
+    const AnimSlot *m = &a->scene.anim.slots[slot];
+    const Creature *c = &s->pool.items[slot];
+    if (!c->alive || m->id != c->id || !m->seen || c->up > 0 ||
+        creature_habitat(c) != HABITAT_LAND || creature_sea_body(c) ||
+        s->world.terrain[c->y * s->world.w + c->x] != TERRAIN_SOIL) {
+        return false;
+    }
+    uint64_t now = a->scene.body_ms;
+    bool moving = (m->from_x != m->x || m->from_y != m->y) &&
+                  (float)(s->tick - m->moved_tick) < m->move_ticks;
+    bool clip_new = now >= m->clip_ms && now - m->clip_ms < 100;
+    switch (a->until) {
+    case UNTIL_HUNGRY:
+        return moving && anim_hunger(c, &s->set) >= 1.0f;
+    case UNTIL_HURT:
+        return moving && anim_hurt(c, &s->set) >= 1.0f;
+    case UNTIL_OLD:
+        return moving && anim_old(c, &s->set) >= 1.0f;
+    case UNTIL_YOUNG:
+        return moving && anim_youth(c) >= 1.0f;
+    case UNTIL_SLEEP:
+        return clip_new && m->clip == ACTION_SLEEP;
+    case UNTIL_WAKE:
+        return clip_new && m->prev_clip == ACTION_SLEEP && m->clip != ACTION_SLEEP;
+    case UNTIL_ALERT:
+        return !moving && c->danger > 0.5f && c->current.kind != ACT_SLEEP;
+    case UNTIL_MATE:
+        return c->court_ticks > 0 || c->current.kind == ACT_MATE;
+    default:
+        return false;
+    }
+}
+
+/* For the body moments: the largest animal that fits (body_fits), as a pool
+ * slot, or -1. */
+static int body_slot(const App *a)
+{
+    const Sim *s = screen_world(a);
+    int best = -1;
+    float best_size = 0.0f;
+    for (int i = 0; i < a->scene.anim.capacity && i < s->pool.capacity; i++) {
+        if (!body_fits(a, i)) {
+            continue;
+        }
+        float size = creature_size(&s->pool.items[i], &s->set);
+        if (size > best_size) {
+            best_size = size;
+            best = i;
+        }
+    }
+    return best;
+}
+
 /* For --until fall: a body on the ground lying still where it fell (not
  * falling, not fading), the largest; its place in *x, *y and who it was in
  * *id. */
@@ -2907,6 +2997,9 @@ static int until_subject(const App *a)
     }
     if (a->until == UNTIL_AIR_HURT) {
         return air_hurt_slot(a);
+    }
+    if (a->until >= UNTIL_HUNGRY) {
+        return body_slot(a);
     }
     if (!a->giant_told) {
         return -1;
@@ -3495,7 +3588,8 @@ int main(int argc, char **argv)
     int until_species = -1;
     if (opt.until_name != NULL && !until_from_name(opt.until_name, &until, &until_species)) {
         platform_error("--until needs pounce, giant, fight, seafight, skyfight, fall"
-                       ", stance or airhurt (the last six may end in :SPECIES)");
+                       ", stance, airhurt (the last six may end in :SPECIES), hungry,"
+                       " hurt, old, young, sleep, wake, alert or mate");
         return EXIT_USAGE;
     }
     if (until != UNTIL_NONE && opt.frames == 0) {

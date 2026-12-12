@@ -10,6 +10,7 @@
 #include <stdint.h>
 
 #include "sim.h"
+#include "shape.h" /* Shape */
 
 /* How long a newborn takes to grow to full size on screen, in ticks. */
 #define ANIM_POP_TICKS 8
@@ -29,6 +30,19 @@
 /* A hit in a fight (the longer fights plan, Task 6): the strike on one side
  * and the flinch on the other both play out within this many body ms. */
 #define ANIM_EXCHANGE_MS 500u
+
+/* Lying down and getting up (step 2): a sleep begins with the legs folding
+ * and the body sinking for ANIM_LIE_DOWN_MS, and ends with the body rising
+ * for ANIM_STAND_UP_MS. */
+#define ANIM_LIE_DOWN_MS 900u
+#define ANIM_STAND_UP_MS 600u
+/* How long the head takes to lean to something it looks at. */
+#define ANIM_LEAN_MS 300u
+/* What a standing animal looks at, most pressing first: an attack it
+ * noticed, the one it courts, food it remembers while hungry. */
+enum { ANIM_LOOK_NONE, ANIM_LOOK_THREAT, ANIM_LOOK_MATE, ANIM_LOOK_FOOD };
+/* Danger (Creature.danger) above this makes it look at where the attack was. */
+#define ANIM_ALERT_DANGER 0.3f
 
 /* What a fighter's mouth is doing. The rules have no such bite, so this
  * value belongs to the drawing side, after the rules' own values. */
@@ -90,6 +104,15 @@ typedef struct {
      * plan, A2). Worked out once a frame by anim_update. */
     int8_t clip;
     uint64_t clip_ms;
+    /* The clip it showed before that one (-1 for none): a sleep just ended
+     * stands up (the engaging-animals plan, step 2). */
+    int8_t prev_clip;
+    /* What it looks at while standing (an ANIM_LOOK_ value), the cell, and
+     * the body time it began looking there: the head leans in over
+     * ANIM_LEAN_MS and the body turns to it (step 2). */
+    int8_t look;
+    int32_t look_x, look_y;
+    uint64_t look_ms;
     /* Its move started from standing (still for ANIM_EASE_STILL ticks or
      * more before it), so the glide eases in rather than leaping off. */
     bool ease_in;
@@ -170,6 +193,14 @@ typedef struct {
     /* How far its body sinks with its breath, in art pixels (0 or 1): drawn
      * as that many pixels lower, resting and asleep. */
     int bob;
+    /* Its posture (shape.h): hungry, hurt, old or young, lying down, curled
+     * asleep, leaning to what it looks at (the engaging-animals plan, step
+     * 2); all 0 for a body as drawn. And how far its colours go grey with
+     * age, 0 to 1. */
+    Shape shape;
+    float grey;
+    /* How many size levels smaller it is drawn: a young one, 0 to 2. */
+    int shrink;
 } AnimPose;
 
 /* False when memory runs out; nothing to free then. */
@@ -202,6 +233,30 @@ void anim_update(Anim *a, const Sim *s, int ticks_per_second, uint64_t body_ms);
  * pushed (flash, knock_x, tremble), whatever it is doing. */
 void anim_pose(const Anim *a, const Sim *s, int slot, float tick_fraction,
                uint64_t now_ms, AnimPose *out);
+
+/* The body tells the story (the engaging-animals plan, step 2): how far a
+ * creature is hungry, hurt, old or young, each 0 (not at all) to 1 (fully),
+ * read from its state and nothing else, so the drawing can show it. Measured
+ * on seed 4 over 3,000 ticks (2026-12-12), about 12 % of animals show
+ * hunger, 6 % hurt, 9 % age and 7 % youth, so the look marks the few.
+ *
+ * Hungry: energy under ANIM_HUNGRY_FROM of what mating needs (the card's
+ * energy bar), fully at ANIM_HUNGRY_FULL. Hurt: health under ANIM_HURT_FROM
+ * of its most, fully at ANIM_HURT_FULL. Old: aged (creature_aged, which
+ * makes the upkeep of age) past ANIM_OLD_FROM, fully at ANIM_OLD_FULL.
+ * Young: fully until ANIM_YOUNG_FULL ticks of life, gone at ANIM_YOUNG_UNTIL. */
+#define ANIM_HUNGRY_FROM 0.35f
+#define ANIM_HUNGRY_FULL 0.10f
+#define ANIM_HURT_FROM 0.60f
+#define ANIM_HURT_FULL 0.30f
+#define ANIM_OLD_FROM 0.45f
+#define ANIM_OLD_FULL 0.75f
+#define ANIM_YOUNG_FULL 75u
+#define ANIM_YOUNG_UNTIL 150u
+float anim_hunger(const Creature *c, const Settings *set);
+float anim_hurt(const Creature *c, const Settings *set);
+float anim_old(const Creature *c, const Settings *set);
+float anim_youth(const Creature *c);
 
 /* How long a fallen body lies still, in body ms, at the speed last given to
  * anim_update (ANIM_LIE_TICKS). */
