@@ -596,8 +596,13 @@ static void test_known_world_pixels(void)
          * 0.45): another world, under half the animals; no drawing file
          * changed; not compared side by side. Soaring (2026-12-09): flyers
          * move faster in the air, another world; no drawing file changed.
-         * The herd (rules 16, 2026-12-11): another world; no drawing file
-         * changed. */
+         * Movement that reads (the engaging-animals plan, step 1,
+         * 2026-12-11): the same world; at Normal one small dark animal is
+         * drawn a little bigger (no standing body under 8 grid pixels), 56
+         * pixels; the other zooms unchanged; old and new written out and
+         * compared side by side. The herd (rules 16, 2026-12-11), merged after
+         * it: another world, with no small dark animal standing at Normal, so the
+         * same four numbers as the herd alone; no drawing file changed. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
             0x6ca7ed8267dce72du, 0x2a0b5cf1cd2ffa13u,
             0xfac4d2c9975236bcu, 0xc6ec315359d3ab0du,

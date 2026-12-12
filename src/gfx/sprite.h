@@ -37,6 +37,10 @@ enum { SPRITE_BASE_NORMAL, SPRITE_BASE_FAR, SPRITE_BASE_DETAIL, SPRITE_BASES };
 typedef struct {
     BodyTraits traits;
     uint8_t species, k_level, base;
+    /* ART_FACING_ value (art.h): from the side, or seen from behind or the
+     * front. The bodies above set the side; the scene sets the way a
+     * creature faces just before asking for its picture. */
+    uint8_t facing;
 } SpriteBody;
 
 /* From plain traits, a chosen species and a real size: the lab (task 9) and the
@@ -71,6 +75,9 @@ typedef struct {
     int16_t x0, y0, x1, y1, eye_x, eye_y, shadow_dx;  /* eye -1, -1: none (Far) */
     uint8_t shadow_rx, shadow_ry;
     bool eye_big, eye_detail;   /* eye_detail: K above 1.6, the mockup's larger eyes */
+    /* The facing drawn: the body's, or ART_FACING_SIDE when there are no
+     * frames for it (sprite_picture). Only a side picture is flipped. */
+    uint8_t facing;
 } SpritePicture;
 
 /* Every ink's colour, as canvas pixels. ink[INK_NONE] is never drawn. */
@@ -82,6 +89,11 @@ void sprite_palette(SpritePalette *out, int species, float hue);
 void sprite_palette_look(SpritePalette *out, int species);
 /* in with every colour flash (0..1) of the way to white: a creature being hit. */
 void sprite_palette_flash(SpritePalette *out, const SpritePalette *in, float flash);
+/* At night (night 0 day to 1 darkest), a dark body's outline lifted towards
+ * moonlight, so a near-black animal keeps a faint rim on dark ground (the
+ * engaging-animals plan, step 1). The lighter the body, the less: a light
+ * one is unchanged. False, and out untouched, when nothing changes. */
+bool sprite_palette_moonlit(SpritePalette *out, const SpritePalette *in, float night);
 
 /* Small-grid pictures kept. Each is cut to its inked box first, which is 296
  * bytes on average on a crowded world (2026-11-07) against 3,584 for the whole

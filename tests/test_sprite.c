@@ -161,6 +161,25 @@ static void test_art_frames_share_pictures(void)
     sprite_cache_free(&plain);
 }
 
+/* A body asked for seen from behind, with no such frames (the public
+ * build), gets the side picture, marked as one, so the scene flips it. */
+static void test_facing_falls_back_to_side(void)
+{
+    SpriteCache c;
+    CHECK(sprite_cache_init(&c, 16, 4));
+    BodyTraits t = all_traits(0.5f);
+    SpriteBody side = sprite_body_of(&t, SPECIES_WOLF, 1.0f, SPRITE_BASE_NORMAL);
+    CHECK(side.facing == ART_FACING_SIDE);
+    SpriteBody north = side;
+    north.facing = ART_FACING_NORTH;
+    SpritePicture a = sprite_picture(&c, &side, ACTION_WALK, 0);
+    SpritePicture b = sprite_picture(&c, &north, ACTION_WALK, 0);
+    CHECK(b.facing == ART_FACING_SIDE && a.facing == ART_FACING_SIDE);
+    CHECK(a.ink == b.ink); /* one picture, not a second copy */
+    CHECK(c.builds == 1);
+    sprite_cache_free(&c);
+}
+
 /* After r or a load nothing of the old world is kept. */
 static void test_reset_forgets_bodies(void)
 {
@@ -387,6 +406,7 @@ int main(void)
     test_cache_replaces_the_oldest();
     test_cache_order_after_middle_uses_and_reset();
     test_art_frames_share_pictures();
+    test_facing_falls_back_to_side();
     test_reset_forgets_bodies();
     test_family_shares_a_body();
     test_body_of_matches_body();

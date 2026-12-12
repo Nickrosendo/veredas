@@ -98,7 +98,7 @@ static void test_aloft_clip(void)
     }
     air[ACTION_WALK] = (ArtClip){1, frame};
     ArtSet set = {SPECIES_EAGLE, 0, 1, 1, ground, {{NULL, NULL}, {NULL, NULL}, {NULL, NULL}},
-                  air};
+                  air, {NULL, NULL}, {NULL, NULL}};
     BodyTraits up = hunter(), down = hunter();
     up.aloft = 1.0f;
     down.aloft = 0.0f;
@@ -115,6 +115,23 @@ static void test_aloft_clip(void)
         CHECK(ART_SETS[s].clip_aloft == NULL);
     }
     CHECK(art_clip(SPECIES_WOLF, ACTION_WALK, &up) == art_clip(SPECIES_WOLF, ACTION_WALK, &down));
+}
+
+/* The public build has no north or south frames: every body asked for one
+ * gets none, so it keeps the side view; the side facing is art_clip's. */
+static void test_facing_clip(void)
+{
+    BodyTraits t = hunter();
+    for (int s = 0; s < ART_SET_COUNT; s++) {
+        CHECK(ART_SETS[s].clip_facing[0] == NULL && ART_SETS[s].clip_facing[1] == NULL);
+        CHECK(ART_SETS[s].clip_aloft_facing[0] == NULL &&
+              ART_SETS[s].clip_aloft_facing[1] == NULL);
+    }
+    CHECK(art_clip_facing(SPECIES_WOLF, ACTION_WALK, &t, ART_FACING_NORTH) == NULL);
+    CHECK(art_clip_facing(SPECIES_WOLF, ACTION_WALK, &t, ART_FACING_SOUTH) == NULL);
+    CHECK(art_clip_facing(SPECIES_WOLF, ACTION_WALK, &t, ART_FACING_SIDE) ==
+          art_clip(SPECIES_WOLF, ACTION_WALK, &t));
+    CHECK(art_clip_facing(SPECIES_WOLF, ACTION_WALK, &t, 7) == NULL);
 }
 
 /* Every frame of the generated data is in range: inks, sizes, eye. */
@@ -457,6 +474,7 @@ int main(void)
     test_clips();
     test_parts_keep_frames();
     test_aloft_clip();
+    test_facing_clip();
     test_data_in_range();
     test_raster_scale();
     test_raster_outline_and_pure();

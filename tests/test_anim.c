@@ -3,6 +3,7 @@
 #include <math.h> /* fabsf */
 
 #include "anim.h"
+#include "art.h"
 #include "brain.h"
 #include "intent.h"
 #include "settings.h"
@@ -873,6 +874,51 @@ static void test_search_sniffs(void)
     sim_free(&s);
 }
 
+/* Heading north it is seen from behind, south from the front, east and
+ * west from the side; a turn right round (east to west) shows the front for
+ * ANIM_TURN_MS first, a short turn rather than a flip. */
+static void test_four_facings(void)
+{
+    Sim s;
+    empty_sim(&s, 64, 32);
+    int slot = pool_spawn(&s.pool, &s.world, 10, 10);
+    Creature *c = &s.pool.items[slot];
+    c->energy = 1000.0f;
+    /* An id whose idle looks at the viewer (anim.c, idle_look) fall outside
+     * the moments checked, so only the heading decides the facing here. */
+    c->id = 1;
+    Anim a;
+    CHECK(anim_init(&a, s.pool.capacity));
+    AnimPose p;
+    c->heading = HEADING_SOUTH;
+    sim_tick(&s, slot, ACT_REST);
+    anim_update(&a, &s, 2, 1000);
+    anim_pose(&a, &s, slot, 0.0f, 1000, &p);
+    CHECK(p.facing == ART_FACING_SOUTH);
+    c->heading = HEADING_NORTH;
+    sim_tick(&s, slot, ACT_REST);
+    anim_update(&a, &s, 2, 2000);
+    /* South to north passes through the side. */
+    anim_pose(&a, &s, slot, 0.0f, 2000 + ANIM_TURN_MS / 2, &p);
+    CHECK(p.facing == ART_FACING_SIDE);
+    anim_pose(&a, &s, slot, 0.0f, 2000 + ANIM_TURN_MS + 10, &p);
+    CHECK(p.facing == ART_FACING_NORTH);
+    c->heading = HEADING_EAST;
+    sim_tick(&s, slot, ACT_REST);
+    anim_update(&a, &s, 2, 3000);
+    anim_pose(&a, &s, slot, 0.0f, 3000 + ANIM_TURN_MS + 10, &p);
+    CHECK(p.facing == ART_FACING_SIDE && !p.flip);
+    c->heading = HEADING_WEST;
+    sim_tick(&s, slot, ACT_REST);
+    anim_update(&a, &s, 2, 4000);
+    anim_pose(&a, &s, slot, 0.0f, 4000 + ANIM_TURN_MS / 2, &p);
+    CHECK(p.facing == ART_FACING_SOUTH);
+    anim_pose(&a, &s, slot, 0.0f, 4000 + ANIM_TURN_MS + 10, &p);
+    CHECK(p.facing == ART_FACING_SIDE && p.flip);
+    anim_free(&a);
+    sim_free(&s);
+}
+
 /* A turn shows as a glance the other way, for ANIM_GLANCE_MS. */
 static void test_turn_glances(void)
 {
@@ -894,9 +940,10 @@ static void test_turn_glances(void)
     anim_update(&a, &s, 2, 2000);
     anim_pose(&a, &s, slot, 0.0f, 2100, &p);
     CHECK(p.action == ACTION_REST);
-    CHECK(p.flip);
+    /* Facing north now, its glance looks to its side (east, unflipped). */
+    CHECK(p.facing == ART_FACING_SIDE && !p.flip);
     anim_pose(&a, &s, slot, 0.0f, 2000 + ANIM_GLANCE_MS + 10, &p);
-    CHECK(!p.flip);
+    CHECK(p.facing == ART_FACING_NORTH);
     anim_free(&a);
     sim_free(&s);
 }
@@ -989,6 +1036,7 @@ int main(void)
     test_meal_starts_and_carries_on();
     test_search_sniffs();
     test_turn_glances();
+    test_four_facings();
     test_glide_from_standing_eases_in();
     test_rest_breathes();
     TEST_SUMMARY();
