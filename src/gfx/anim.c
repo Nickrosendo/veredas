@@ -145,6 +145,38 @@ int anim_falls_showing(const Anim *a, const Sim *s, uint64_t now_ms)
     return n;
 }
 
+/* 0 at or above `from`, 1 at or below `full`, in between a straight line. */
+static float share_below(float v, float from, float full)
+{
+    float u = (from - v) / (from - full);
+    return u < 0.0f ? 0.0f : (u > 1.0f ? 1.0f : u);
+}
+
+float anim_hunger(const Creature *c, const Settings *set)
+{
+    float need = creature_mate_needs(c, set);
+    return need > 0.0f ? share_below(c->energy / need, ANIM_HUNGRY_FROM, ANIM_HUNGRY_FULL)
+                       : 0.0f;
+}
+
+float anim_hurt(const Creature *c, const Settings *set)
+{
+    float most = creature_max_health(c, set);
+    return most > 0.0f ? share_below(c->health / most, ANIM_HURT_FROM, ANIM_HURT_FULL) : 0.0f;
+}
+
+float anim_old(const Creature *c, const Settings *set)
+{
+    /* The minus turns "below" round: aged rises with age. */
+    return share_below(-creature_aged(c, set), -ANIM_OLD_FROM, -ANIM_OLD_FULL);
+}
+
+float anim_youth(const Creature *c)
+{
+    /* Floats, so an age past UINT32_MAX's half cannot wrap anything. */
+    return share_below(-(float)c->age, -(float)ANIM_YOUNG_UNTIL, -(float)ANIM_YOUNG_FULL);
+}
+
 /* The shortest signed step from a to b on a wrapped axis of this size. */
 static int wrapped_step(int a, int b, int size)
 {
@@ -183,6 +215,7 @@ static void first_sight(AnimSlot *m, const Creature *c, uint64_t tick)
     m->up_tick = tick;
     m->clip = -1;
     m->clip_ms = 0;
+    m->prev_clip = -1;
     m->ease_in = false;
     m->noted_tick = tick;
     m->glance_ms = 0;
@@ -528,6 +561,7 @@ void anim_update(Anim *a, const Sim *s, int ticks_per_second, uint64_t body_ms)
         }
         int clip = choose_clip(m, c, s, i, on_the_move, bite, fruit, body_ms);
         if (clip != m->clip) {
+            m->prev_clip = m->clip;
             m->clip = (int8_t)clip;
             m->clip_ms = body_ms;
         }
