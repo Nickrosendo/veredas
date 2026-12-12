@@ -1197,6 +1197,15 @@ static int sense_toward(const World *w, const Creature *c, int tx, int ty,
     return ax > ay ? ax : ay;
 }
 
+/* Whether (x, y) is a water cell: which side of the shoreline it is on. The
+ * herd and the grown young's bond count only those on the same side (rules 16,
+ * 2026-12-12: pulled back to kin and look-alikes on land, lines that took to
+ * the sea alive at year 23 fell from 6 of 15 worlds to 1). */
+static bool in_water(const World *w, int x, int y)
+{
+    return w->terrain[world_idx(w, x, y)] == TERRAIN_WATER;
+}
+
 /* The SENSE_MOTHER_ senses (B8): a young one's way to its living mother. */
 static void sense_mother(const World *w, const Pool *p, const Creature *c,
                          const Settings *s, Senses *out)
@@ -1211,6 +1220,9 @@ static void sense_mother(const World *w, const Pool *p, const Creature *c,
     const Creature *m = &p->items[c->mother_slot];
     if (!m->alive || m->id != c->mother) {
         return; /* an orphan, or her slot has someone else in it now */
+    }
+    if (grown && in_water(w, m->x, m->y) != in_water(w, c->x, c->y)) {
+        return; /* grown, and she is across the shoreline */
     }
     int dx = wrapped_delta(c->x, m->x, w->w);
     int dy = wrapped_delta(c->y, m->y, w->h);
@@ -1304,6 +1316,9 @@ static void sense_herd(const World *w, const Pool *p, const Creature *c,
         return;
     }
     const int32_t *grid = creature_grid(w, c);
+    /* Only herd-mates on its own side of the shoreline count, for the pull
+     * and for fear passed on alike. */
+    bool wet = in_water(w, c->x, c->y);
     /* sum: the pull's strength, each counting 1 - cells / (reach + 1). The
      * way: the middle weighted by 1 / cells squared, so the nearest decide it
      * (2026-12-11: weighted like the strength, the middle of look-alikes
@@ -1325,7 +1340,7 @@ static void sense_herd(const World *w, const Pool *p, const Creature *c,
             /* o == c only on a map smaller than the square, wrapped round.
              * One of its herd: of its family line, or looking like it (the
              * cheap test first: a few body genes against the whole genome). */
-            if (o == c || !o->alive ||
+            if (o == c || !o->alive || in_water(w, o->x, o->y) != wet ||
                 (genome_body_likeness(&c->genome, &o->genome) < s->herd_alike &&
                  pool_kinship(p, c, o) < s->herd_kin)) {
                 continue;

@@ -4652,6 +4652,11 @@ static void test_mother_senses(void)
     creature_sense(&w, &p, kid, &s, &in);
     CHECK(near(in.v[SENSE_MOTHER_LEFT], s.family_bond));
     CHECK(near(in.v[SENSE_MOTHER_NEAR], 1.0f - 5.0f / 16.0f));
+    /* Grown, with her in water and it on land: no bond felt. */
+    w.terrain[world_idx(&w, 30, 25)] = TERRAIN_WATER;
+    creature_sense(&w, &p, kid, &s, &in);
+    CHECK(in.v[SENSE_MOTHER_LEFT] == 0.0f && in.v[SENSE_MOTHER_NEAR] == 0.0f);
+    w.terrain[world_idx(&w, 30, 25)] = TERRAIN_SOIL;
     /* With the bond at 0: no mother sense, as before rules 16. */
     s.family_bond = 0.0f;
     creature_sense(&w, &p, kid, &s, &in);
@@ -4737,6 +4742,12 @@ static void test_herd_senses(void)
     s.herd_fear_share = 0.0f;
     creature_sense(&w, &p, me, &s, &in);
     CHECK(in.warned == 0.0f);
+    /* Across the shoreline: the relative beside it stands in water, it on
+     * land, so it is not felt at all (rules 16, 2026-12-12). */
+    w.terrain[world_idx(&w, 31, 30)] = TERRAIN_WATER;
+    creature_sense(&w, &p, me, &s, &in);
+    CHECK(in.v[SENSE_HERD_COUNT] == 0.0f);
+    w.terrain[world_idx(&w, 31, 30)] = TERRAIN_SOIL;
     /* The sense off: nothing at all. */
     s.herd_cells = 0;
     creature_sense(&w, &p, me, &s, &in);
