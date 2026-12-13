@@ -391,7 +391,7 @@ Settings settings_default(void)
         .family_bond = 0.5f,
         .herd_fear_min = 0.5f,
         .herd_fear_share = 0.5f,
-        .keep_leftover_step = 0,
+        .keep_leftover_step = 1,
     };
     return s;
 }

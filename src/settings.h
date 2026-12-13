@@ -653,7 +653,8 @@ typedef struct {
      * what it earned this tick, so one at speed 0.72 that walks on every tick
      * steps on 72 % of them. 0, the rule before: never more than 1 in hand,
      * earned before it acts, so any speed below 1 steps at most every other
-     * tick and speeds 0.5 to 0.99 walk alike. */
+     * tick and speeds 0.5 to 0.99 walk alike. 1 by default since rules 17
+     * (2026-12-12, after the 15-world checks passed with it on). */
     int keep_leftover_step;
 } Settings;
 

@@ -114,9 +114,10 @@
  * sky hunting study, 2026-12-09); then the herd: a sense of which way
  * relatives lie and a pull towards them, and fear passed on by sight, the
  * family bond and herds of look-alikes, both stopping at the shoreline
- * (rules 16, 2026-12-11 and 12).
+ * (rules 16, 2026-12-11 and 12); then the leftover step on by default: an
+ * animal keeps the move points it did not spend (rules 17, 2026-12-12).
  */
-#define SEED_7_AFTER_500 0xa6f040b644c9082cULL
+#define SEED_7_AFTER_500 0x96b061bad7fa4d83ULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
  * (found 2026-11-19: the runner image changed, and the old code's pin failed
@@ -215,7 +216,7 @@ static void test_same_seed_same_checksum(void)
      * value above changes how worlds unfold, so old world codes would replay
      * wrong: raise VEREDAS_RULES (sim.h) in the same commit, and this number with
      * it. Checked on every platform, since it is the rule, not the maths. */
-    CHECK(VEREDAS_RULES == 16);
+    CHECK(VEREDAS_RULES == 17);
     sim_free(&a);
     sim_free(&b);
 }
