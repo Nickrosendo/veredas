@@ -391,7 +391,7 @@ Settings settings_default(void)
         .family_bond = 0.5f,
         .herd_fear_min = 0.5f,
         .herd_fear_share = 0.25f,
-        .keep_leftover_step = 0,
+        .keep_leftover_step = 1,
         .held_goal = 1,
         .goal_kinds = 7,
         .clean_goal_hidden = 1,

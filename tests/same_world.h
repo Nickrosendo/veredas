@@ -39,12 +39,13 @@
  * this machine's from its own test run, GitHub's two read from run
  * 48354299691's log. This machine's re-pinned for the herd (rules 16,
  * 2026-12-11) from its own test run; GitHub's two read from run
- * 49016838134's log (rules 16 with the shoreline rule, 2026-12-12).
- * This machine's re-pinned for the held goal (rules 17, 2026-12-12) from its
- * own test run; GitHub's two are still rules 16's until a run gives them. */
-#define SAME_WORLD_MATHS 0x6a8d168f88b1fa90ULL
-#define SAME_WORLD_MATHS_CI 0x1d0df27811040203ULL
-#define SAME_WORLD_MATHS_WINDOWS 0x61fe897571fc00a7ULL
+ * 49016838134's log (rules 16 with the shoreline rule, 2026-12-12). This
+ * machine's re-pinned for the leftover step on by default (rules 17,
+ * 2026-12-12) from its own test run; GitHub's two read from run
+ * 49054212822's log. */
+#define SAME_WORLD_MATHS 0x96b061bad7fa4d83ULL
+#define SAME_WORLD_MATHS_CI 0x5937b77cf4169f4dULL
+#define SAME_WORLD_MATHS_WINDOWS 0xfec50deffebfec56ULL
 
 /* Seed 4 at 96 by 54, grown 600 ticks, then 300 ticks compared: rules 7's
  * world, 120 animals growing to 161. The number the machine the numbers were
@@ -62,13 +63,14 @@
  * growing to 93 with the family bond and look-alikes stopping at the
  * shoreline (0x651df8edcdf7333c without the shoreline, 0xd2db960fd51175d5
  * before them); soaring's was 0xb7add5c88bc0cbbd. GitHub's two (Linux gcc
- * and clang alike, Windows MSYS2's gcc) read from run 49016838134's log. */
-/* This machine's re-pinned for the held goal (rules 17, 2026-12-12): 80
- * animals growing to 95; rules 16's was 0xc08b0ec4202ea99b. GitHub's two are
- * still rules 16's, to be read from a run's log. */
-#define SEED_4_96X54 0x2cc72f0837041292ULL
-#define SEED_4_96X54_CI 0x53f5ac6cd055e567ULL
-#define SEED_4_96X54_WINDOWS 0x215c6da4f5bd60f5ULL
+ * and clang alike, Windows MSYS2's gcc) read from run 49016838134's log.
+ * This machine's re-pinned for the leftover step on by default (rules 17,
+ * 2026-12-12): 100 animals staying at 100; the herd's was
+ * 0xc08b0ec4202ea99b. GitHub's two (Linux gcc and clang alike, Windows
+ * MSYS2's gcc) read from run 49054212822's log. */
+#define SEED_4_96X54 0xd1a22b1592e6daabULL
+#define SEED_4_96X54_CI 0x63b2458c3d1a115aULL
+#define SEED_4_96X54_WINDOWS 0x2d1b3d842b39f1bfULL
 
 /* Re-pinned for rules 15 (hunters that smell prey and about 1,000 animals,
  * 2026-12-08): 73 animals growing to 100 on every machine. This machine's

@@ -114,11 +114,10 @@
  * sky hunting study, 2026-12-09); then the herd: a sense of which way
  * relatives lie and a pull towards them, and fear passed on by sight, the
  * family bond and herds of look-alikes, both stopping at the shoreline
- * (rules 16, 2026-12-11 and 12); then the held goal: goals taken up and
- * held, the resolve gene, four goal senses, three hidden values and three
- * want outputs (rules 17, 2026-12-12).
+ * (rules 16, 2026-12-11 and 12); then the leftover step on by default: an
+ * animal keeps the move points it did not spend (rules 17, 2026-12-12).
  */
-#define SEED_7_AFTER_500 0x6a8d168f88b1fa90ULL
+#define SEED_7_AFTER_500 0x96b061bad7fa4d83ULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
  * (found 2026-11-19: the runner image changed, and the old code's pin failed
@@ -144,10 +143,10 @@
  * 48221679114's log, gcc and clang alike. For soaring (the sky hunting
  * study, 2026-12-09) read from GitHub run 48354299691's log, gcc and clang
  * alike. For rules 16 (the herd, 2026-12-12) read from GitHub run
- * 49016838134's log, gcc and clang alike. Rules 17 (the held goal,
- * 2026-12-12) changes the world: GitHub's number is not read yet, so this
- * one is rules 16's until a run gives the new one. */
-#define SEED_7_AFTER_500_CI 0x1d0df27811040203ULL
+ * 49016838134's log, gcc and clang alike. For rules 17 (the leftover step
+ * on by default, 2026-12-12) read from GitHub run 49054212822's log, gcc and
+ * clang alike. */
+#define SEED_7_AFTER_500_CI 0x5937b77cf4169f4dULL
 
 /* One creature in a bare 16x16 world with the scripted brain, resting for a
  * tick, calling or not. Returns the energy it has left. */
@@ -219,7 +218,7 @@ static void test_same_seed_same_checksum(void)
      * value above changes how worlds unfold, so old world codes would replay
      * wrong: raise VEREDAS_RULES (sim.h) in the same commit, and this number with
      * it. Checked on every platform, since it is the rule, not the maths. */
-    CHECK(VEREDAS_RULES == 16);
+    CHECK(VEREDAS_RULES == 17);
     sim_free(&a);
     sim_free(&b);
 }
