@@ -1,13 +1,16 @@
 #include "goal.h"
 
 #include "genome.h"
+#include "route.h"
 
 int goal_time_limit(const Creature *c, const Settings *s)
 {
     /* The float product is cast to int, which drops the fraction: the limit
      * is rounded down. */
-    return s->goal_time_min +
-           (int)(c->genome.g[GENE_RESOLVE] * (float)s->goal_time_span);
+    int limit = s->goal_time_min +
+                (int)(c->genome.g[GENE_RESOLVE] * (float)s->goal_time_span);
+    /* A season's place lies far: that journey may take longer. */
+    return c->aim.kind == AIM_SEASON ? limit * s->season_time_factor : limit;
 }
 
 int goal_cells(const World *w, const Creature *c, int x, int y)
@@ -61,9 +64,20 @@ bool goal_target(const World *w, const Pool *p, const Creature *c,
         *x = in->herd_x;
         *y = in->herd_y;
         return true;
+    case AIM_SEASON:
+        if (!s->season_routes || (s->season_once && c->season_reached)) {
+            return false;
+        }
+        return route_place(c, p->season, x, y);
     default:
         return false;
     }
+}
+
+/* The farthest target a goal of this kind is taken up for. */
+static int max_cells(int kind, const Settings *s)
+{
+    return kind == AIM_SEASON ? s->season_max_cells : s->goal_max_cells;
 }
 
 void goal_end(Pool *p, Creature *c, int how)
@@ -84,6 +98,8 @@ static void take(Pool *p, Creature *c, int kind, int x, int y, int d)
     c->aim.kind = (uint8_t)kind;
     c->aim.to = (Place){.x = x, .y = y, .at = p->now};
     c->aim.start_cells = (uint16_t)(d < UINT16_MAX ? d : UINT16_MAX);
+    c->aim.edge = ROUTE_STRAIGHT; /* a new way: straight until blocked */
+    c->aim.paused = 0;
     if (d >= GOAL_FAR_CELLS) {
         p->aim_far_taken++;
     }
@@ -92,12 +108,20 @@ static void take(Pool *p, Creature *c, int kind, int x, int y, int d)
 /* Something urgent: afraid (a hunter seen, a hit of its own), remembering an
  * attack, or starving with food in reach. Not asked of the brain: it breaks
  * the goal at once, the guard against a resolve that evolves too high. */
+static bool afraid(const Creature *c, const Senses *in, const Settings *s)
+{
+    return in->v[SENSE_FEAR] >= s->goal_break_fear || c->danger >= s->goal_break_fear;
+}
+
+/* Starving with food in reach: a meal comes first. */
+static bool starving(const Senses *in, const Settings *s)
+{
+    return in->v[SENSE_HUNGER] >= s->goal_break_hunger && in->v[SENSE_REACH_FOOD] > 0.0f;
+}
+
 static bool urgent(const Creature *c, const Senses *in, const Settings *s)
 {
-    return in->v[SENSE_FEAR] >= s->goal_break_fear ||
-           c->danger >= s->goal_break_fear ||
-           (in->v[SENSE_HUNGER] >= s->goal_break_hunger &&
-            in->v[SENSE_REACH_FOOD] > 0.0f);
+    return afraid(c, in, s) || starving(in, s);
 }
 
 /* The want of kind k (an AIM_ value) in the brain's answer. */
@@ -129,7 +153,7 @@ static int best_want(const World *w, const Pool *p, const Creature *c,
             continue;
         }
         int cells = goal_cells(w, c, tx, ty);
-        if (cells <= s->goal_min_cells || cells > s->goal_max_cells) {
+        if (cells <= s->goal_min_cells || cells > max_cells(k, s)) {
             continue;
         }
         best = k;
@@ -153,8 +177,14 @@ static bool arrived(const World *w, Pool *p, Creature *c, const Senses *in,
     bool to_herd = c->aim.kind == AIM_HERD ||
                    (c->aim.kind == AIM_HOME && s->sleep_with_herd > 0);
     bool met = to_herd && in->v[SENSE_KIN_NEAR] > 0.0f;
-    if (d > (to_herd ? s->goal_herd_near : 1) && !met) {
+    int near = to_herd                        ? s->goal_herd_near
+               : c->aim.kind == AIM_SEASON ? s->season_near
+                                              : 1;
+    if (d > near && !met) {
         return false;
+    }
+    if (c->aim.kind == AIM_SEASON) {
+        c->season_reached = 1;
     }
     if (c->aim.kind == AIM_FOOD && in->v[SENSE_REACH_FOOD] <= 0.0f) {
         c->meal_known = 0; /* the food is gone */
@@ -201,9 +231,30 @@ static bool refresh(const World *w, const Pool *p, Creature *c,
         }
         return c->home_known && c->home_x == c->aim.to.x &&
                c->home_y == c->aim.to.y;
+    case AIM_SEASON:
+        /* The season may have turned: then the target is the new season's
+         * place, or gone if it knows none. */
+        if (!route_place(c, p->season, &x, &y)) {
+            return false;
+        }
+        c->aim.to.x = x;
+        c->aim.to.y = y;
+        return true;
     default:
         return false;
     }
+}
+
+/* Keeps the edge state of the way round water and rock (route.h) that the
+ * senses read this tick, so the next tick goes on from it. */
+static void keep_way(const World *w, Creature *c, const Settings *s)
+{
+    if (c->aim.kind == AIM_NONE) {
+        return;
+    }
+    Aim next;
+    route_way(w, c, s, &next);
+    c->aim = next;
 }
 
 void goal_update(const World *w, Pool *p, int idx, const Senses *in, const Action *a,
@@ -217,8 +268,12 @@ void goal_update(const World *w, Pool *p, int idx, const Senses *in, const Actio
     bool calm = !urgent(c, in, s);
     bool busy = a->kind == ACT_SLEEP || a->kind == ACT_MATE ||
                 a->kind == ACT_ATTACK;
+    /* With goal_meal_pause, starving only pauses a goal held: fear still
+     * ends it. */
+    bool pause = s->goal_meal_pause && !afraid(c, in, s) && starving(in, s);
     if (c->aim.kind != AIM_NONE) {
-        if (!calm) {
+        c->aim.paused = 0;
+        if (!calm && !pause) {
             goal_end(p, c, AIM_END_URGENT);
         } else if (!refresh(w, p, c, in, s)) {
             goal_end(p, c, AIM_END_LOST);
@@ -228,6 +283,8 @@ void goal_update(const World *w, Pool *p, int idx, const Senses *in, const Actio
             goal_end(p, c, AIM_END_CHOSE);
         } else if (p->now - c->aim.to.at >= (uint32_t)goal_time_limit(c, s)) {
             goal_end(p, c, AIM_END_TIME);
+        } else if (pause) {
+            c->aim.paused = 1; /* eats first; its wants are not weighed */
         } else {
             float held = want_of(a, c->aim.kind) +
                          RESOLVE_MAX * c->genome.g[GENE_RESOLVE];
@@ -241,14 +298,12 @@ void goal_update(const World *w, Pool *p, int idx, const Senses *in, const Actio
                 goal_end(p, c, AIM_END_GAVE_UP);
             }
         }
-        return;
+    } else if (calm && !busy) {
+        int x = 0, y = 0, d = 0;
+        int kind = best_want(w, p, c, in, a, s, AIM_NONE, s->goal_take, &x, &y, &d);
+        if (kind != AIM_NONE) {
+            take(p, c, kind, x, y, d);
+        }
     }
-    if (!calm || busy) {
-        return;
-    }
-    int x = 0, y = 0, d = 0;
-    int kind = best_want(w, p, c, in, a, s, AIM_NONE, s->goal_take, &x, &y, &d);
-    if (kind != AIM_NONE) {
-        take(p, c, kind, x, y, d);
-    }
+    keep_way(w, c, s);
 }

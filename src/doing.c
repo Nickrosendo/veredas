@@ -8,6 +8,7 @@
 #include "chronicle.h" /* name_from_id */
 #include "fight.h"     /* territory_warned, territory_warner */
 #include "intent.h"
+#include "years.h"     /* years_season */
 
 /* Light below this is dark (years.h: a third of every day). The pool's light
  * is the one the Sim set for this tick, the light every creature sees by. */
@@ -303,6 +304,12 @@ void doing_text(const Sim *s, const Creature *c, char *out, size_t size)
     case GOAL_TO_HERD:
         text = "going to its herd";
         break;
+    case GOAL_TO_SEASON:
+        /* The season's name is a constant string (years.h); %s copies it. */
+        snprintf(out, size, c->aim.paused ? "grazing on its way to its %s grounds"
+                                          : "heading to its %s grounds",
+                 years_season(s->tick, s->set.ticks_per_year));
+        return;
     case GOAL_SEARCH:
         text = "searching for food";
         break;

@@ -223,9 +223,24 @@ static void test_breaks(void)
     Senses starving = in;
     starving.v[SENSE_HUNGER] = sim.set.goal_break_hunger + 0.05f;
     starving.v[SENSE_REACH_FOOD] = 1.0f;
+    /* Starving with food in reach pauses the goal for a meal (its wants
+     * not weighed: even wanting nothing it keeps it), and with no goal
+     * senses; fed again, it goes on. */
+    Action none = wanting(-9.0f, -9.0f, -9.0f);
+    update(&sim, slot, &starving, &none);
+    CHECK(c->aim.kind == AIM_HERD && c->aim.paused == 1);
+    Senses felt;
+    creature_sense(&sim.world, &sim.pool, slot, &sim.set, &felt);
+    CHECK(felt.v[SENSE_GOAL_LEFT] + felt.v[SENSE_GOAL_AHEAD] + felt.v[SENSE_GOAL_RIGHT] == 0.0f);
+    CHECK(felt.way == 0);
+    update(&sim, slot, &in, &keen);
+    CHECK(c->aim.kind == AIM_HERD && c->aim.paused == 0);
+    /* Without the pause, it ends the goal. */
+    sim.set.goal_meal_pause = 0;
     update(&sim, slot, &starving, &keen);
     CHECK(c->aim.kind == AIM_NONE);
     CHECK(sim.pool.aim_ends[AIM_HERD][AIM_END_URGENT] == 2);
+    sim.set.goal_meal_pause = 1;
 
     update(&sim, slot, &in, &keen);
     c->danger = sim.set.goal_break_fear + 0.1f;
@@ -344,10 +359,16 @@ static void test_goal_senses(void)
     CHECK(in.v[SENSE_GOAL_AHEAD] == 1.0f);
     CHECK(in.v[SENSE_GOAL_NEAR] == 0.5f); /* 16 cells: 1 - 16 / 32 */
     CHECK(in.way == ACT_MOVE + 1);
-    /* Rock ahead: no way on. */
+    /* Rock ahead, with the way round it off: no way on. */
     sim.world.terrain[world_idx(&sim.world, 11, 10)] = TERRAIN_ROCK;
+    sim.set.goal_way = 0;
     creature_sense(&sim.world, &sim.pool, slot, &sim.set, &in);
     CHECK(in.v[SENSE_GOAL_AHEAD] == 1.0f && in.way == 0);
+    /* With it on (route.h): the way leads round, to one side. */
+    sim.set.goal_way = 1;
+    creature_sense(&sim.world, &sim.pool, slot, &sim.set, &in);
+    CHECK(in.v[SENSE_GOAL_AHEAD] == 0.0f);
+    CHECK(in.way == ACT_TURN_LEFT + 1 || in.way == ACT_TURN_RIGHT + 1);
     sim.world.terrain[world_idx(&sim.world, 11, 10)] = TERRAIN_SOIL;
     c->aim.to = (Place){.x = 10, .y = 2}; /* north: to its left */
     creature_sense(&sim.world, &sim.pool, slot, &sim.set, &in);

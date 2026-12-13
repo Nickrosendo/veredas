@@ -669,7 +669,8 @@ typedef struct {
      * sleep, mate or attack. 0: no goal is ever taken up. */
     int held_goal;
     /* Which kinds may be taken up: bit k - 1 for AIM_ kind k (1 food, 2 home,
-     * 4 the herd); 7, all three. For trying a kind out on its own. */
+     * 4 the herd, 8 this season's place); 15, all four. For trying a kind out
+     * on its own. */
     int goal_kinds;
     /* 1: a founder's three goal hidden values (genome.h, GOAL_HIDDEN_FIRST)
      * start with no random weights, only the instinct's. */
@@ -687,11 +688,47 @@ typedef struct {
     int goal_time_span;
     float goal_break_fear;
     float goal_break_hunger;
+    /* 1: hunger at goal_break_hunger with food in reach pauses a held goal
+     * for a meal instead of ending it (Aim.paused); fear and a remembered
+     * attack still end it. 0: hunger ends it too, as before. */
+    int goal_meal_pause;
     /* The range of the resolve gene founders are born with when the
      * instinct is on (GENE_RESOLVE, genome.h): spread evenly from
      * founder_resolve_low to founder_resolve_high, so resolute and fickle
      * lines can compete; children inherit and mutate it. */
     float founder_resolve_low, founder_resolve_high;
+    /* The season routes (the goals that last plan, section 4; route.h).
+     * season_routes 1: every creature notes where it eats best each season
+     * (its feeding rate, averaged over about feed_window ticks), and that
+     * place becomes the season's place when the season ends, remembered until
+     * the same season ends next year; a goal "go to this season's place" can
+     * be taken up when it lies more than goal_min_cells and at most
+     * season_max_cells away, is reached within season_near cells, and may be
+     * held season_time_factor times as long as other goals. 0: no places are
+     * noted and that goal is never taken up. season_inherit 1: a young one
+     * takes its mother's season places when it grows up (mate_age), where she
+     * knows one, so a route passes down a family line. */
+    int season_routes;
+    int season_inherit;
+    int feed_window;
+    int season_max_cells;
+    int season_near;
+    int season_time_factor;
+    /* 1: once it has reached this season's place, a creature feels it no
+     * more (SENSE_SEASON_FAR) until the season turns: one journey a season,
+     * not an anchor it keeps going back to. 0: felt all season. */
+    int season_once;
+    /* How much of a season's place's feeding rate is kept each time the
+     * season ends (Creature.season_rate): 0, the place is always the latest
+     * best; 1, it is replaced only by a better one, ever. */
+    float season_fade;
+    /* The way round water and rock (design C of the plan; route.h). 1: a
+     * creature holding a goal whose straight way is closed by ground it
+     * cannot stand on follows that edge, keeping it on one side, until it is
+     * nearer the target than where the edge began and the straight way is
+     * open; its goal senses point along the edge. 0: they point straight at
+     * the target, as before. */
+    int goal_way;
 } Settings;
 
 Settings settings_default(void);

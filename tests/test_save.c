@@ -20,6 +20,7 @@
 #include "fight.h" /* fight_opponent (rules 14) */
 #include "genome.h"
 #include "rng.h"
+#include "route.h" /* ROUTE_WALL_RIGHT */
 #include "save.h"
 #include "settings.h"
 #include "sim.h"
@@ -652,13 +653,21 @@ enum {
     AT_MEAL_AT = 254,
     AT_MEAL_KNOWN = 258,
     AT_AIM = 259, /* the held goal: kind, x, y, at, start_cells: 15 bytes */
-    AT_FISH_MEAL_AT = 274,
-    AT_FISH_FED = 278,
-    AT_SLEEP_TICKS = 279,
-    AT_HIBERNATING = 281,
-    AT_CALLING = 282,
-    AT_MEMORY = 283,
-    AT_MIND = 295, /* adjust then trace, MIND_LEN floats each */
+    AT_WAY = 274, /* its way round: edge, edge_dir, paused, edge_cells, x, y: 13 bytes */
+    AT_SEASON_PLACES = 287, /* four places, x, y, at each: 48 bytes */
+    AT_SEASON_RATE = 335, /* four floats: 16 bytes */
+    AT_SEASON_KNOWN = 351,
+    AT_SEASON_REACHED = 352,
+    AT_SEASON_BEST = 353, /* x, y, at: 12 bytes */
+    AT_SEASON_BEST_RATE = 365,
+    AT_FEED_RATE = 369,
+    AT_FISH_MEAL_AT = 373,
+    AT_FISH_FED = 377,
+    AT_SLEEP_TICKS = 378,
+    AT_HIBERNATING = 380,
+    AT_CALLING = 381,
+    AT_MEMORY = 382,
+    AT_MIND = 394, /* adjust then trace, MIND_LEN floats each */
     AT_GENOME = AT_MIND + 2 * 4 * MIND_LEN,
     /* The life story: fourteen u32 counts, max_size, flags, two region bytes
      * and region_ticks (65 bytes); then events_noted and 8 events of 13 bytes each
@@ -798,7 +807,7 @@ static void test_layout_is_as_documented(void)
         return;
     }
     CHECK(memcmp(t.bytes, "VEREDASV", 8) == 0);
-    CHECK(get_le32(t.bytes + OFF_VERSION) == 48);
+    CHECK(get_le32(t.bytes + OFF_VERSION) == 49);
     CHECK(get_le32(t.bytes + OFF_CONTENT) == 0);
     CHECK(get_le32(t.bytes + OFF_WIDTH) == 8);
     CHECK(get_le32(t.bytes + OFF_HEIGHT) == 8);
@@ -1006,6 +1015,21 @@ static void test_refuses_impossible_creature(void)
     refuses_u32(&t, c + AT_MEAL_Y, 0xFFFFFFFFu, "creature");
     refuses_byte(&t, c + AT_MEAL_KNOWN, 2, "creature");
     refuses_byte(&t, c + AT_AIM, AIM_KINDS, "creature");
+    /* The way round (route.h): an edge side, a heading, a cell on the map. */
+    refuses_byte(&t, c + AT_WAY, ROUTE_WALL_RIGHT + 1, "creature");
+    refuses_byte(&t, c + AT_WAY + 1, HEADING_COUNT, "creature");
+    refuses_byte(&t, c + AT_WAY + 2, 2, "creature");
+    refuses_u32(&t, c + AT_WAY + 5, 8, "creature");
+    refuses_u32(&t, c + AT_WAY + 9, 0xFFFFFFFFu, "creature");
+    /* Season places on the map, one bit per season, reached 0 or 1. */
+    refuses_u32(&t, c + AT_SEASON_PLACES + 12 * 3, 8, "creature");
+    refuses_u32(&t, c + AT_SEASON_PLACES + 4, 0xFFFFFFFFu, "creature");
+    refuses_byte(&t, c + AT_SEASON_KNOWN, 1u << SEASON_COUNT, "creature");
+    refuses_byte(&t, c + AT_SEASON_REACHED, 2, "creature");
+    refuses_u32(&t, c + AT_SEASON_BEST, 8, "creature");
+    refuses_u32(&t, c + AT_SEASON_BEST_RATE, BITS_NAN, "out of range");
+    refuses_u32(&t, c + AT_SEASON_RATE + 8, BITS_NAN, "out of range");
+    refuses_u32(&t, c + AT_FEED_RATE, 0xBF800000u /* -1.0 */, "out of range");
     refuses_byte(&t, c + AT_KIND, ACT_COUNT, "creature");
     /* Ticks of a sleep for a creature that is awake (this one rests). */
     refuses_byte(&t, c + AT_SLEEP_TICKS, 1, "creature");
@@ -1371,7 +1395,7 @@ static void test_older_versions_refused(void)
             char named[32];
             snprintf(named, sizeof(named), "save version %u", (unsigned)version);
             CHECK(strstr(err, named) != NULL);
-            CHECK(strstr(err, "reads only version 48") != NULL);
+            CHECK(strstr(err, "reads only version 49") != NULL);
         }
         free(mem);
     }

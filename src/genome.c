@@ -197,6 +197,11 @@ static const InstinctWeight INSTINCT[] = {
     {true, 12, SENSE_GOAL_LEFT, 4.0f},
     {true, 12, SENSE_GOAL_AHEAD, 4.0f},
     {true, 12, SENSE_GOAL_RIGHT, 4.0f},
+    /* hidden 13 (the season routes): this season's place lies far off, the
+     * want to go there. 4 * far - 2 (far is cells / 24): 0 at 12 cells, near
+     * 1 at 24 or more, well under 0 with no place to go to. */
+    {true, 13, SENSE_SEASON_FAR, 4.0f},
+    {true, 13, NET_IN, -2.0f},
     /* hidden 7: afraid of an attack, wherever it lies. */
     {true, 7, SENSE_DANGER_NEAR, 4.0f},
     {true, 7, NET_IN, -4.0f},
@@ -265,6 +270,8 @@ static const InstinctWeight INSTINCT[] = {
     {false, WANT_OUT + AIM_HOME - 1, 5, 3.0f},
     {false, WANT_OUT + AIM_HOME - 1, NET_HIDDEN, 1.5f},
     {false, WANT_OUT + AIM_HERD - 1, 10, 3.0f},
+    /* This season's place: 3 * hidden 13. */
+    {false, WANT_OUT + AIM_SEASON - 1, 13, 3.0f},
 };
 
 /* sizeof an array divided by the size of one element: how many it holds. It

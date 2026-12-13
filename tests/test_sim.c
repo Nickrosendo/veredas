@@ -117,9 +117,13 @@
  * (rules 16, 2026-12-11 and 12); then the leftover step on by default: an
  * animal keeps the move points it did not spend (rules 17, 2026-12-12); then
  * the held goal: goals taken up and held, the resolve gene, four goal senses,
- * three hidden values and three want outputs (rules 18, 2026-12-13).
+ * three hidden values and three want outputs (rules 18, 2026-12-13); then
+ * the season routes: season places, the young taking their mother's, the
+ * goal to this season's place, the way round water and rock, and a goal
+ * paused for a meal (rules 19, 2026-12-13; this machine's value from its own
+ * test run, GitHub's still rules 18's until a run's log gives it).
  */
-#define SEED_7_AFTER_500 0x5655b02164c9e482ULL
+#define SEED_7_AFTER_500 0xe6981eb5424b35afULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
  * (found 2026-11-19: the runner image changed, and the old code's pin failed
@@ -221,7 +225,7 @@ static void test_same_seed_same_checksum(void)
      * value above changes how worlds unfold, so old world codes would replay
      * wrong: raise VEREDAS_RULES (sim.h) in the same commit, and this number with
      * it. Checked on every platform, since it is the rule, not the maths. */
-    CHECK(VEREDAS_RULES == 17);
+    CHECK(VEREDAS_RULES == 19);
     sim_free(&a);
     sim_free(&b);
 }

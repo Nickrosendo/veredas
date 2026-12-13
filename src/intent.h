@@ -69,6 +69,7 @@ typedef enum {
      * reading needed, the card says the goal it holds. */
     GOAL_TO_HOME, /* holding AIM_HOME: going home to sleep */
     GOAL_TO_HERD, /* holding AIM_HERD: going to its herd */
+    GOAL_TO_SEASON, /* holding AIM_SEASON: going to this season's place */
     GOAL_COUNT
 } Goal;
 

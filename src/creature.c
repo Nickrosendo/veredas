@@ -14,6 +14,8 @@
 #include "rounding.h" /* round_half_away */
 #include "tactics.h" /* tactics_note_hit */
 #include "years.h" /* SEASON_SUMMER */
+#include "goal.h" /* goal_cells */
+#include "route.h" /* route_way, route_place */
 
 /* One step in each heading, in HEADING_ order: north is up, which is
  * row y - 1. */
@@ -1408,15 +1410,28 @@ static void sense_herd(const World *w, const Pool *p, const Creature *c,
 }
 
 /* The SENSE_GOAL_ senses (brain.h): which way its held goal's target lies,
- * read like the herd's, behind it on the side it leans to. */
-static void sense_goal(const World *w, const Creature *c, Senses *out)
+ * read like the herd's, behind it on the side it leans to. While the way
+ * round water or rock (route.h) leads along an edge, they point along it. */
+static void sense_goal(const World *w, const Creature *c, const Settings *s,
+                       Senses *out)
 {
-    if (c->aim.kind == AIM_NONE) {
-        return;
+    if (c->aim.kind == AIM_NONE || c->aim.paused) {
+        return; /* none, or stopped to eat: it feels no goal */
     }
-    int cells = sense_toward(w, c, c->aim.to.x, c->aim.to.y, 1.0f, out,
-                             SENSE_GOAL_LEFT);
+    int cells = goal_cells(w, c, c->aim.to.x, c->aim.to.y);
     out->v[SENSE_GOAL_NEAR] = clamp01(1.0f - (float)cells / 32.0f);
+    Aim edge;
+    int way = route_way(w, c, s, &edge);
+    if (way >= 0) {
+        /* Where that heading lies from the one it faces, in quarter turns
+         * to the right: 0 ahead, 1 right, 3 left, 2 behind (read right). */
+        int turns = (way - c->heading + HEADING_COUNT) % HEADING_COUNT;
+        out->v[turns == 0   ? SENSE_GOAL_AHEAD
+               : turns == 3 ? SENSE_GOAL_LEFT
+                            : SENSE_GOAL_RIGHT] = 1.0f;
+    } else {
+        sense_toward(w, c, c->aim.to.x, c->aim.to.y, 1.0f, out, SENSE_GOAL_LEFT);
+    }
     if (out->v[SENSE_GOAL_LEFT] == 0.0f && out->v[SENSE_GOAL_AHEAD] == 0.0f &&
         out->v[SENSE_GOAL_RIGHT] == 0.0f) {
         /* Behind it, or on its own cell (a herd's middle it stands in): on
@@ -1432,6 +1447,22 @@ static void sense_goal(const World *w, const Creature *c, Senses *out)
     out->way = out->v[SENSE_GOAL_LEFT] > 0.0f    ? ACT_TURN_LEFT + 1
                : out->v[SENSE_GOAL_RIGHT] > 0.0f ? ACT_TURN_RIGHT + 1
                                                  : ACT_MOVE + 1;
+}
+
+/* SENSE_SEASON_FAR (brain.h): how far this season's place lies, while a goal
+ * could be taken up for it. */
+static void sense_season(const World *w, const Pool *p, const Creature *c,
+                         const Settings *s, Senses *out)
+{
+    int x, y;
+    if (!s->season_routes || (s->season_once && c->season_reached) ||
+        !route_place(c, p->season, &x, &y)) {
+        return;
+    }
+    int cells = goal_cells(w, c, x, y);
+    if (cells > s->goal_min_cells && cells <= s->season_max_cells) {
+        out->v[SENSE_SEASON_FAR] = clamp01((float)cells / 24.0f);
+    }
 }
 
 /* SENSE_TIRED and the SENSE_HOME_ senses (B8). */
@@ -1580,7 +1611,8 @@ static void sense_all(const World *w, const Pool *p, int idx,
     out->v[SENSE_ALOFT] = c->up > 0 ? 1.0f : 0.0f;
     sense_mother(w, p, c, s, out);
     sense_tired_home(w, c, s, out);
-    sense_goal(w, c, out);
+    sense_goal(w, c, s, out);
+    sense_season(w, p, c, s, out);
     out->v[SENSE_FEAR] = c->fear;
 
     /* Asleep, it feels only its own body and the time of year: everything

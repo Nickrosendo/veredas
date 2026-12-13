@@ -14,6 +14,7 @@
 #include "rng.h"
 #include "settings.h"
 #include "world.h"
+#include "years.h" /* SEASON_COUNT */
 
 /* Declares that a struct of this name exists, without saying what is in it, so
  * that a Pool can hold a pointer to one. chronicle.h defines it, and includes
@@ -132,6 +133,21 @@ typedef struct {
     uint8_t kind;
     Place to;
     uint16_t start_cells;
+    /* The way round water and rock (route.h, design C of the plan): 0 while
+     * it heads straight for the target; ROUTE_WALL_LEFT or ROUTE_WALL_RIGHT
+     * while it follows the edge of what blocked it, keeping it on that side.
+     * edge_dir is the HEADING_ it follows the edge in, chosen on the cell
+     * edge_x, edge_y; edge_cells how far the target was when the edge began:
+     * it leaves the edge once it is nearer than that and the straight way is
+     * open. All mean nothing while edge is 0. */
+    uint8_t edge;
+    uint8_t edge_dir;
+    /* 1 while it has stopped on its way to eat (goal_meal_pause): starving
+     * with food in reach, it keeps the goal but feels none of it (no goal
+     * senses, no way), so it eats as it would with no goal. */
+    uint8_t paused;
+    uint16_t edge_cells;
+    int32_t edge_x, edge_y;
 } Aim;
 
 /* How a held goal ended (goal.h), for the measures. */
@@ -266,6 +282,28 @@ typedef struct {
     uint8_t meal_known;
     /* The goal it holds now (goal.h). Saved and hashed. */
     Aim aim;
+    /* The season routes (route.h; the goals that last plan, section 4), all
+     * saved and hashed. season_place[k] is where it ate best in season k
+     * (a SEASON_ value, years.h) the last time that season passed, or where
+     * its mother did, copied when it grew up; bit k of season_known says
+     * whether it knows one. season_best is where it has eaten best so far in
+     * the season now passing, at a feeding rate of season_best_rate (0: none
+     * yet); it becomes that season's place when the season ends. feed_rate is
+     * how fast it has been eating lately: the energy of each tick's meals,
+     * averaged over about feed_window ticks. season_reached is 1 once it has
+     * reached this season's place on a goal (with season_once on, it then
+     * wants it no more until the season turns). */
+    Place season_place[SEASON_COUNT];
+    /* The feeding rate each season's place was kept for, fading by
+     * season_fade each time that season ends: a place is replaced only by
+     * one where it ate better than that, so a route lasts from year to year
+     * unless a clearly better pasture turns up. */
+    float season_rate[SEASON_COUNT];
+    uint8_t season_known;
+    uint8_t season_reached;
+    Place season_best;
+    float season_best_rate;
+    float feed_rate;
     /* The low 32 bits of the tick of its last fish meal, meaningful once
      * fish_fed is 1. For a while after it (fish_fear_ticks) the fish around it
      * slide away (fish.h). Saved and hashed. */
@@ -421,6 +459,10 @@ typedef struct {
     uint32_t aim_ends[AIM_KINDS][AIM_END_COUNT];
     double aim_ticks[AIM_KINDS][AIM_END_COUNT];
     uint32_t aim_far_taken, aim_far_reached;
+    /* Young that took their mother's season places on growing up (route.h).
+     * A measure like the two above: read by no rule, neither saved nor
+     * hashed. */
+    uint32_t route_inherited;
     /* The newest hunts, for the notices: a ring, the newest at
      * hunts[(hunts_total - 1) % HUNTS_KEPT]. Read by no rule, neither saved
      * nor hashed; a loaded world starts it empty. */

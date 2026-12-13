@@ -393,7 +393,7 @@ Settings settings_default(void)
         .herd_fear_share = 0.5f,
         .keep_leftover_step = 1,
         .held_goal = 1,
-        .goal_kinds = 7,
+        .goal_kinds = 15,
         .clean_goal_hidden = 1,
         .sleep_with_herd = 2,
         .goal_take = 0.0f,
@@ -404,8 +404,18 @@ Settings settings_default(void)
         .goal_time_span = 150,
         .goal_break_fear = 0.85f,
         .goal_break_hunger = 0.85f,
+        .goal_meal_pause = 1,
         .founder_resolve_low = 0.5f,
         .founder_resolve_high = 1.0f,
+        .season_routes = 1,
+        .season_inherit = 1,
+        .feed_window = 20,
+        .season_max_cells = 48,
+        .season_near = 5,
+        .season_time_factor = 3,
+        .season_once = 1,
+        .season_fade = 0.75f,
+        .goal_way = 1,
     };
     return s;
 }
@@ -740,8 +750,8 @@ static const SettingInfo TABLE[] = {
             "up to a step plus a tick's earning; 0: at most 1 in hand"),
     INT_ROW(held_goal, 0, 1, "1: a creature takes up a goal its brain wants (food it "
             "remembers, home, its herd) and holds it; 0: none"),
-    INT_ROW(goal_kinds, 0, 7, "which goal kinds may be taken up: 1 food it remembers, 2 home, "
-            "4 its herd, added together"),
+    INT_ROW(goal_kinds, 0, 15, "which goal kinds may be taken up: 1 food it remembers, 2 home, "
+            "4 its herd, 8 this season's place, added together"),
     INT_ROW(clean_goal_hidden, 0, 1, "1: founders' goal hidden values start with only the "
             "instinct's weights, no random ones"),
     INT_ROW(sleep_with_herd, 0, 2, "where going to sleep leads: 0 home, 1 its herd when in "
@@ -758,10 +768,30 @@ static const SettingInfo TABLE[] = {
             "a goal is held"),
     FLOAT_ROW(goal_break_fear, 0, 2, "fear (or a remembered attack) that breaks a held goal"),
     FLOAT_ROW(goal_break_hunger, 0, 2, "hunger that breaks a held goal when food is in reach"),
+    INT_ROW(goal_meal_pause, 0, 1, "1: starving with food in reach pauses a held goal for a "
+            "meal; 0: it ends the goal"),
     FLOAT_ROW(founder_resolve_low, 0, 1, "the lowest resolve gene a founder is born with "
               "(with the instinct on)"),
     FLOAT_ROW(founder_resolve_high, 0, 1, "the highest resolve gene a founder is born with "
               "(with the instinct on)"),
+    INT_ROW(season_routes, 0, 1, "1: creatures remember where they ate best each season and "
+            "may take up a goal to go back there; 0: no season places"),
+    INT_ROW(season_inherit, 0, 1, "1: a young one takes its mother's season places when it "
+            "grows up; 0: each finds its own"),
+    INT_ROW(feed_window, 1, 10000, "ticks the feeding rate that picks a season's place is "
+            "averaged over"),
+    INT_ROW(season_max_cells, 1, 1000, "a goal to this season's place is taken up only for a "
+            "place at most this many cells away"),
+    INT_ROW(season_near, 0, 64, "a goal to this season's place is reached this many cells "
+            "from it"),
+    INT_ROW(season_time_factor, 1, 100, "how many times longer than other goals a goal to this "
+            "season's place may be held"),
+    INT_ROW(season_once, 0, 1, "1: a season's place reached is not wanted again until the "
+            "season turns; 0: wanted all season"),
+    FLOAT_ROW(season_fade, 0, 1, "share of a season place's feeding rate kept each year: "
+              "a new place must beat it"),
+    INT_ROW(goal_way, 0, 1, "1: a creature holding a goal follows the edge of water or rock "
+            "that blocks its way; 0: it heads straight at the target"),
 };
 
 int settings_count(void)

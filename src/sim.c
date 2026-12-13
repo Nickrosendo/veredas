@@ -9,6 +9,7 @@
 #include "climate.h"
 #include "flora.h"
 #include "goal.h"
+#include "route.h"
 #include "plankton.h"
 #include "fish.h"
 #include "terrain.h"
@@ -562,6 +563,24 @@ static void creatures_act(Sim *s)
     }
 }
 
+/* After everyone acted, before the lessons clear this tick's meals: each
+ * living creature's season places (route.h), in slot order, drawing no
+ * random numbers. On the first tick of a season (not of the world), the one
+ * before it has ended. */
+static void routes(Sim *s)
+{
+    int season = s->pool.season;
+    int ended = -1;
+    if (s->tick > 0 && years_season_starts(s->tick, s->set.ticks_per_year, season)) {
+        ended = (season + SEASON_COUNT - 1) % SEASON_COUNT;
+    }
+    for (int i = 0; i < s->pool.capacity; i++) {
+        if (s->pool.items[i].alive) {
+            route_note(&s->pool, i, &s->set, ended);
+        }
+    }
+}
+
 /* After everyone acted: each living creature learns from what it felt this
  * tick, and the feelings are set back to 0. In slot order, drawing no random
  * numbers. The dying learn too; it changes nothing, as they are about to go. */
@@ -859,6 +878,7 @@ void sim_step(Sim *s)
     carrion_step(&s->world, &s->set);
     scent_step(&s->world, &s->set);
     creatures_act(s);
+    routes(s);
     lessons(s);
     accounting(s);
     restock(s);
@@ -985,6 +1005,27 @@ static uint64_t hash_creature(uint64_t hash, const Creature *c)
     hash = fnv1a(hash, &c->aim.to.y, sizeof(c->aim.to.y));
     hash = fnv1a(hash, &c->aim.to.at, sizeof(c->aim.to.at));
     hash = fnv1a(hash, &c->aim.start_cells, sizeof(c->aim.start_cells));
+    hash = fnv1a(hash, &c->aim.edge, sizeof(c->aim.edge));
+    hash = fnv1a(hash, &c->aim.edge_dir, sizeof(c->aim.edge_dir));
+    hash = fnv1a(hash, &c->aim.paused, sizeof(c->aim.paused));
+    hash = fnv1a(hash, &c->aim.edge_cells, sizeof(c->aim.edge_cells));
+    hash = fnv1a(hash, &c->aim.edge_x, sizeof(c->aim.edge_x));
+    hash = fnv1a(hash, &c->aim.edge_y, sizeof(c->aim.edge_y));
+    /* Place has no padding (three 4-byte numbers), but field by field all
+     * the same, so a change to it cannot slip garbage into the hash. */
+    for (int k = 0; k < SEASON_COUNT; k++) {
+        hash = fnv1a(hash, &c->season_place[k].x, sizeof(c->season_place[k].x));
+        hash = fnv1a(hash, &c->season_place[k].y, sizeof(c->season_place[k].y));
+        hash = fnv1a(hash, &c->season_place[k].at, sizeof(c->season_place[k].at));
+    }
+    hash = fnv1a(hash, c->season_rate, sizeof(c->season_rate));
+    hash = fnv1a(hash, &c->season_known, sizeof(c->season_known));
+    hash = fnv1a(hash, &c->season_reached, sizeof(c->season_reached));
+    hash = fnv1a(hash, &c->season_best.x, sizeof(c->season_best.x));
+    hash = fnv1a(hash, &c->season_best.y, sizeof(c->season_best.y));
+    hash = fnv1a(hash, &c->season_best.at, sizeof(c->season_best.at));
+    hash = fnv1a(hash, &c->season_best_rate, sizeof(c->season_best_rate));
+    hash = fnv1a(hash, &c->feed_rate, sizeof(c->feed_rate));
     hash = fnv1a(hash, &c->fish_meal_at, sizeof(c->fish_meal_at));
     hash = fnv1a(hash, &c->fish_fed, sizeof(c->fish_fed));
     hash = fnv1a(hash, &c->sleep_ticks, sizeof(c->sleep_ticks));

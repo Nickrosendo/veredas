@@ -45,6 +45,7 @@
 #include "save.h"
 #include "scene.h"
 #include "fight.h" /* fight_grip_at, GRIP_ values: the --until fights */
+#include "goal.h"  /* goal_cells: the --until route */
 #include "settings.h"
 #include "sim.h"
 #include "text.h" /* text_draw, text_width */
@@ -101,8 +102,10 @@ enum { UNTIL_NONE, UNTIL_POUNCE, UNTIL_GIANT, UNTIL_FIGHT, UNTIL_SEA_FIGHT,
        UNTIL_HUNGRY, UNTIL_HURT, UNTIL_OLD, UNTIL_YOUNG, UNTIL_SLEEP, UNTIL_WAKE,
        UNTIL_ALERT, UNTIL_MATE,
        /* The goals that last plan's clips: a grown plant-eater walking; one
-         * walking to a goal it holds 15 cells away or more. */
-       UNTIL_WALKER, UNTIL_GOAL };
+         * walking to a goal it holds 15 cells away or more; one walking to
+         * its season's place 15 cells away or more with one of its family
+         * name within 5 cells going there too (the season routes). */
+       UNTIL_WALKER, UNTIL_GOAL, UNTIL_ROUTE };
 #define UNTIL_MAX_FRAMES (30L * 60 * FRAMES_PER_SECOND)
 #define WINDOW_W 1280
 #define WINDOW_H 720
@@ -174,8 +177,9 @@ static const char WINDOW_USAGE[] =
     "                    that shows it fully), sleep and wake (one lying\n"
     "                    down or getting up), alert (one standing that fears\n"
     "                    an attack), mate (one courting), walker (a grown\n"
-    "                    plant-eater walking) and goal (one walking to a goal\n"
-    "                    15 cells away or more) follow the largest\n"
+    "                    plant-eater walking), goal (one walking to a goal\n"
+    "                    15 cells away or more) and route (one walking to\n"
+    "                    its season's place with family) follow the largest\n"
     "  --after N         with --until: go on N frames more, following it\n"
     "  --record PATH     with --frames: write every frame there, PPM pictures\n"
     "                    one after another, for a video tool to read\n"
@@ -2694,7 +2698,8 @@ static bool body_moment(const char *name, int *until)
     } MOMENTS[] = {{"hungry", UNTIL_HUNGRY}, {"hurt", UNTIL_HURT}, {"old", UNTIL_OLD},
                    {"young", UNTIL_YOUNG},   {"sleep", UNTIL_SLEEP}, {"wake", UNTIL_WAKE},
                    {"alert", UNTIL_ALERT},   {"mate", UNTIL_MATE},
-                   {"walker", UNTIL_WALKER}, {"goal", UNTIL_GOAL}};
+                   {"walker", UNTIL_WALKER}, {"goal", UNTIL_GOAL},
+                   {"route", UNTIL_ROUTE}};
     for (size_t k = 0; k < sizeof MOMENTS / sizeof MOMENTS[0]; k++) {
         if (strcmp(name, MOMENTS[k].name) == 0) {
             *until = MOMENTS[k].until;
@@ -2894,6 +2899,25 @@ static int air_hurt_slot(const App *a)
     return best;
 }
 
+/* For --until route (body_fits): the creature in slot holds a goal to its
+ * season's place 15 cells away or more, and one of its family name within 5
+ * cells holds one too. */
+static bool route_with_family(const Sim *s, int slot)
+{
+    const Creature *c = &s->pool.items[slot];
+    if (c->aim.kind != AIM_SEASON || goal_cells(&s->world, c, c->aim.to.x, c->aim.to.y) < 15) {
+        return false;
+    }
+    for (int j = 0; j < s->pool.capacity; j++) {
+        const Creature *o = &s->pool.items[j];
+        if (j != slot && o->alive && o->aim.kind == AIM_SEASON &&
+            o->lineage == c->lineage && goal_cells(&s->world, c, o->x, o->y) <= 5) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /* Whether the creature in `slot` fits the body moment a->until: a land
  * animal on dry ground (soil: one wading is half hidden), and then for
  * hungry, hurt, old and young walking (or running) and showing it fully (anim_hunger and the rest at 1); sleep and
@@ -2940,6 +2964,8 @@ static bool body_fits(const App *a, int slot)
         int dx = abs(c->x - c->aim.to.x), dy = abs(c->y - c->aim.to.y);
         return (dx > dy ? dx : dy) >= 15;
     }
+    case UNTIL_ROUTE:
+        return moving && !creature_is_hunter(c) && route_with_family(s, slot);
     default:
         return false;
     }
