@@ -115,9 +115,11 @@
  * relatives lie and a pull towards them, and fear passed on by sight, the
  * family bond and herds of look-alikes, both stopping at the shoreline
  * (rules 16, 2026-12-11 and 12); then the leftover step on by default: an
- * animal keeps the move points it did not spend (rules 17, 2026-12-12).
+ * animal keeps the move points it did not spend (rules 17, 2026-12-12); then
+ * the held goal: goals taken up and held, the resolve gene, four goal senses,
+ * three hidden values and three want outputs (rules 18, 2026-12-13).
  */
-#define SEED_7_AFTER_500 0x96b061bad7fa4d83ULL
+#define SEED_7_AFTER_500 0x5655b02164c9e482ULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
  * (found 2026-11-19: the runner image changed, and the old code's pin failed
@@ -145,7 +147,8 @@
  * alike. For rules 16 (the herd, 2026-12-12) read from GitHub run
  * 49016838134's log, gcc and clang alike. For rules 17 (the leftover step
  * on by default, 2026-12-12) read from GitHub run 49054212822's log, gcc and
- * clang alike. */
+ * clang alike. Rules 18 (the held goal) changes the world: GitHub's number is
+ * not read yet, so this one is rules 17's until a run gives the new one. */
 #define SEED_7_AFTER_500_CI 0x5937b77cf4169f4dULL
 
 /* One creature in a bare 16x16 world with the scripted brain, resting for a
