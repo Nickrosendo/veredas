@@ -666,6 +666,7 @@ static void describe_creature(Lines *l, const Sim *s, const Creature *c)
     add_float(l, "night eyes gene", c->genome.g[GENE_NIGHT_EYES], 2);
     add_float(l, "learning gene", c->genome.g[GENE_LEARN], 2);
     add_float(l, "sureness gene", c->genome.g[GENE_SURE], 2);
+    add_float(l, "resolve gene", c->genome.g[GENE_RESOLVE], 2);
     add_pair(l, "calling", c->calling ? "yes" : "no");
     add_float(l, "upkeep", creature_upkeep_cost(c, set), 2);
     /* What it is doing and why, in the same words as the window's card. */

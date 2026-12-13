@@ -135,6 +135,13 @@ Goal intent_classify(const Sim *s, const Creature *c, const IntentStep *st,
     if (is_fleeing(s, c, st, n)) {
         return GOAL_FLEE;
     }
+    /* A goal it holds is no guess: the card says it (goal.h). */
+    switch (c->aim.kind) {
+    case AIM_FOOD: return GOAL_TO_FOOD;
+    case AIM_HOME: return GOAL_TO_HOME;
+    case AIM_HERD: return GOAL_TO_HERD;
+    default: break;
+    }
     if (count_flag(st, n, 6, IN_ATE) > 0 &&
         (now->kind == ACT_BITE || count_moved(st, n, 4) <= 1)) {
         return GOAL_EAT;
@@ -281,7 +288,10 @@ void intents_note(Intents *t, const Sim *s)
         }
         /* Leaving an urgent goal is not urgent: a creature that stops
          * fighting settles into what it does next like any other change. */
-        if (urgent(g) || slot->wanted_for >= INTENT_SETTLE) {
+        /* A held goal shows at once too: it is what the creature holds, not
+         * a reading that a tick or two could get wrong. */
+        if (urgent(g) || c->aim.kind != AIM_NONE ||
+            slot->wanted_for >= INTENT_SETTLE) {
             slot->shown = g;
         }
     }

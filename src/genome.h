@@ -49,6 +49,12 @@ enum {
      * its mind every tick (the meaningful lives plan, B6). No upkeep, like
      * GENE_SURE: one keeps at the wrong thing, the other finishes nothing. */
     GENE_STEADY,
+    /* How firmly it holds a goal it has taken up (the goals that last plan,
+     * design A; goal.h): the held goal's want gets up to RESOLVE_MAX added
+     * when weighed against giving up or another goal, and its time limit
+     * grows with it. No upkeep, like GENE_STEADY: a resolute animal walks past
+     * food and into trouble, a fickle one never gets anywhere. */
+    GENE_RESOLVE,
     GENE_TRAITS
 };
 
@@ -72,14 +78,26 @@ enum {
  * was doing, before the sharpness. Founder outputs differ by a few units, so a
  * full gene holds an action against small pulls, not against a hunter seen. */
 #define STEADY_MAX 1.5f
+/* What the resolve gene adds at its top to a held goal's want. The founders'
+ * wants run from about -3 to 3 (genome.c), so a full gene keeps a goal through
+ * a want that has fallen well below the line, or against another want up to
+ * 3 stronger. */
+#define RESOLVE_MAX 5.0f
+/* What the resolve gene adds at its top to the output of the action that heads
+ * towards the held goal (Senses.way): a resolute animal keeps to its way, a
+ * fickle one wanders off it. Founders walk on by habit, an output some 3
+ * above turning, and without this they kept walking past a goal to one side
+ * (2026-12-12). */
+#define WAY_MAX 12.0f
 
 /* The network: NET_IN senses plus a constant 1 feed NET_HIDDEN hidden
- * values, which plus a constant 1 feed NET_OUT outputs, one per action and
- * one per memory value. NET_IN must equal SENSE_COUNT and NET_OUT
- * ACT_COUNT + MEMORY_VALUES (brain.h); brain_net.c checks both when compiled. */
-#define NET_IN 86
-#define NET_HIDDEN 10
-#define NET_OUT 12
+ * values, which plus a constant 1 feed NET_OUT outputs: one per action, one
+ * per memory value, the call, and one want per goal kind. NET_IN must equal
+ * SENSE_COUNT and NET_OUT ACT_COUNT + MEMORY_VALUES + 1 + AIM_KINDS - 1
+ * (brain.h); brain_net.c checks both when compiled. */
+#define NET_IN 90
+#define NET_HIDDEN 13
+#define NET_OUT 15
 /* The parentheses matter: a macro is pasted as text, and without them
  * "2 * NET_WEIGHTS" would multiply only the first term. */
 #define NET_WEIGHTS ((NET_IN + 1) * NET_HIDDEN + (NET_HIDDEN + 1) * NET_OUT)
@@ -124,10 +142,16 @@ float genome_body_likeness(const Genome *a, const Genome *b);
  * get it added to their random weights when instinct is on; children inherit
  * and mutate it like any other genes, and no rule ever reads or restores it.
  * INSTINCT_MAX is room enough for the whole recipe. */
-#define INSTINCT_MAX 96
+#define INSTINCT_MAX 128
 /* Adds the recipe to g's weights, each kept within plus or minus weight_limit.
  * Draws no random numbers. */
 void genome_add_instinct(Genome *g, const Settings *s);
+/* The first of the hidden values the held goal added (10, 11 and 12). */
+#define GOAL_HIDDEN_FIRST 10
+/* Sets to 0 every weight into and out of hidden values from..to - 1, their
+ * biases included: a founder's new hidden values then carry only the
+ * instinct added after, not random noise into every action. */
+void genome_clear_hidden(Genome *g, int from, int to);
 /* Writes the recipe, at most max entries: where each weight sits in Genome.g
  * and the value the recipe adds there. Returns how many. For tests and probes
  * measuring how far evolution has moved from it. */

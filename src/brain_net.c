@@ -20,8 +20,11 @@
  * and one output per action, and the two headers count them separately. */
 static_assert(NET_IN == SENSE_COUNT, "one network input per sense");
 static_assert(NET_HIDDEN == MIND_HIDDEN, "a Mind holds one weight per hidden value");
-static_assert(NET_OUT == ACT_COUNT + MEMORY_VALUES + 1,
-              "one network output per action and per memory value, and the call");
+static_assert(NET_OUT == ACT_COUNT + MEMORY_VALUES + 1 + (AIM_KINDS - 1),
+              "one network output per action and per memory value, the call, "
+              "and one want per goal kind");
+/* Where the wants start among the outputs: after the call. */
+#define WANT_OUT (ACT_COUNT + MEMORY_VALUES + 1)
 
 static bool net_create(Brain *b, const Settings *s, uint64_t seed)
 {
@@ -89,7 +92,7 @@ static float sharpness(const Genome *g)
  * 0..1 and the largest is exactly 1: the total is never 0. */
 static void chances_from_hidden(const Genome *g, const Mind *mind,
                                 const float hidden[NET_HIDDEN], uint8_t held,
-                                float chances[ACT_COUNT])
+                                uint8_t way, float chances[ACT_COUNT])
 {
     float outs[ACT_COUNT];
     float largest = 0.0f;
@@ -101,6 +104,10 @@ static void chances_from_hidden(const Genome *g, const Mind *mind,
         /* Keeping at what it was doing (GENE_STEADY). */
         if (held == o + 1) {
             outs[o] += STEADY_MAX * g->g[GENE_STEADY];
+        }
+        /* Keeping to the way to its goal (GENE_RESOLVE). */
+        if (way == o + 1) {
+            outs[o] += WAY_MAX * g->g[GENE_RESOLVE];
         }
         if (o == 0 || outs[o] > largest) {
             largest = outs[o];
@@ -142,7 +149,7 @@ void brain_net_chances(const Genome *g, const Mind *mind, const Senses *in,
 {
     float hidden[NET_HIDDEN];
     hidden_layer(g, in, hidden);
-    chances_from_hidden(g, mind, hidden, in->held, chances);
+    chances_from_hidden(g, mind, hidden, in->held, in->way, chances);
 }
 
 /* Marks in the trace which hidden values were active when action o was
@@ -169,9 +176,14 @@ static bool net_decide(Brain *b, uint32_t id, const Genome *g, Mind *mind,
     float hidden[NET_HIDDEN];
     hidden_layer(g, in, hidden);
     float chances[ACT_COUNT];
-    chances_from_hidden(g, mind, hidden, in->held, chances);
+    chances_from_hidden(g, mind, hidden, in->held, in->way, chances);
     out->kind = drawn_action(chances, in->draw);
-    if (mind != NULL) {
+    /* A step on the way to a held goal is the goal's doing, not a habit: it
+     * is left out of the trace, so a meal or a hurt soon after teaches the
+     * habits nothing about it (2026-12-12: marked, the turns that followed
+     * goals were learned as habits, and animals with no goal walked less). */
+    bool goal_step = in->way != 0 && out->kind + 1 == in->way;
+    if (mind != NULL && !goal_step) {
         mark(mind, hidden, out->kind);
     }
     out->hold = 1; /* decide again next tick: the senses may change */
@@ -179,6 +191,11 @@ static bool net_decide(Brain *b, uint32_t id, const Genome *g, Mind *mind,
         out->memory[m] = tanhf(output(g, hidden, ACT_COUNT + m));
     }
     out->call = tanhf(output(g, hidden, ACT_COUNT + MEMORY_VALUES));
+    /* The wants are left unsquashed, like the actions' outputs: how far one
+     * is above 0 is weighed against the resolve gene's bonus (goal.c). */
+    for (int k = 0; k < AIM_KINDS - 1; k++) {
+        out->want[k] = output(g, hidden, WANT_OUT + k);
+    }
     return true;
 }
 

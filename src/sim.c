@@ -8,6 +8,7 @@
 #include "chronicle.h"
 #include "climate.h"
 #include "flora.h"
+#include "goal.h"
 #include "plankton.h"
 #include "fish.h"
 #include "terrain.h"
@@ -108,13 +109,28 @@ static int place_body(Sim *s, const Genome *g)
     return -1;
 }
 
+/* A founder's resolve gene from its random one, r in 0..1. */
+float founder_resolve(const Settings *set, float r)
+{
+    return set->founder_resolve_low +
+           r * (set->founder_resolve_high - set->founder_resolve_low);
+}
+
 /* A random founder's genome: random genes, and the founder instinct when it is
  * on. Drawn before its cell, since its body decides where it may live. */
 static void founder_genome(Sim *s, Genome *g)
 {
     genome_random(g, &s->rng, &s->set);
+    if (s->set.instinct && s->set.clean_goal_hidden) {
+        genome_clear_hidden(g, GOAL_HIDDEN_FIRST, NET_HIDDEN);
+    }
     if (s->set.instinct) {
         genome_add_instinct(g, &s->set); /* draws nothing */
+        /* A founder holds its goals firmly enough to get somewhere, some
+         * more than others: its random resolve (0..1, drawn above) is laid
+         * into founder_resolve_low..high, so no extra number is drawn. Its
+         * children's resolve drifts from there like any trait. */
+        g->g[GENE_RESOLVE] = founder_resolve(&s->set, g->g[GENE_RESOLVE]);
     }
 }
 
@@ -469,6 +485,9 @@ static void take_turn(Sim *s, int idx)
             a.kind = ACT_REST;
             a.hold = 1;
         }
+        /* The held goal (goal.h): weighed before the sleep begins, so a
+         * goal ends when its holder lies down. */
+        goal_update(&s->world, &s->pool, idx, &in, &a, &s->set);
         start_sleep(s, c, &a);
         /* A sleeper makes no sound, whatever its brain's call output says. */
         c->calling = a.kind != ACT_SLEEP && a.call > 0.5f;
@@ -961,6 +980,11 @@ static uint64_t hash_creature(uint64_t hash, const Creature *c)
     hash = fnv1a(hash, &c->danger, sizeof(c->danger));
     hash = fnv1a(hash, &c->danger_x, sizeof(c->danger_x));
     hash = fnv1a(hash, &c->danger_y, sizeof(c->danger_y));
+    hash = fnv1a(hash, &c->aim.kind, sizeof(c->aim.kind));
+    hash = fnv1a(hash, &c->aim.to.x, sizeof(c->aim.to.x));
+    hash = fnv1a(hash, &c->aim.to.y, sizeof(c->aim.to.y));
+    hash = fnv1a(hash, &c->aim.to.at, sizeof(c->aim.to.at));
+    hash = fnv1a(hash, &c->aim.start_cells, sizeof(c->aim.start_cells));
     hash = fnv1a(hash, &c->fish_meal_at, sizeof(c->fish_meal_at));
     hash = fnv1a(hash, &c->fish_fed, sizeof(c->fish_fed));
     hash = fnv1a(hash, &c->sleep_ticks, sizeof(c->sleep_ticks));

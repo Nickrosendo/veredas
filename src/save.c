@@ -101,7 +101,10 @@ _Static_assert(sizeof(SAVE_MAGIC_OLD) == SAVE_MAGIC_LEN + 1, "old save marker le
  * settings (the engaging animals plan, step 3). */
 /* 46: two more herd settings, herd_alike and family_bond (rules 16). */
 /* 47: keep_leftover_step, one setting (the goals that last plan, slice 0). */
-#define SAVE_VERSION 47u
+/* 48: the held goal (the goals that last plan, design A): four more senses,
+ * three more hidden values, three more outputs and the resolve gene, so longer
+ * genomes; the goal each creature holds; eight settings. */
+#define SAVE_VERSION 48u
 
 /* No value in a healthy world comes near this. Bounding them keeps sums
  * from reaching infinity, and float-to-int conversions defined. */
@@ -421,6 +424,11 @@ static void put_creature(Writer *w, const Creature *c)
     put_u32(w, (uint32_t)c->meal_y);
     put_u32(w, c->meal_at);
     put_bytes(w, &c->meal_known, 1);
+    put_bytes(w, &c->aim.kind, 1);
+    put_u32(w, (uint32_t)c->aim.to.x);
+    put_u32(w, (uint32_t)c->aim.to.y);
+    put_u32(w, c->aim.to.at);
+    put_u16(w, c->aim.start_cells);
     put_u32(w, c->fish_meal_at);
     put_bytes(w, &c->fish_fed, 1);
     put_u16(w, c->sleep_ticks);
@@ -1128,15 +1136,24 @@ static void get_creature(Reader *r, Creature *c, const Settings *set,
     uint32_t meal_y = get_u32(r);
     c->meal_at = get_u32(r);
     c->meal_known = get_byte(r);
+    c->aim.kind = get_byte(r);
+    uint32_t aim_x = get_u32(r);
+    uint32_t aim_y = get_u32(r);
+    c->aim.to.at = get_u32(r);
+    c->aim.start_cells = get_u16(r);
     c->fish_meal_at = get_u32(r);
     c->fish_fed = get_byte(r);
+    /* A goal is one of the kinds, at a place on the map. */
     if (meal_x >= (uint32_t)w->w || meal_y >= (uint32_t)w->h || c->meal_known > 1 ||
-        c->fish_fed > 1) {
+        c->fish_fed > 1 || c->aim.kind >= AIM_KINDS || aim_x >= (uint32_t)w->w ||
+        aim_y >= (uint32_t)w->h) {
         fail(r, "a creature in the file is impossible");
         return;
     }
     c->meal_x = (int32_t)meal_x;
     c->meal_y = (int32_t)meal_y;
+    c->aim.to.x = (int32_t)aim_x;
+    c->aim.to.y = (int32_t)aim_y;
     c->sleep_ticks = get_u16(r);
     c->hibernating = get_byte(r);
     c->calling = get_byte(r);

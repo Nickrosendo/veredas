@@ -656,6 +656,42 @@ typedef struct {
      * tick and speeds 0.5 to 0.99 walk alike. 1 by default since rules 17
      * (2026-12-12, after the 15-world checks passed with it on). */
     int keep_leftover_step;
+    /* The held goal (the goals that last plan, design A; goal.h). held_goal 1:
+     * a creature whose brain wants a goal (Action.want) above goal_take, and
+     * that has a target more than goal_min_cells and at most goal_max_cells
+     * away, takes it up and keeps it
+     * until it arrives (within goal_herd_near cells of its herd's middle, or
+     * a step of a place), gives up (its want plus the resolve gene's bonus
+     * falls below goal_take), another want beats it, its time runs out
+     * (goal_time_min + resolve * goal_time_span ticks), or something urgent
+     * breaks it: fear or a remembered attack at goal_break_fear or more,
+     * hunger at goal_break_hunger or more with food in reach, or choosing to
+     * sleep, mate or attack. 0: no goal is ever taken up. */
+    int held_goal;
+    /* Which kinds may be taken up: bit k - 1 for AIM_ kind k (1 food, 2 home,
+     * 4 the herd); 7, all three. For trying a kind out on its own. */
+    int goal_kinds;
+    /* 1: a founder's three goal hidden values (genome.h, GOAL_HIDDEN_FIRST)
+     * start with no random weights, only the instinct's. */
+    int clean_goal_hidden;
+    /* Where going to sleep leads: 0, home, where it last slept; 1, the middle
+     * of its herd when it sees herd-mates, else home; 2, its herd only, so with
+     * none in sight it lies down where it is. With 1 or 2 a herd beds down
+     * wherever it has grazed to, instead of at last night's place. */
+    int sleep_with_herd;
+    float goal_take;
+    int goal_min_cells;
+    int goal_max_cells;
+    int goal_herd_near;
+    int goal_time_min;
+    int goal_time_span;
+    float goal_break_fear;
+    float goal_break_hunger;
+    /* The range of the resolve gene founders are born with when the
+     * instinct is on (GENE_RESOLVE, genome.h): spread evenly from
+     * founder_resolve_low to founder_resolve_high, so resolute and fickle
+     * lines can compete; children inherit and mutate it. */
+    float founder_resolve_low, founder_resolve_high;
 } Settings;
 
 Settings settings_default(void);
