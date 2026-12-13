@@ -441,7 +441,7 @@ static void test_way(void)
     float bias = mind.trace[ACT_TURN_LEFT * (NET_HIDDEN + 1) + NET_HIDDEN];
     CHECK(bias == 0.0f);
     in.way = 0;
-    in.draw = 1.5f / ACT_COUNT; /* all alike again: the second action */
+    in.draw = 1.5f / (float)ACT_COUNT; /* all alike again: the second action */
     g.g[GENE_RESOLVE] = 0.0f;
     CHECK(BRAIN_NET.decide(NULL, 1, &g, &mind, &in, &a));
     CHECK(a.kind == ACT_TURN_LEFT);

@@ -42,12 +42,12 @@
  * 49016838134's log (rules 16 with the shoreline rule, 2026-12-12). This
  * machine's re-pinned for the leftover step on by default (rules 17,
  * 2026-12-12) from its own test run; GitHub's two read from run
- * 49054212822's log. This machine's re-pinned for the held goal (rules 18,
- * 2026-12-13) from its own test run; GitHub's two are still rules 17's until
- * a run gives them. */
+ * 49054212822's log. All three re-pinned for the held goal (rules 18,
+ * 2026-12-13): this machine's from its own test run, GitHub's two read from
+ * run 49075821707's log (Linux gcc, Windows MSYS2's gcc). */
 #define SAME_WORLD_MATHS 0x5655b02164c9e482ULL
-#define SAME_WORLD_MATHS_CI 0x5937b77cf4169f4dULL
-#define SAME_WORLD_MATHS_WINDOWS 0xfec50deffebfec56ULL
+#define SAME_WORLD_MATHS_CI 0xc4549e5c8b2c555bULL
+#define SAME_WORLD_MATHS_WINDOWS 0xe432150599590c44ULL
 
 /* Seed 4 at 96 by 54, grown 600 ticks, then 300 ticks compared: rules 7's
  * world, 120 animals growing to 161. The number the machine the numbers were
@@ -71,10 +71,11 @@
  * 0xc08b0ec4202ea99b. GitHub's two (Linux gcc and clang alike, Windows
  * MSYS2's gcc) read from run 49054212822's log. This machine's re-pinned for
  * the held goal (rules 18, 2026-12-13): 78 animals growing to 105; rules 17's
- * was 0xd1a22b1592e6daab. GitHub's two are still rules 17's. */
+ * was 0xd1a22b1592e6daab. GitHub's two read from run 49075821707's log
+ * (Linux gcc, Windows MSYS2's gcc). */
 #define SEED_4_96X54 0xa6ebdd685b61f4daULL
-#define SEED_4_96X54_CI 0x63b2458c3d1a115aULL
-#define SEED_4_96X54_WINDOWS 0x2d1b3d842b39f1bfULL
+#define SEED_4_96X54_CI 0xeaf302db91fb5b6cULL
+#define SEED_4_96X54_WINDOWS 0x341208716935cdeaULL
 
 /* Re-pinned for rules 15 (hunters that smell prey and about 1,000 animals,
  * 2026-12-08): 73 animals growing to 100 on every machine. This machine's

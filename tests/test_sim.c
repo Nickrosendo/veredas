@@ -147,9 +147,9 @@
  * alike. For rules 16 (the herd, 2026-12-12) read from GitHub run
  * 49016838134's log, gcc and clang alike. For rules 17 (the leftover step
  * on by default, 2026-12-12) read from GitHub run 49054212822's log, gcc and
- * clang alike. Rules 18 (the held goal) changes the world: GitHub's number is
- * not read yet, so this one is rules 17's until a run gives the new one. */
-#define SEED_7_AFTER_500_CI 0x5937b77cf4169f4dULL
+ * clang alike. For rules 18 (the held goal, 2026-12-13) read from GitHub run
+ * 49075821707's log (gcc). */
+#define SEED_7_AFTER_500_CI 0xc4549e5c8b2c555bULL
 
 /* One creature in a bare 16x16 world with the scripted brain, resting for a
  * tick, calling or not. Returns the energy it has left. */
