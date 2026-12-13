@@ -99,7 +99,10 @@ enum { UNTIL_NONE, UNTIL_POUNCE, UNTIL_GIANT, UNTIL_FIGHT, UNTIL_SEA_FIGHT,
        UNTIL_SKY_FIGHT, UNTIL_FALL, UNTIL_STANCE, UNTIL_AIR_HURT,
        /* The body tells the story (the engaging-animals plan, step 2). */
        UNTIL_HUNGRY, UNTIL_HURT, UNTIL_OLD, UNTIL_YOUNG, UNTIL_SLEEP, UNTIL_WAKE,
-       UNTIL_ALERT, UNTIL_MATE };
+       UNTIL_ALERT, UNTIL_MATE,
+       /* The goals that last plan's clips: a grown plant-eater walking; one
+         * walking to a goal it holds 15 cells away or more. */
+       UNTIL_WALKER, UNTIL_GOAL };
 #define UNTIL_MAX_FRAMES (30L * 60 * FRAMES_PER_SECOND)
 #define WINDOW_W 1280
 #define WINDOW_H 720
@@ -170,7 +173,9 @@ static const char WINDOW_USAGE[] =
     "                    hungry, hurt, old and young (a land animal walking\n"
     "                    that shows it fully), sleep and wake (one lying\n"
     "                    down or getting up), alert (one standing that fears\n"
-    "                    an attack) and mate (one courting) follow the largest\n"
+    "                    an attack), mate (one courting), walker (a grown\n"
+    "                    plant-eater walking) and goal (one walking to a goal\n"
+    "                    15 cells away or more) follow the largest\n"
     "  --after N         with --until: go on N frames more, following it\n"
     "  --record PATH     with --frames: write every frame there, PPM pictures\n"
     "                    one after another, for a video tool to read\n"
@@ -2688,7 +2693,8 @@ static bool body_moment(const char *name, int *until)
         int until;
     } MOMENTS[] = {{"hungry", UNTIL_HUNGRY}, {"hurt", UNTIL_HURT}, {"old", UNTIL_OLD},
                    {"young", UNTIL_YOUNG},   {"sleep", UNTIL_SLEEP}, {"wake", UNTIL_WAKE},
-                   {"alert", UNTIL_ALERT},   {"mate", UNTIL_MATE}};
+                   {"alert", UNTIL_ALERT},   {"mate", UNTIL_MATE},
+                   {"walker", UNTIL_WALKER}, {"goal", UNTIL_GOAL}};
     for (size_t k = 0; k < sizeof MOMENTS / sizeof MOMENTS[0]; k++) {
         if (strcmp(name, MOMENTS[k].name) == 0) {
             *until = MOMENTS[k].until;
@@ -2925,6 +2931,15 @@ static bool body_fits(const App *a, int slot)
         return !moving && c->danger > 0.5f && c->current.kind != ACT_SLEEP;
     case UNTIL_MATE:
         return c->court_ticks > 0 || c->current.kind == ACT_MATE;
+    case UNTIL_WALKER:
+        return moving && !creature_is_hunter(c) && c->age >= (uint32_t)s->set.mate_age;
+    case UNTIL_GOAL: {
+        if (!moving || creature_is_hunter(c) || c->aim.kind == AIM_NONE) {
+            return false;
+        }
+        int dx = abs(c->x - c->aim.to.x), dy = abs(c->y - c->aim.to.y);
+        return (dx > dy ? dx : dy) >= 15;
+    }
     default:
         return false;
     }

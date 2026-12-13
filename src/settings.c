@@ -390,9 +390,12 @@ Settings settings_default(void)
         .herd_alike = 0.75f,
         .family_bond = 0.5f,
         .herd_fear_min = 0.5f,
-        .herd_fear_share = 0.5f,
+        .herd_fear_share = 0.25f,
         .keep_leftover_step = 0,
         .held_goal = 1,
+        .goal_kinds = 7,
+        .clean_goal_hidden = 1,
+        .sleep_with_herd = 2,
         .goal_take = 0.0f,
         .goal_min_cells = 8,
         .goal_max_cells = 32,
@@ -401,7 +404,8 @@ Settings settings_default(void)
         .goal_time_span = 150,
         .goal_break_fear = 0.85f,
         .goal_break_hunger = 0.85f,
-        .founder_resolve = 0.8f,
+        .founder_resolve_low = 0.5f,
+        .founder_resolve_high = 1.0f,
     };
     return s;
 }
@@ -736,6 +740,12 @@ static const SettingInfo TABLE[] = {
             "up to a step plus a tick's earning; 0: at most 1 in hand"),
     INT_ROW(held_goal, 0, 1, "1: a creature takes up a goal its brain wants (food it "
             "remembers, home, its herd) and holds it; 0: none"),
+    INT_ROW(goal_kinds, 0, 7, "which goal kinds may be taken up: 1 food it remembers, 2 home, "
+            "4 its herd, added together"),
+    INT_ROW(clean_goal_hidden, 0, 1, "1: founders' goal hidden values start with only the "
+            "instinct's weights, no random ones"),
+    INT_ROW(sleep_with_herd, 0, 2, "where going to sleep leads: 0 home, 1 its herd when in "
+            "sight else home, 2 its herd only"),
     FLOAT_ROW(goal_take, -10, 10, "how much a creature must want a goal to take it up"),
     INT_ROW(goal_min_cells, 0, 64, "a goal is taken up only for a target more than "
             "this many cells away"),
@@ -748,8 +758,10 @@ static const SettingInfo TABLE[] = {
             "a goal is held"),
     FLOAT_ROW(goal_break_fear, 0, 2, "fear (or a remembered attack) that breaks a held goal"),
     FLOAT_ROW(goal_break_hunger, 0, 2, "hunger that breaks a held goal when food is in reach"),
-    FLOAT_ROW(founder_resolve, 0, 1, "the resolve gene founders are born with (with the "
-              "instinct on)"),
+    FLOAT_ROW(founder_resolve_low, 0, 1, "the lowest resolve gene a founder is born with "
+              "(with the instinct on)"),
+    FLOAT_ROW(founder_resolve_high, 0, 1, "the highest resolve gene a founder is born with "
+              "(with the instinct on)"),
 };
 
 int settings_count(void)

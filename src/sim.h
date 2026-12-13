@@ -146,6 +146,9 @@ void sim_stats_now(const Sim *s, Stats *out);
  * arithmetic on the tick, so the drawing side can ask too without touching the
  * world. */
 bool sim_in_season(uint64_t tick, const Settings *set);
+/* A founder's resolve gene (GENE_RESOLVE) from its random one, r in 0..1:
+ * laid evenly into founder_resolve_low..founder_resolve_high. */
+float founder_resolve(const Settings *set, float r);
 void sim_free(Sim *s);
 /* A fingerprint of the whole state: equal for equal states, and almost
  * certainly different otherwise. */

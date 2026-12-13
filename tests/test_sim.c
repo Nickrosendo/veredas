@@ -603,7 +603,8 @@ static void test_floor_brings_a_world_back(void)
 
 /* With the instinct on, founders are the same random founders as with it off,
  * plus the recipe on their weights and the founders' resolve gene
- * (founder_resolve): the same draws, the other traits the same. */
+ * (laid into founder_resolve_low..high), their goal hidden values cleared
+ * first (clean_goal_hidden): the same draws, the other traits the same. */
 static void test_founders_get_the_instinct(void)
 {
     Settings on = settings_default();
@@ -623,8 +624,11 @@ static void test_founders_get_the_instinct(void)
         }
         const Genome *x = &a.pool.items[i].genome;
         Genome want = b.pool.items[i].genome;
+        if (on.clean_goal_hidden) {
+            genome_clear_hidden(&want, GOAL_HIDDEN_FIRST, NET_HIDDEN);
+        }
         genome_add_instinct(&want, &on);
-        want.g[GENE_RESOLVE] = on.founder_resolve;
+        want.g[GENE_RESOLVE] = founder_resolve(&on, want.g[GENE_RESOLVE]);
         wrong += memcmp(x, &want, sizeof(want)) != 0;
     }
     CHECK(wrong == 0);

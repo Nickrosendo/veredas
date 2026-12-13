@@ -296,7 +296,9 @@ void doing_text(const Sim *s, const Creature *c, char *out, size_t size)
                                        : "walking to food";
         break;
     case GOAL_TO_HOME:
-        text = "heading home to sleep";
+        text = c->aim.to.x == c->home_x && c->aim.to.y == c->home_y
+                   ? "heading home to sleep"
+                   : "going to sleep with its herd";
         break;
     case GOAL_TO_HERD:
         text = "going to its herd";

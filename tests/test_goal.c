@@ -19,6 +19,7 @@ static void make_sim(Sim *sim)
     set.start_share = 0.0f;
     set.founders_per_sea_cell = 0.0f;
     set.min_creatures = 0;
+    set.sleep_with_herd = 0; /* home is where it last slept; see test_sleep_with_herd */
     CHECK(sim_init(sim, &set, 7, 128, 128));
     if (sim->world.terrain == NULL) {
         return;
@@ -285,6 +286,45 @@ static void test_herd_moves(void)
     sim_free(&sim);
 }
 
+/* sleep_with_herd: 1, going to sleep leads to the herd when one is in sight,
+ * else home; 2, the herd only. goal_kinds leaves a kind out. */
+static void test_sleep_with_herd(void)
+{
+    Sim sim;
+    make_sim(&sim);
+    int slot = spawn_at(&sim, 10, 10, 1.0f);
+    Creature *c = &sim.pool.items[slot];
+    c->home_known = 1;
+    c->home_x = 10;
+    c->home_y = 40;
+    Senses herd = herd_at(25, 10);
+    Senses alone = {0};
+    Action sleepy = wanting(-1.0f, 2.0f, -1.0f);
+
+    sim.set.sleep_with_herd = 1;
+    update(&sim, slot, &herd, &sleepy);
+    CHECK(c->aim.kind == AIM_HOME && c->aim.to.x == 25 && c->aim.to.y == 10);
+    Senses moved = herd_at(25, 16);
+    update(&sim, slot, &moved, &sleepy);
+    CHECK(c->aim.to.x == 25 && c->aim.to.y == 16); /* it follows the herd */
+    c->aim.kind = AIM_NONE;
+    update(&sim, slot, &alone, &sleepy);
+    CHECK(c->aim.kind == AIM_HOME && c->aim.to.x == 10 && c->aim.to.y == 40);
+
+    sim.set.sleep_with_herd = 2;
+    c->aim.kind = AIM_NONE;
+    update(&sim, slot, &alone, &sleepy);
+    CHECK(c->aim.kind == AIM_NONE); /* no herd in sight: no goal */
+    update(&sim, slot, &herd, &sleepy);
+    CHECK(c->aim.kind == AIM_HOME);
+
+    sim.set.goal_kinds = 1 | 4; /* food and the herd, not home */
+    c->aim.kind = AIM_NONE;
+    update(&sim, slot, &herd, &sleepy);
+    CHECK(c->aim.kind == AIM_NONE);
+    sim_free(&sim);
+}
+
 /* The senses: which way the target lies, and behind it on the side it leans
  * to; nothing with no goal. */
 static void test_goal_senses(void)
@@ -447,6 +487,7 @@ int main(void)
     test_arriving();
     test_breaks();
     test_herd_moves();
+    test_sleep_with_herd();
     test_goal_senses();
     test_instinct();
     test_way();

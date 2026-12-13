@@ -291,6 +291,18 @@ int genome_instinct(int *index, float *value, int max)
     return n;
 }
 
+void genome_clear_hidden(Genome *g, int from, int to)
+{
+    for (int h = from; h < to; h++) {
+        for (int i = 0; i <= NET_IN; i++) {
+            g->g[net_hidden_weight(h, i)] = 0.0f;
+        }
+        for (int o = 0; o < NET_OUT; o++) {
+            g->g[net_out_weight(o, h)] = 0.0f;
+        }
+    }
+}
+
 void genome_add_instinct(Genome *g, const Settings *s)
 {
     for (int k = 0; k < INSTINCT_COUNT; k++) {

@@ -109,16 +109,28 @@ static int place_body(Sim *s, const Genome *g)
     return -1;
 }
 
+/* A founder's resolve gene from its random one, r in 0..1. */
+float founder_resolve(const Settings *set, float r)
+{
+    return set->founder_resolve_low +
+           r * (set->founder_resolve_high - set->founder_resolve_low);
+}
+
 /* A random founder's genome: random genes, and the founder instinct when it is
  * on. Drawn before its cell, since its body decides where it may live. */
 static void founder_genome(Sim *s, Genome *g)
 {
     genome_random(g, &s->rng, &s->set);
+    if (s->set.instinct && s->set.clean_goal_hidden) {
+        genome_clear_hidden(g, GOAL_HIDDEN_FIRST, NET_HIDDEN);
+    }
     if (s->set.instinct) {
         genome_add_instinct(g, &s->set); /* draws nothing */
-        /* A founder holds its goals firmly enough to get somewhere; its
+        /* A founder holds its goals firmly enough to get somewhere, some
+         * more than others: its random resolve (0..1, drawn above) is laid
+         * into founder_resolve_low..high, so no extra number is drawn. Its
          * children's resolve drifts from there like any trait. */
-        g->g[GENE_RESOLVE] = s->set.founder_resolve;
+        g->g[GENE_RESOLVE] = founder_resolve(&s->set, g->g[GENE_RESOLVE]);
     }
 }
 

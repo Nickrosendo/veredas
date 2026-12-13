@@ -47,6 +47,14 @@
  *        it ended (every body, from the pool's measures over the watch)
  *   FAR taken reached reached%  goals taken up 10 cells away or more, and
  *        those that ended within 3 cells of the target (every body).
+ *   FOLLOW followed journeys journey% died best
+ *        (the plan's pass bar 4: every 240 ticks, 3 land plant-eaters drawn at
+ *        random are followed for 240 ticks, two minutes at the default speed;
+ *        a journey is getting 15 cells or more from where it was when the
+ *        card began naming a goal (going to food, home or its herd), while
+ *        the card still names it. journey%: of those followed; died: those
+ *        that died before the 240 ticks were up; best: the mean of each one's
+ *        farthest such distance)
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -57,6 +65,7 @@
 #include "brain.h"
 #include "goal.h"
 #include "intent.h"
+#include "rng.h"
 #include "settings.h"
 #include "sim.h"
 
@@ -67,6 +76,26 @@
 #define LONG_RUN 30
 #define WINDOW 100
 #define JOURNEY 20
+#define FOLLOW_TICKS 240
+#define FOLLOW_PICKS 3
+#define FOLLOW_JOURNEY 15
+
+/* One animal followed for the pass bar 4 measure. */
+typedef struct {
+    uint32_t id;
+    int slot;
+    long until;      /* the watch tick its follow ends */
+    bool in_goal;    /* the card names a goal now */
+    int from_x, from_y;
+    int best;        /* the farthest it got from where a named goal began */
+    bool active;
+} Follow;
+
+/* Whether the card's goal g names a goal it is after. */
+static bool names_goal(int g)
+{
+    return g == GOAL_TO_FOOD || g == GOAL_TO_HOME || g == GOAL_TO_HERD;
+}
 
 static const char *KIND_NAME[KINDS] = {"eaters", "hunters"};
 static const char *BAND_NAME[BANDS] = {"0.25-0.5", "0.5-0.75", "0.75-0.99", "0.99-1"};
@@ -223,8 +252,63 @@ int main(int argc, char **argv)
     memcpy(ends0, s.pool.aim_ends, sizeof(ends0));
     memcpy(ticks0, s.pool.aim_ticks, sizeof(ticks0));
     uint32_t far0 = s.pool.aim_far_taken, reached0 = s.pool.aim_far_reached;
+    /* The followed animals: drawn with a generator of the tool's own, so the
+     * world's own random numbers are untouched. */
+    Rng pick;
+    rng_seed(&pick, (uint64_t)seed * 7919u + 17u);
+    Follow follows[FOLLOW_PICKS] = {{0}};
+    long followed = 0, journeys = 0, died = 0, best_sum = 0;
     for (long now = 0; now < length && !sim_is_over(&s); now++) {
         sim_step(&s);
+        /* Every FOLLOW_TICKS, draw FOLLOW_PICKS land plant-eaters to follow
+         * (if a full follow still fits in the watch). */
+        if (now % FOLLOW_TICKS == 0 && now + FOLLOW_TICKS <= length) {
+            for (int f = 0; f < FOLLOW_PICKS; f++) {
+                follows[f].active = false;
+                for (int tries = 0; tries < 1000; tries++) {
+                    int i = (int)rng_below(&pick, (uint32_t)cap);
+                    const Creature *c = &s.pool.items[i];
+                    if (c->alive && !creature_flyer(c) && !creature_sea_body(c) &&
+                        !creature_is_hunter(c)) {
+                        follows[f] = (Follow){.id = c->id, .slot = i,
+                                              .until = now + FOLLOW_TICKS,
+                                              .active = true};
+                        break;
+                    }
+                }
+            }
+        }
+        for (int f = 0; f < FOLLOW_PICKS; f++) {
+            Follow *fo = &follows[f];
+            if (!fo->active) {
+                continue;
+            }
+            const Creature *c = &s.pool.items[fo->slot];
+            bool gone = !c->alive || c->id != fo->id;
+            if (!gone) {
+                bool named = names_goal(intents_goal(&s.intents, fo->slot, c->id, s.tick));
+                if (named && !fo->in_goal) {
+                    fo->from_x = c->x;
+                    fo->from_y = c->y;
+                }
+                fo->in_goal = named;
+                if (named) {
+                    int dx = wrapped_gap(c->x, fo->from_x, w->w);
+                    int dy = wrapped_gap(c->y, fo->from_y, w->h);
+                    int d = dx > dy ? dx : dy;
+                    if (d > fo->best) {
+                        fo->best = d;
+                    }
+                }
+            }
+            if (gone || now + 1 >= fo->until) {
+                followed++;
+                died += gone;
+                journeys += fo->best >= FOLLOW_JOURNEY;
+                best_sum += fo->best;
+                fo->active = false;
+            }
+        }
         for (int i = 0; i < cap; i++) {
             const Creature *c = &s.pool.items[i];
             Track *k = &track[i];
@@ -355,6 +439,9 @@ int main(int argc, char **argv)
     double far = s.pool.aim_far_taken - far0;
     double reached = s.pool.aim_far_reached - reached0;
     printf("FAR %.0f %.0f %.1f\n", far, reached, 100 * share(reached, far));
+    printf("FOLLOW %ld %ld %.1f %ld %.1f\n", followed, journeys,
+           100 * share((double)journeys, (double)followed), died,
+           share((double)best_sum, (double)followed));
     free(track);
     return 0;
 }

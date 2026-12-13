@@ -146,6 +146,12 @@ float genome_body_likeness(const Genome *a, const Genome *b);
 /* Adds the recipe to g's weights, each kept within plus or minus weight_limit.
  * Draws no random numbers. */
 void genome_add_instinct(Genome *g, const Settings *s);
+/* The first of the hidden values the held goal added (10, 11 and 12). */
+#define GOAL_HIDDEN_FIRST 10
+/* Sets to 0 every weight into and out of hidden values from..to - 1, their
+ * biases included: a founder's new hidden values then carry only the
+ * instinct added after, not random noise into every action. */
+void genome_clear_hidden(Genome *g, int from, int to);
 /* Writes the recipe, at most max entries: where each weight sits in Genome.g
  * and the value the recipe adds there. Returns how many. For tests and probes
  * measuring how far evolution has moved from it. */

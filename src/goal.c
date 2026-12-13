@@ -41,7 +41,14 @@ bool goal_target(const World *w, const Pool *p, const Creature *c,
         *y = c->meal_y;
         return true;
     case AIM_HOME:
-        if (!c->home_known) {
+        /* To sleep with its herd, where it is now, when it sees one
+         * (sleep_with_herd); else where it last slept. */
+        if (s->sleep_with_herd > 0 && in->herd_seen) {
+            *x = in->herd_x;
+            *y = in->herd_y;
+            return true;
+        }
+        if (!c->home_known || s->sleep_with_herd > 1) {
             return false;
         }
         *x = c->home_x;
@@ -57,13 +64,6 @@ bool goal_target(const World *w, const Pool *p, const Creature *c,
     default:
         return false;
     }
-}
-
-/* How close counts as there: a step from a place, goal_herd_near cells from
- * the herd's middle (it moves, and the middle of a group is often taken). */
-static int arrive_cells(int kind, const Settings *s)
-{
-    return kind == AIM_HERD ? s->goal_herd_near : 1;
 }
 
 void goal_end(Pool *p, Creature *c, int how)
@@ -120,7 +120,8 @@ static int best_want(const World *w, const Pool *p, const Creature *c,
     for (int k = AIM_FOOD; k < AIM_KINDS; k++) {
         float want = want_of(a, k);
         /* !(want > best_want) is also true for a NaN from a broken brain. */
-        if (k == skip || !(want > best_want)) {
+        bool allowed = (s->goal_kinds & (1 << (k - 1))) != 0;
+        if (k == skip || !allowed || !(want > best_want)) {
             continue;
         }
         int tx, ty;
@@ -149,8 +150,10 @@ static bool arrived(const World *w, Pool *p, Creature *c, const Senses *in,
     int d = goal_cells(w, c, c->aim.to.x, c->aim.to.y);
     /* With a relative beside it, it has reached its herd, wherever their
      * middle lies (the herd sense leaves those beside it out of the middle). */
-    bool met = c->aim.kind == AIM_HERD && in->v[SENSE_KIN_NEAR] > 0.0f;
-    if (d > arrive_cells(c->aim.kind, s) && !met) {
+    bool to_herd = c->aim.kind == AIM_HERD ||
+                   (c->aim.kind == AIM_HOME && s->sleep_with_herd > 0);
+    bool met = to_herd && in->v[SENSE_KIN_NEAR] > 0.0f;
+    if (d > (to_herd ? s->goal_herd_near : 1) && !met) {
         return false;
     }
     if (c->aim.kind == AIM_FOOD && in->v[SENSE_REACH_FOOD] <= 0.0f) {
@@ -187,6 +190,15 @@ static bool refresh(const World *w, const Pool *p, Creature *c,
         return goal_target(w, p, c, in, AIM_FOOD, s, &x, &y) &&
                x == c->aim.to.x && y == c->aim.to.y;
     case AIM_HOME:
+        if (s->sleep_with_herd > 0) {
+            /* Going to sleep with its herd: follow the herd while it is
+             * seen, as for the herd's goal; out of sight, keep the target. */
+            if (in->herd_seen) {
+                c->aim.to.x = in->herd_x;
+                c->aim.to.y = in->herd_y;
+            }
+            return true;
+        }
         return c->home_known && c->home_x == c->aim.to.x &&
                c->home_y == c->aim.to.y;
     default:
