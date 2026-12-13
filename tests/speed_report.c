@@ -28,14 +28,22 @@ int main(int argc, char **argv)
 {
     long seed = 1;
     long years = 10;
+    const char *config = NULL;
     for (int i = 1; i + 1 < argc; i += 2) {
         if (strcmp(argv[i], "--seed") == 0) {
             seed = strtol(argv[i + 1], NULL, 10);
         } else if (strcmp(argv[i], "--years") == 0) {
             years = strtol(argv[i + 1], NULL, 10);
+        } else if (strcmp(argv[i], "--config") == 0) {
+            config = argv[i + 1]; /* a settings file, for timing a change */
         }
     }
     Settings set = settings_default();
+    char err[256];
+    if (config != NULL && !settings_load(&set, config, err, sizeof(err))) {
+        fprintf(stderr, "speed_report: %s\n", err);
+        return 1;
+    }
     static Sim sim; /* too large for the stack */
     if (!sim_init(&sim, &set, (uint64_t)seed, 256, 144)) {
         fprintf(stderr, "speed_report: could not build the world\n");

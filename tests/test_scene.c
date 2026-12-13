@@ -605,10 +605,12 @@ static void test_known_world_pixels(void)
          * in their postures, a courting pair standing to each other; 0.1 to
          * 2 % of pixels, all of them animals; old and new written out and
          * compared side by side with the changed pixels marked. The herd
-         * (rules 16), merged after it: another world; no drawing file changed. */
+         * (rules 16), merged after it: another world; no drawing file changed.
+         * The leftover step on by default (rules 17, 2026-12-12): another
+         * world; no drawing file changed. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0x31aa286847d1d83du, 0xd3e735ceb5ffea1eu,
-            0x2a5ff3a2c25bc907u, 0xbc7f97f8e6f5fa6du,
+            0xd6f371b3518ff292u, 0x37fb181c0c41fee8u,
+            0x80c8e7d0ad6b0534u, 0x18bf777f965c7e65u,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1689,9 +1691,11 @@ static void test_underwater_pixels(void)
      * Soaring (2026-12-09): another world; no drawing file changed. The
      * body tells the story (step 2, 2026-12-12): the same world, animals in
      * their postures; compared side by side. The herd (rules 16),
-     * merged after it: another world; no drawing file changed. */
+     * merged after it: another world; no drawing file changed. The leftover
+     * step on by default (rules 17, 2026-12-12): another world; no drawing
+     * file changed. */
     static const uint64_t EXPECTED[3] = {
-        0x2cb77ea22e3bb8f4u, 0x799a1e15303fb420u, 0x22217131892a9d7au,
+        0x3a05dd9944bbf49au, 0x8f27da5bfac011d2u, 0x60401682b4aced5cu,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -3013,9 +3017,10 @@ static void test_sky_pixels(void)
      * no drawing file changed. The body tells the story (step 2,
      * 2026-12-12): the same world, animals in their postures; compared side
      * by side. The herd (rules 16), merged after it: another world; no
-     * drawing file changed. */
+     * drawing file changed. The leftover step on by default (rules 17,
+     * 2026-12-12): another world; no drawing file changed. */
     static const uint64_t EXPECTED[3] = {
-        0x420b017821a57be0u, 0x82d1bb093e431f5eu, 0xc74bf836727ddea5u,
+        0x09a367b44f38857du, 0xe31de062c70dfe47u, 0x5e4053ccca6a4f90u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {

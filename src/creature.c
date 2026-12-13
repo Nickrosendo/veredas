@@ -1604,6 +1604,21 @@ static uint8_t way_around(const World *w, const Creature *c, Rng *r)
     return c->heading;
 }
 
+/* The most move points a creature may hold once this tick's are earned. The
+ * old rule (keep_leftover_step 0) is 1: a creature cannot save up, and what it
+ * earned past 1 is lost, so an animal at 0.72 that stepped last tick has 0.72
+ * now and stands, then is back at 1 and steps: every other tick, whatever its
+ * speed below 1. With keep_leftover_step 1 the cap is 1 plus this tick's
+ * earning, so the leftover of a step carries over (0.72, 1.44 -> step, 1.16 ->
+ * step, 0.88, ...) and the animal steps on a share of ticks equal to its
+ * speed. A resting animal still holds at most one tick's worth beyond a step,
+ * and a tick has at most one step, so no burst is possible either way. */
+float move_points_cap(float points, float earned, const Settings *s)
+{
+    float cap = s->keep_leftover_step ? 1.0f + earned : 1.0f;
+    return points > cap ? cap : points;
+}
+
 /* Walks one cell forward if the creature has a move point; without one, nothing
  * happens. A blocked way does not stop it: it turns to a free side and walks
  * there in the same tick, so no brain can stand pushing at a rock. The step is
@@ -3045,16 +3060,14 @@ int creature_act(World *w, Pool *p, int idx, Action a, const Settings *s,
         c->wind = clamp01(c->wind + s->wind_regen);
     }
     carry_seed(w, c, s);
-    /* Move points build up every tick, whatever the action, but never
-     * past 1: a creature cannot save up for a burst of moves. */
-    c->move_points += creature_speed(c, s);
+    /* Move points build up every tick, whatever the action. */
+    float earned = creature_speed(c, s);
     if (c->up > 0) {
         /* Soaring: in the air the wings carry it on, faster by its wing gene. */
-        c->move_points += creature_speed(c, s) * s->soar_speed * c->genome.g[GENE_WINGS];
+        earned += creature_speed(c, s) * s->soar_speed * c->genome.g[GENE_WINGS];
     }
-    if (c->move_points > 1.0f) {
-        c->move_points = 1.0f;
-    }
+    c->move_points += earned;
+    c->move_points = move_points_cap(c->move_points, earned, s);
     /* Up in the air, the action may bring it down first, or use up the tick
      * there (act_in_air). */
     if (c->up > 0 && act_in_air(w, p, idx, a, s, r)) {

@@ -162,7 +162,8 @@ typedef struct {
     uint32_t age;       /* ticks lived */
     Action current;     /* what the brain last said */
     uint16_t hold_left; /* ticks of current still to do */
-    float move_points;  /* a move needs 1; gains speed per tick, up to 1 */
+    float move_points;  /* a move needs 1; gains speed per tick, up to 1
+                         * (or 1 + the tick's earning: keep_leftover_step) */
     uint16_t mate_wish; /* ticks left of wanting to mate; 0 when it does not */
     /* Courtship (B9): whom it courts (an id, 0 for nobody) and in which slot,
      * the low 32 bits of the tick it last courted them, and how many ticks
@@ -312,6 +313,11 @@ typedef struct {
  * allowed from 1 - MOVE_SLACK move points, so rounding cannot cost a
  * creature a whole tick. */
 #define MOVE_SLACK 1e-4f
+
+/* The move points a creature keeps once it has earned this tick's (earned):
+ * points, cut to the cap the keep_leftover_step setting chooses (1, or 1 +
+ * earned). Kept apart so the tests can check the rule without a world. */
+float move_points_cap(float points, float earned, const Settings *s);
 
 /* A kill worth a hunt notice (the livelier hunting design, 5.3): struck from
  * the air, or a sea animal killed by a sea animal. */

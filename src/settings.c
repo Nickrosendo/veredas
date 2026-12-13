@@ -391,6 +391,7 @@ Settings settings_default(void)
         .family_bond = 0.5f,
         .herd_fear_min = 0.5f,
         .herd_fear_share = 0.5f,
+        .keep_leftover_step = 1,
     };
     return s;
 }
@@ -721,6 +722,8 @@ static const SettingInfo TABLE[] = {
                                    "the others"),
     FLOAT_ROW(herd_fear_share, 0, 1, "share of a running relative's fear the others "
                                      "who see it take (0: none)"),
+    INT_ROW(keep_leftover_step, 0, 1, "1: a creature keeps the move points it did not spend, "
+            "up to a step plus a tick's earning; 0: at most 1 in hand"),
 };
 
 int settings_count(void)

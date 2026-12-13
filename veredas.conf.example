@@ -712,3 +712,6 @@ herd_fear_min = 0.5
 
 # share of a running relative's fear the others who see it take (0: none) (0 to 1)
 herd_fear_share = 0.5
+
+# 1: a creature keeps the move points it did not spend, up to a step plus a tick's earning; 0: at most 1 in hand (0 to 1)
+keep_leftover_step = 1
