@@ -1353,19 +1353,31 @@ static void sense_herd(const World *w, const Pool *p, const Creature *c,
             seen++;
             /* A relative running from an attack: the same tie rule as a call
              * (hear_one), so the lower place wins between two equally scared. */
-            if (s->herd_fear_share > 0.0f && o->danger >= s->herd_fear_min &&
-                (o->danger > fear ||
-                 (o->danger == fear &&
-                  (o->danger_y < fear_y ||
-                   (o->danger_y == fear_y && o->danger_x < fear_x))))) {
-                fear = o->danger;
-                fear_x = o->danger_x;
-                fear_y = o->danger_y;
+            /* Seen running, that is: with herd_fear_running, a relative that
+             * only remembers an attack but stands, grazes or rests passes
+             * nothing on (2026-12-13: two thirds of all fear was passed on by
+             * calm relatives, every tick, to the whole herd in sight). */
+            bool running = !s->herd_fear_running || o->current.kind == ACT_MOVE;
+            if (s->herd_fear_share > 0.0f && o->danger >= s->herd_fear_min && running) {
+                /* With herd_fear_sight, a relative running far off, or
+                 * behind it, is seen less clearly and scares it less, as an
+                 * attack does (alarm_sight: its eyes, the light, the angle). */
+                float clear_fear = s->herd_fear_sight
+                                 ? o->danger * alarm_sight(w, c, o->x, o->y, p->light, s)
+                                 : o->danger;
+                if (clear_fear > fear ||
+                    (clear_fear == fear && clear_fear > 0.0f &&
+                     (o->danger_y < fear_y ||
+                      (o->danger_y == fear_y && o->danger_x < fear_x)))) {
+                    fear = clear_fear;
+                    fear_x = o->danger_x;
+                    fear_y = o->danger_y;
+                }
             }
             int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
             int cells = ax > ay ? ax : ay;
-            if (cells < 2) {
-                continue; /* beside it already: no pull from this one */
+            if (cells < s->herd_space) {
+                continue; /* near enough already: no pull from this one */
             }
             sum += 1.0f - (float)cells / (float)(reach + 1);
             float weight = 1.0f / (float)(cells * cells);

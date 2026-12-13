@@ -47,7 +47,7 @@
  * run 49075821707's log (Linux gcc, Windows MSYS2's gcc). This machine's
  * re-pinned for the season routes (rules 19, 2026-12-13) from its own test
  * run; GitHub's two stay rules 18's until a run's log gives them. */
-#define SAME_WORLD_MATHS 0xe6981eb5424b35afULL
+#define SAME_WORLD_MATHS 0x87b3dbe7a27e3ab5ULL
 #define SAME_WORLD_MATHS_CI 0xc4549e5c8b2c555bULL
 #define SAME_WORLD_MATHS_WINDOWS 0xe432150599590c44ULL
 
@@ -76,9 +76,10 @@
  * was 0xd1a22b1592e6daab. GitHub's two read from run 49075821707's log
  * (Linux gcc, Windows MSYS2's gcc). */
 /* This machine's re-pinned for the season routes (rules 19, 2026-12-13):
- * 77 animals growing to 101; rules 18's was 0xa6ebdd685b61f4da. GitHub's two
+ * 72 animals growing to 108 (with fear passed on only by a relative seen
+ * running); rules 18's was 0xa6ebdd685b61f4da. GitHub's two
  * stay rules 18's until a run's log gives them. */
-#define SEED_4_96X54 0xfb9e8931b7c40cdfULL
+#define SEED_4_96X54 0xe888917fa4d10093ULL
 #define SEED_4_96X54_CI 0xeaf302db91fb5b6cULL
 #define SEED_4_96X54_WINDOWS 0x341208716935cdeaULL
 

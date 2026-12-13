@@ -644,6 +644,19 @@ typedef struct {
     float family_bond;
     float herd_fear_min;
     float herd_fear_share;
+    /* 1: fear is passed on by sight only from a relative seen running (its
+     * last choice was to walk on), as a startled herd-mate is; 0: from any
+     * relative that remembers an attack, as before (2026-12-13). */
+    int herd_fear_running;
+    /* 1: the fear passed on is the relative's times how clearly it is seen
+     * (alarm_sight: distance against its eyes, the light, behind it), so it
+     * fades with distance as noticing an attack does; 0: in full anywhere
+     * within the herd's reach. */
+    int herd_fear_sight;
+    /* Herd-mates nearer than this many cells give no pull (SENSE_HERD_) and
+     * are left out of the herd's middle: the room each animal keeps. 2 until
+     * 2026-12-13 (only those beside it). */
+    int herd_space;
     /* The followed creature's quiet help (rules 15): while the player follows
      * it (ACTION_FOLLOW, actions.h), it pays follow_help less of its upkeep
      * and of every hit it takes. Nothing shows it. 0: no help. */

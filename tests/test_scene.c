@@ -609,11 +609,11 @@ static void test_known_world_pixels(void)
          * The leftover step on by default (rules 17, 2026-12-12): another
          * world; no drawing file changed. The held goal (rules 18,
          * 2026-12-13): another world; no drawing file changed. The season
-         * routes (rules 19, 2026-12-13): another world; no drawing file
-         * changed. */
+         * routes (rules 19, 2026-12-13), and fear passed on only by a
+         * relative seen running: another world; no drawing file changed. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0xc57dbd23a4eef9a5u, 0x2ec104eb770d8f68u,
-            0x8ccab0034a80f948u, 0x1ba1fd73dd37d685u,
+            0x82687c5622d06ba9u, 0xf97c1a7712a1705au,
+            0x98733f3dfc44a156u, 0xcc5652070f6de73du,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1700,7 +1700,7 @@ static void test_underwater_pixels(void)
      * drawing file changed. The season routes (rules 19, 2026-12-13):
      * another world; no drawing file changed. */
     static const uint64_t EXPECTED[3] = {
-        0x6d503437cb9149b1u, 0x2865d85d137f0ac7u, 0x139f85cb61e8d4d3u,
+        0x737ad3f20fa71a91u, 0x9053a0cfa5b71d3fu, 0x9fea5b0bd034036bu,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -3028,7 +3028,7 @@ static void test_sky_pixels(void)
      * season routes (rules 19, 2026-12-13): another world; no drawing file
      * changed. */
     static const uint64_t EXPECTED[3] = {
-        0x586a8476baa23e28u, 0x0d883cad091af1ddu, 0x7587db21ef06c542u,
+        0xa707a758ef8eccd2u, 0x48f2c25bbe3201beu, 0xdd271c3b96f71156u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {

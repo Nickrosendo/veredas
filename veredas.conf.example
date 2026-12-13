@@ -713,6 +713,15 @@ herd_fear_min = 0.5
 # share of a running relative's fear the others who see it take (0: none) (0 to 1)
 herd_fear_share = 0.5
 
+# 1: fear is passed on by sight only from a relative seen running; 0: from any relative that remembers an attack (0 to 1)
+herd_fear_running = 1
+
+# 1: fear passed on by sight fades with how clearly the relative is seen; 0: in full within the herd's reach (0 to 1)
+herd_fear_sight = 1
+
+# herd-mates nearer than this many cells give no pull: the room each animal keeps (1 to 16)
+herd_space = 2
+
 # 1: a creature keeps the move points it did not spend, up to a step plus a tick's earning; 0: at most 1 in hand (0 to 1)
 keep_leftover_step = 1
 

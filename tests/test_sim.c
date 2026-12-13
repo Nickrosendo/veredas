@@ -120,10 +120,11 @@
  * three hidden values and three want outputs (rules 18, 2026-12-13); then
  * the season routes: season places, the young taking their mother's, the
  * goal to this season's place, the way round water and rock, and a goal
- * paused for a meal (rules 19, 2026-12-13; this machine's value from its own
+ * paused for a meal, and fear passed on only by a relative seen running
+ * (rules 19, 2026-12-13; this machine's value from its own
  * test run, GitHub's still rules 18's until a run's log gives it).
  */
-#define SEED_7_AFTER_500 0xe6981eb5424b35afULL
+#define SEED_7_AFTER_500 0x87b3dbe7a27e3ab5ULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
  * (found 2026-11-19: the runner image changed, and the old code's pin failed

@@ -391,6 +391,9 @@ Settings settings_default(void)
         .family_bond = 0.5f,
         .herd_fear_min = 0.5f,
         .herd_fear_share = 0.5f,
+        .herd_fear_running = 1,
+        .herd_fear_sight = 1,
+        .herd_space = 2,
         .keep_leftover_step = 1,
         .held_goal = 1,
         .goal_kinds = 15,
@@ -746,6 +749,12 @@ static const SettingInfo TABLE[] = {
                                    "the others"),
     FLOAT_ROW(herd_fear_share, 0, 1, "share of a running relative's fear the others "
                                      "who see it take (0: none)"),
+    INT_ROW(herd_fear_running, 0, 1, "1: fear is passed on by sight only from a relative seen "
+            "running; 0: from any relative that remembers an attack"),
+    INT_ROW(herd_fear_sight, 0, 1, "1: fear passed on by sight fades with how clearly the "
+            "relative is seen; 0: in full within the herd's reach"),
+    INT_ROW(herd_space, 1, 16, "herd-mates nearer than this many cells give no pull: the "
+            "room each animal keeps"),
     INT_ROW(keep_leftover_step, 0, 1, "1: a creature keeps the move points it did not spend, "
             "up to a step plus a tick's earning; 0: at most 1 in hand"),
     INT_ROW(held_goal, 0, 1, "1: a creature takes up a goal its brain wants (food it "
