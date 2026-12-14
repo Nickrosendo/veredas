@@ -157,6 +157,8 @@ static const char WINDOW_USAGE[] =
     "  --no-floor        turn off a floor a settings file set\n"
     "  --config PATH     read settings from a file\n"
     "  --save PATH       write the world there on quit and on the s key\n"
+    "                    (without it, s saves to a new file in your saves\n"
+    "                    folder, and the top line says where)\n"
     "  --load PATH       resume a saved world\n"
     "  --zoom NAME       start at close, normal, far or world\n"
     "  --checksum        print a fingerprint of the world on leaving\n"

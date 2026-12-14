@@ -104,7 +104,7 @@ page is open (`l`) have their names under them; nobody else is named.
 | Esc, clicking bare ground, moving the view | let go |
 | `r` | a new world from a new seed |
 | `n` | a new world, after game over |
-| `s` | save, if started with `--save` |
+| `s` | save: to the `--save` file, or else to a new file in your saves folder (Linux: `~/.local/share/veredas/saves`, or `$XDG_DATA_HOME/veredas/saves`; Windows: `%APPDATA%\veredas\saves`); the top line says where. Open it again with `--load` |
 | `q`, the window's X | quit (and save, if started with `--save`) |
 
 ### Sandbox
@@ -188,7 +188,7 @@ These are for the terminal program, `veredas`.
 | `r` | a new world from a new seed |
 | `n` | a new world, after game over |
 | `i` | inspect: arrows or `hjkl` move the cursor (`HJKL` by 5), and the panel shows the plant and creature under it, starting with the creature's life (below) |
-| `s` | save, if started with `--save` |
+| `s` | save: to the `--save` file, or else to a new file in your saves folder (Linux: `~/.local/share/veredas/saves`, or `$XDG_DATA_HOME/veredas/saves`; Windows: `%APPDATA%\veredas\saves`); the top line says where. Open it again with `--load` |
 | `q` | quit (and save, if started with `--save`) |
 
 ## Options

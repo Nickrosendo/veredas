@@ -5,6 +5,7 @@
 
 #include "panel.h" /* panel_format_count */
 #include "save.h"
+#include "userdir.h" /* userdir_new_save_path */
 #include "years.h"
 
 const int APP_SPEEDS[] = {1, 2, 5, 10, 15, 30, 60, 120};
@@ -159,9 +160,14 @@ int app_game_over_lines(const Sim *sim, char lines[][APP_OVER_COLS])
 
 void app_save_now(const Sim *sim, const char *path, char *notice, size_t size)
 {
+    char chosen[4096];
     if (path == NULL) {
-        snprintf(notice, size, "nowhere to save: start with --save PATH");
-    } else if (save_write(sim, path, notice, size)) {
+        if (!userdir_new_save_path(chosen, sizeof(chosen), notice, size)) {
+            return; /* its reason is in notice */
+        }
+        path = chosen; /* a local pointer: the caller's own is untouched */
+    }
+    if (save_write(sim, path, notice, size)) {
         snprintf(notice, size, "saved to %s", path);
     }
     /* On failure save_write has already put its message in notice. */
