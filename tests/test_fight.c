@@ -622,11 +622,14 @@ static void test_dive_grips(void)
     world_free(&w);
 }
 
-/* Talons in: the flyer, down beside its prey, does not miss and draws no
+/* Talons in, with talon_hold 1 and grip_break 0 (the rule before
+ * 2026-12-14): the flyer, down beside its prey, does not miss and draws no
  * random number for it; its hit keeps the dive's cap. */
 static void test_talons_do_not_miss(void)
 {
     Settings s = steady_wind();
+    s.talon_hold = 1.0f;
+    s.grip_break = 0.0f;
     s.attack_steepness = 16.0f; /* a small attacker would all but never land */
     Rng r;
     rng_seed(&r, 9);
@@ -643,6 +646,52 @@ static void test_talons_do_not_miss(void)
     creature_act(&w, &p, a, ATTACK, &s, &r);
     CHECK(p.items[t].hits_taken == 1);
     CHECK(memcmp(&before, &r, sizeof(r)) == 0);
+    pool_free(&p);
+    world_free(&w);
+}
+
+/* The talon grip's two settings (2026-12-14). With talon_hold 0 a gripped
+ * strike must land by the odds, so a tiny flyer misses some; with grip_break,
+ * relatives all round the prey shake the talons loose. */
+static void test_talons_can_slip(void)
+{
+    Settings s = steady_wind();
+    s.attack_steepness = 16.0f; /* a small attacker would all but never land */
+    s.talon_hold = 0.0f;
+    Rng r;
+    rng_seed(&r, 9);
+    World w;
+    Pool p;
+    make_world(&w, 8, 8);
+    CHECK(pool_init(&p, 12));
+    int a = spawn(&p, &w, 3, 3, 0.0f, &s);
+    int t = spawn(&p, &w, 3, 2, 0.5f, &s);
+    p.items[a].genome.g[GENE_WINGS] = 1.0f;
+    p.items[a].genome.g[GENE_SIZE] = 0.0f;
+    p.items[t].health = 1000.0f;
+    fight_join(&p, a, t);
+    int hits = 0;
+    for (int k = 0; k < 20; k++) {
+        p.items[a].fight_grip = GRIP_TALONS;
+        p.items[a].energy = 10.0f;
+        uint32_t before = p.items[t].hits_taken;
+        creature_act(&w, &p, a, ATTACK, &s, &r);
+        hits += p.items[t].hits_taken > before;
+    }
+    CHECK(hits < 20); /* no longer sure */
+    /* Relatives on the other 7 cells round the prey: with grip_break 8 the
+     * grip is always shaken loose. */
+    s.talon_hold = 1.0f;
+    s.grip_break = 8.0f;
+    int dx[7] = {2, 4, 2, 4, 2, 4, 3}, dy[7] = {1, 1, 2, 2, 3, 3, 1};
+    for (int k = 0; k < 7; k++) {
+        int kin = spawn(&p, &w, dx[k], dy[k], 0.5f, &s);
+        p.items[kin].genome = p.items[t].genome;
+    }
+    p.items[a].fight_grip = GRIP_TALONS;
+    p.items[a].energy = 10.0f;
+    creature_act(&w, &p, a, ATTACK, &s, &r);
+    CHECK(p.items[a].fight_grip == GRIP_NONE);
     pool_free(&p);
     world_free(&w);
 }
@@ -758,6 +807,7 @@ int main(void)
     test_territory_reused_slot_and_no_grace();
     test_dive_grips();
     test_talons_do_not_miss();
+    test_talons_can_slip();
     test_gripped_cannot_walk_away();
     test_flyer_takes_off();
     test_jaws_hold();

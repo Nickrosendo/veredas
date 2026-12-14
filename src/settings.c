@@ -212,7 +212,9 @@ Settings settings_default(void)
         .gang_bonus = 0.5f,
         .exposed_bonus = 0.0f,
         .herd_guard = 0.0f,
-        .dive_exposed_bonus = 1.0f,
+        .dive_exposed_bonus = 2.0f,
+        .talon_hold = 0.3f,
+        .grip_break = 2.0f,
         .gang_window = 10,
         .armour_block = 0.7f,
         .weapon_damage = 1.0f,
@@ -595,6 +597,10 @@ static const SettingInfo TABLE[] = {
               "hit"),
     FLOAT_ROW(dive_exposed_bonus, 0, 8, "added to exposed_bonus for a strike from the air, which "
               "must single one animal out of a group"),
+    FLOAT_ROW(talon_hold, 0, 1, "chance a strike by a flyer gripping its prey lands without a "
+              "roll (1: always)"),
+    FLOAT_ROW(grip_break, 0, 8, "how easily relatives round the prey shake a talon grip loose "
+              "(times their share of the 8 cells round it)"),
     INT_ROW(gang_window, 0, 65535, "ticks a hit counts towards those odds"),
     FLOAT_ROW(armour_block, 0, BIG, "share of a hit full armour takes off"),
     FLOAT_ROW(weapon_damage, 0, BIG, "share a full weapon adds to a hit"),

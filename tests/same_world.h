@@ -77,10 +77,11 @@
  * (Linux gcc, Windows MSYS2's gcc). */
 /* This machine's re-pinned for the season routes (rules 19, 2026-12-13):
  * 72 animals growing to 108 (with fear passed on only by a relative seen
- * running, and stoops easier on an exposed animal: 74 growing to 107);
+ * running, stoops easier on an exposed animal, talons that can slip:
+ * 78 growing to 113);
  * rules 18's was 0xa6ebdd685b61f4da. GitHub's two
  * stay rules 18's until a run's log gives them. */
-#define SEED_4_96X54 0x16778990917242f1ULL
+#define SEED_4_96X54 0x7523c60a17b7afb2ULL
 #define SEED_4_96X54_CI 0xeaf302db91fb5b6cULL
 #define SEED_4_96X54_WINDOWS 0x341208716935cdeaULL
 

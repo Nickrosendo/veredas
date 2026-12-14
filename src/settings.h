@@ -346,6 +346,14 @@ typedef struct {
     float herd_guard;
     /* Added to exposed_bonus for a strike from the air (the striker up). */
     float dive_exposed_bonus;
+    /* The talon grip (GRIP_TALONS, fight.h), 2026-12-14. talon_hold: the
+     * chance a strike by a flyer gripping its prey lands without a roll (1:
+     * always, as before; else it rolls the ordinary odds). grip_break: before
+     * each such strike, the grip is shaken loose with chance grip_break times
+     * the share of the 8 cells round the prey holding its relatives (0: never,
+     * as before). */
+    float talon_hold;
+    float grip_break;
     int gang_window;
     /* The genes of a fight. A hit is multiplied by 1 + weapon_damage * weapon
      * gene, then by 1 - armour_block * armour gene, never below 0. Each gene at

@@ -1983,7 +1983,22 @@ static int strike(const World *w, Pool *p, int idx, int slot, const Settings *s,
      * true left side. Jaws hold the prey in place but each bite must still
      * land. */
     bool gripped = fight_grip_at(p, idx, slot) == GRIP_TALONS;
-    if (gripped || (rng_unit(r) < chance && !dodged(target, s, r))) {
+    if (gripped && s->grip_break > 0.0f) {
+        /* Herd-mates round it break the grip (2026-12-14): the more of the 8
+         * cells round the target hold its relatives, the likelier the talons
+         * are shaken loose. Loose, it is a fight on the ground like any
+         * other: this strike and the next must land by the odds. */
+        float shake = s->grip_break * kin_share_around(w, p, target, s);
+        if (shake > 0.0f && rng_unit(r) < shake) {
+            c->fight_grip = GRIP_NONE;
+            gripped = false;
+        }
+    }
+    /* With talon_hold below 1, a gripped strike is sure only that often;
+     * otherwise it must land by the odds like any strike. Drawn only when in
+     * doubt, so talon_hold 1 draws what it always did. */
+    bool sure = gripped && (s->talon_hold >= 1.0f || rng_unit(r) < s->talon_hold);
+    if (sure || (rng_unit(r) < chance && !dodged(target, s, r))) {
         float before = target->health;
         if (dive_at_walker) {
             p->dive_hits_land++;

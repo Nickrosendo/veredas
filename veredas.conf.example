@@ -375,7 +375,13 @@ exposed_bonus = 0
 herd_guard = 0
 
 # added to exposed_bonus for a strike from the air, which must single one animal out of a group (0 to 8)
-dive_exposed_bonus = 1
+dive_exposed_bonus = 2
+
+# chance a strike by a flyer gripping its prey lands without a roll (1: always) (0 to 1)
+talon_hold = 0.3
+
+# how easily relatives round the prey shake a talon grip loose (times their share of the 8 cells round it) (0 to 8)
+grip_break = 2
 
 # ticks a hit counts towards those odds (0 to 65535)
 gang_window = 10
