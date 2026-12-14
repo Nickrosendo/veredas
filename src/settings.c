@@ -210,6 +210,9 @@ Settings settings_default(void)
         .attack_steepness = 3.0f,
         .attack_cost = 0.5f,
         .gang_bonus = 0.5f,
+        .exposed_bonus = 0.0f,
+        .herd_guard = 0.0f,
+        .dive_exposed_bonus = 1.0f,
         .gang_window = 10,
         .armour_block = 0.7f,
         .weapon_damage = 1.0f,
@@ -586,6 +589,12 @@ static const SettingInfo TABLE[] = {
     FLOAT_ROW(attack_steepness, 0, 16, "how much size decides a fight"),
     FLOAT_ROW(attack_cost, 0, BIG, "energy an attack costs"),
     FLOAT_ROW(gang_bonus, 0, BIG, "better odds per other recent attacker"),
+    FLOAT_ROW(exposed_bonus, 0, 4, "how much easier a target with no relative beside it is to "
+              "hit (the confusion effect)"),
+    FLOAT_ROW(herd_guard, 0, 1, "how much harder a target with relatives all round it is to "
+              "hit"),
+    FLOAT_ROW(dive_exposed_bonus, 0, 8, "added to exposed_bonus for a strike from the air, which "
+              "must single one animal out of a group"),
     INT_ROW(gang_window, 0, 65535, "ticks a hit counts towards those odds"),
     FLOAT_ROW(armour_block, 0, BIG, "share of a hit full armour takes off"),
     FLOAT_ROW(weapon_damage, 0, BIG, "share a full weapon adds to a hit"),

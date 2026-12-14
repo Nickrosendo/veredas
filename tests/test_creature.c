@@ -4899,6 +4899,27 @@ static void test_fear_tired_home(void)
     world_free(&w);
 }
 
+/* The confusion effect (2026-12-13): a strike's chance scales with how few
+ * relatives are round the target; a strike from the air gains more. */
+static void test_exposure(void)
+{
+    Settings s = settings_default();
+    s.exposed_bonus = 0.0f;
+    s.herd_guard = 0.0f;
+    s.dive_exposed_bonus = 2.0f;
+    CHECK(creature_exposure(0.0f, false, &s) == 1.0f); /* on the ground: no change */
+    CHECK(creature_exposure(0.0f, true, &s) == 3.0f);  /* alone, from the air */
+    CHECK(creature_exposure(1.0f, true, &s) == 1.0f);  /* surrounded */
+    CHECK(near(creature_exposure(0.5f, true, &s), 2.0f));
+    s.exposed_bonus = 1.0f;
+    s.herd_guard = 0.5f;
+    CHECK(creature_exposure(0.0f, false, &s) == 2.0f);
+    CHECK(near(creature_exposure(1.0f, false, &s), 0.5f));
+    s.herd_guard = 1.0f;
+    s.exposed_bonus = 0.0f;
+    CHECK(creature_exposure(1.0f, false, &s) == 0.0f); /* never below 0 */
+}
+
 int main(void)
 {
     CHECK(brain_register(&BRAIN_SCRIPT));
@@ -5057,5 +5078,6 @@ int main(void)
     test_sleeper_senses_only_inside();
     test_bitten_sleeper_wakes();
     test_hunter_bite_strikes_a_stranger();
+    test_exposure();
     TEST_SUMMARY();
 }

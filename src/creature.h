@@ -722,6 +722,12 @@ int creature_habitat(const Creature *c);
 /* The grid it is on now: World.occupant on the ground, a sky grid when up.
  * The pointer is into the world's own memory. */
 int32_t *creature_grid(const World *w, const Creature *c);
+
+/* The confusion effect (2026-12-13): what a strike's chance of landing is
+ * multiplied by, for a target with this share (0..1) of the 8 cells round it
+ * holding its relatives: 1 + (exposed_bonus, plus dive_exposed_bonus for a
+ * strike from the air) * (1 - cover) - herd_guard * cover, never below 0. */
+float creature_exposure(float cover, bool from_air, const Settings *s);
 /* The nearest free cell to (x, y), (x, y) itself included, that this body
  * (flyers' rock included) may stand on, nearest ring first, up to radius
  * cells out; -1 for none. Unlike creature_nearest_cell_for, its own cell

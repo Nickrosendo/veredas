@@ -1858,6 +1858,13 @@ static void record_hit(Pool *p, Creature *c, Creature *target, float before,
     }
 }
 
+float creature_exposure(float cover, bool from_air, const Settings *s)
+{
+    float exposed = s->exposed_bonus + (from_air ? s->dive_exposed_bonus : 0.0f);
+    float scale = 1.0f + exposed * (1.0f - cover) - s->herd_guard * cover;
+    return scale > 0.0f ? scale : 0.0f; /* never a negative chance */
+}
+
 /* What one landed hit takes from the target, at attacker size a. A share of it
  * is blocked rather than an amount, so armour never makes anyone untouchable at
  * the default setting. The floor is for an armour_block above 1, where the
@@ -1960,6 +1967,17 @@ static int strike(const World *w, Pool *p, int idx, int slot, const Settings *s,
     int others = creature_others_recently(target, c->id, p->now, s->gang_window);
     float chance = attack_odds(a, creature_size(target, s), s->attack_steepness,
                                others, s->gang_bonus) * share;
+    /* The confusion effect (2026-12-13): relatives close round the target
+     * (kin_share_around, what a hunter sees as VIEW_ALONE) make it harder to
+     * single out and strike; one alone, a straggler or one at the edge of
+     * its herd, is easier. From 1 + exposed_bonus with none of the 8 cells
+     * round it holding a relative, down to 1 - herd_guard with all 8. A
+     * strike from the air, which must single one animal out of the group
+     * below, gains dive_exposed_bonus more on an exposed one. */
+    if (s->exposed_bonus != 0.0f || s->herd_guard != 0.0f ||
+        (c->up > 0 && s->dive_exposed_bonus != 0.0f)) {
+        chance *= creature_exposure(kin_share_around(w, p, target, s), c->up > 0, s);
+    }
     /* Talons in: a flyer that stooped on this animal and grips it beside it
      * does not miss. Nothing is in doubt, so nothing is drawn; || stops at a
      * true left side. Jaws hold the prey in place but each bite must still

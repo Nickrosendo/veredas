@@ -368,6 +368,15 @@ attack_cost = 0.5
 # better odds per other recent attacker (0 to 1e+06)
 gang_bonus = 0.5
 
+# how much easier a target with no relative beside it is to hit (the confusion effect) (0 to 4)
+exposed_bonus = 0
+
+# how much harder a target with relatives all round it is to hit (0 to 1)
+herd_guard = 0
+
+# added to exposed_bonus for a strike from the air, which must single one animal out of a group (0 to 8)
+dive_exposed_bonus = 1
+
 # ticks a hit counts towards those odds (0 to 65535)
 gang_window = 10
 

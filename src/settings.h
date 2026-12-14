@@ -338,6 +338,14 @@ typedef struct {
     float attack_steepness;
     float attack_cost;
     float gang_bonus;
+    /* The confusion effect (2026-12-13): a hit's chance is multiplied by
+     * 1 + exposed_bonus * (1 - cover) - herd_guard * cover, where cover is the
+     * share of the 8 cells round the target holding its relatives. Both 0:
+     * no effect, as before. For every attack, every body. */
+    float exposed_bonus;
+    float herd_guard;
+    /* Added to exposed_bonus for a strike from the air (the striker up). */
+    float dive_exposed_bonus;
     int gang_window;
     /* The genes of a fight. A hit is multiplied by 1 + weapon_damage * weapon
      * gene, then by 1 - armour_block * armour gene, never below 0. Each gene at
