@@ -610,10 +610,12 @@ static void test_known_world_pixels(void)
          * world; no drawing file changed. The held goal (rules 18,
          * 2026-12-13): another world; no drawing file changed. The season
          * routes (rules 19, 2026-12-13), and fear passed on only by a
-         * relative seen running: another world; no drawing file changed. */
+         * relative seen running: another world; no drawing file changed.
+         * Stillness hides and the surprise strike (rules 20, 2026-12-15):
+         * another world; no drawing file changed. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0x82687c5622d06ba9u, 0xf97c1a7712a1705au,
-            0x98733f3dfc44a156u, 0xcc5652070f6de73du,
+            0x3769efd45717e2deu, 0x51576797babfb504u,
+            0xc9f3cec2066a65e2u, 0x5aa7f1c8d421c1du,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1701,9 +1703,11 @@ static void test_underwater_pixels(void)
      * step on by default (rules 17, 2026-12-12): another world; no drawing
      * file changed. The held goal (rules 18, 2026-12-13): another world; no
      * drawing file changed. The season routes (rules 19, 2026-12-13):
-     * another world; no drawing file changed. */
+     * another world; no drawing file changed. Stillness hides and the
+     * surprise strike (rules 20, 2026-12-15): another world; no drawing file
+     * changed. */
     static const uint64_t EXPECTED[3] = {
-        0x737ad3f20fa71a91u, 0x9053a0cfa5b71d3fu, 0x9fea5b0bd034036bu,
+        0xadfc585ed74a7ab4u, 0x634d830bc0a90b2du, 0xef2e3c102c8160du,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -3029,9 +3033,10 @@ static void test_sky_pixels(void)
      * 2026-12-12): another world; no drawing file changed. The held goal
      * (rules 18, 2026-12-13): another world; no drawing file changed. The
      * season routes (rules 19, 2026-12-13): another world; no drawing file
-     * changed. */
+     * changed. Stillness hides and the surprise strike (rules 20,
+     * 2026-12-15): another world; no drawing file changed. */
     static const uint64_t EXPECTED[3] = {
-        0xa707a758ef8eccd2u, 0x48f2c25bbe3201beu, 0xdd271c3b96f71156u,
+        0x50f20e23d2bd3491u, 0x2b068d2179a363c5u, 0x92014fa4c6404a16u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {

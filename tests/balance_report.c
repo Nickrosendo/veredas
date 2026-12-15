@@ -1337,11 +1337,13 @@ static void print_tactics(const Sim *s, const Report *rep)
                 continue;
             }
             printf("FAMILY %u %s members %d kills %.1f dark %.1f pack %.1f lone %.1f"
+                   " opens %.1f stalks %.1f"
                    " attacked %.1f deaths %.1f defended %.1f shield %.1f/%.1f/%.1f"
                    " darkkin %.2f lightkin %.2f lifts",
                    f->lineage, f->hunters ? "hunt" : "plant", f->members,
                    (double)f->kills, (double)f->kills_dark, (double)f->kills_pack,
-                   (double)f->kills_lone, (double)f->attacks_on, (double)f->deaths,
+                   (double)f->kills_lone, (double)f->opens, (double)f->opens_stalk,
+                   (double)f->attacks_on, (double)f->deaths,
                    (double)f->defended, (double)f->shield_toughest,
                    (double)f->shield_expected, (double)f->shield_hits,
                    (double)(f->dark_decisions > 0 ? f->dark_kin / f->dark_decisions : 0),
@@ -1352,6 +1354,34 @@ static void print_tactics(const Sim *s, const Report *rep)
             printf("\n");
         }
     }
+    /* STEALTH (rules 20): the mean stealth gene and pace of the living,
+     * plant-eaters and hunters apart, and the fights the hunter families
+     * opened, with how many of them were stalks (tactics.h), counts faded
+     * to about the last year. */
+    double gene[2] = {0, 0}, pace[2] = {0, 0};
+    int alive[2] = {0, 0};
+    for (int i = 0; i < s->pool.capacity; i++) {
+        const Creature *c = &s->pool.items[i];
+        if (c->alive) {
+            int h = creature_is_hunter(c);
+            gene[h] += c->genome.g[GENE_STEALTH];
+            pace[h] += c->pace;
+            alive[h]++;
+        }
+    }
+    double opens = 0, stalks = 0;
+    for (int i = 0; i < TACTIC_FAMILIES; i++) {
+        const TacticFamily *f = &s->tactics.rows[i];
+        if (f->used && f->hunters) {
+            opens += f->opens;
+            stalks += f->opens_stalk;
+        }
+    }
+    printf("STEALTH plant_gene %.3f plant_pace %.3f hunt_gene %.3f hunt_pace %.3f "
+           "opens %.1f stalks %.1f\n",
+           alive[0] ? gene[0] / alive[0] : 0.0, alive[0] ? pace[0] / alive[0] : 0.0,
+           alive[1] ? gene[1] / alive[1] : 0.0, alive[1] ? pace[1] / alive[1] : 0.0,
+           opens, stalks);
     /* FAMILIES: for each tactic, how many families held it at some check. */
     printf("FAMILIES %llu", (unsigned long long)s->seed);
     for (int k = 0; k < TACTIC_COUNT; k++) {

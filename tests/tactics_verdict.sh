@@ -2,11 +2,12 @@
 # The tactics verdict: runs seeds 1 to 15 side by side and applies rules 1 to 3
 # of the pass rule agreed before running (the tactics design, section 11):
 #   1. every seed shows at least one tactic in the watched years;
-#   2. at least 4 of the 10 tactics appear across the seeds, and no one set of
-#      tactics is shared by more than 7 seeds;
+#   2. at least 4 of the 11 tactics appear across the seeds, and no one set of
+#      tactics is shared by more than 7 seeds (stalk, the eleventh, since
+#      rules 20);
 #   3. a plant-eater tactic (defence, shield, huddle, darkfeed, winter,
 #      together) in at least 8 seeds. Alarm calls count for neither side: they
-#      can belong to either. Hunter tactics (night, pack, strays) are counted
+#      can belong to either. Hunter tactics (night, pack, strays, stalk) are counted
 #      and printed but not required: Nicolas, 2026-11-10, after every hunt test
 #      failed, "plant-eater tactics only", with worlds allowed few or no hunters.
 # Rules 4 (blinded reruns) and 5 (the seasons verdict) are run by hand.
@@ -75,7 +76,7 @@ done | awk -v seeds="$SEEDS" '
     n = $3; list = $4
     if (n > 0) with_any++
     sets[list]++
-    if (list ~ /night|pack|strays/) hunter++
+    if (list ~ /night|pack|strays|stalk/) hunter++
     if (list ~ /defence|shield|huddle|darkfeed|winter|together/) plant++
     split(list, names, ",")
     for (i in names) if (names[i] != "-") kinds[names[i]] = 1

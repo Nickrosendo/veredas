@@ -3426,6 +3426,71 @@ static void test_bite_never_attacks(void)
     world_free(&w);
 }
 
+/* Stillness hides (rules 20): seen 1 - stealth * (1 - pace) as clearly, on
+ * top of the colour; the pace follows the walk; off, it hides nothing. */
+static void test_stillness_hides(void)
+{
+    World w;
+    make_world(&w, 16, 16);
+    Settings s = instant_mating();
+    Pool p;
+    CHECK(pool_init(&p, 4));
+    int i = spawn(&p, &w, 3, 3);
+    Creature *c = &p.items[i];
+    int cell = world_idx(&w, 3, 3);
+    set_region(&w, &s, REGION_TEMPERATE);
+    float ground = climate_region_hue(REGION_TEMPERATE);
+    /* The far side of the colour wheel: no camouflage at all. */
+    c->genome.g[GENE_HUE] = ground < 0.5f ? ground + 0.5f : ground - 0.5f;
+    c->genome.g[GENE_STEALTH] = 1.0f;
+    c->pace = 0.0f;
+    CHECK(sight_reach(c, cell, &w, &s) == 0.0f);
+    c->pace = 1.0f;
+    CHECK(sight_reach(c, cell, &w, &s) == 1.0f);
+    c->genome.g[GENE_STEALTH] = 0.5f;
+    c->pace = 0.5f;
+    CHECK(near(sight_reach(c, cell, &w, &s), 0.75f));
+    /* With the colour matching too, the two shares multiply. */
+    c->genome.g[GENE_HUE] = ground;
+    CHECK(near(sight_reach(c, cell, &w, &s), 0.75f * (1.0f - s.camouflage)));
+    /* Off: stealth hides nothing and costs nothing. */
+    float on_cost = creature_upkeep_cost(c, &s);
+    s.stillness_hides = 0;
+    CHECK(near(sight_reach(c, cell, &w, &s), 1.0f - s.camouflage));
+    CHECK(near(on_cost - creature_upkeep_cost(c, &s), 0.5f * s.stealth_upkeep));
+    s.stillness_hides = 1;
+    /* The pace: an eighth of the way towards walking, or towards keeping still. */
+    c->pace = 0.0f;
+    c->current.kind = ACT_MOVE;
+    creature_note_pace(c, &s);
+    CHECK(near(c->pace, s.pace_rate));
+    c->current.kind = ACT_REST;
+    creature_note_pace(c, &s);
+    CHECK(near(c->pace, s.pace_rate * (1.0f - s.pace_rate)));
+    pool_free(&p);
+    world_free(&w);
+}
+
+/* The surprise strike (rules 20): unawareness is 1 less the fear or the
+ * remembered attack, whichever is higher, and the weighted odds are the gang
+ * odds when the weight is the gang's. */
+static void test_surprise_needs_an_unaware_target(void)
+{
+    Creature c = {0};
+    CHECK(creature_unaware(&c) == 1.0f);
+    c.fear = 0.6f;
+    CHECK(near(creature_unaware(&c), 0.4f));
+    c.danger = 0.9f;
+    CHECK(near(creature_unaware(&c), 0.1f));
+    c.fear = 1.0f;
+    CHECK(creature_unaware(&c) == 0.0f);
+    CHECK(near(attack_odds_weighted(1.0f, 1.0f, 3.0f, 1.0f + 2 * 0.5f),
+               attack_odds(1.0f, 1.0f, 3.0f, 2, 0.5f)));
+    /* The bonus helps as a second attacker would: a full surprise of 0.5 is
+     * one more attacker at gang_bonus 0.5. */
+    CHECK(attack_odds_weighted(1.0f, 1.0f, 3.0f, 1.5f) > attack_chance(1.0f, 1.0f, 3.0f));
+}
+
 static void test_odds_rise_with_others(void)
 {
     float alone = attack_chance(1.0f, 1.0f, 3.0f);
@@ -4922,6 +4987,8 @@ static void test_exposure(void)
 
 int main(void)
 {
+    test_stillness_hides();
+    test_surprise_needs_an_unaware_target();
     CHECK(brain_register(&BRAIN_SCRIPT));
     test_pool_slots_and_ids();
     test_shade_is_near_a_big_leaf_tree();

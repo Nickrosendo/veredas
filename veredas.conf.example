@@ -821,3 +821,18 @@ season_fade = 0.75
 
 # 1: a creature holding a goal follows the edge of water or rock that blocks its way; 0: it heads straight at the target (0 to 1)
 goal_way = 1
+
+# 1: a creature that keeps still is seen less, by its stealth gene; 0: stealth hides nothing and costs nothing (0 to 1)
+stillness_hides = 1
+
+# how far a creature's pace moves each tick towards walking or keeping still (0.001 to 1)
+pace_rate = 0.125
+
+# upkeep of a full stealth gene (with stillness_hides) (0 to 1e+06)
+stealth_upkeep = 0.005
+
+# the highest stealth gene a founder is born with (0 to 1)
+founder_stealth_high = 1
+
+# better odds for a strike at an animal that is not afraid, like gang_bonus (0 to 1e+06)
+surprise_bonus = 1

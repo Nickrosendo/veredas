@@ -57,7 +57,19 @@ static void kill_beside(TacticWatch *t, World *w, Pool *p, int killer, int helpe
         p->items[v].hits_taken = 1;
     }
     p->items[v].health = 0.0f;
-    tactics_note_hit(t, w, p, &p->items[killer], &p->items[v], true, s);
+    /* Afraid (unaware 0): no kill here is a stalk, whatever the hunter's pace. */
+    tactics_note_hit(t, w, p, &p->items[killer], &p->items[v], true, 0.0f, s);
+    pool_kill(p, w, v, s, DEATH_WOUNDS);
+}
+
+/* As kill_beside, with no helper, for a victim as unaware as given. */
+static void kill_unaware(TacticWatch *t, World *w, Pool *p, int killer, int x,
+                         int y, uint64_t seed, float unaware, const Settings *s)
+{
+    Genome g = family_genome(seed, false, s);
+    int v = place(p, w, x, y, &g, 5000 + (uint32_t)seed);
+    p->items[v].health = 0.0f;
+    tactics_note_hit(t, w, p, &p->items[killer], &p->items[v], true, unaware, s);
     pool_kill(p, w, v, s, DEATH_WOUNDS);
 }
 
@@ -186,6 +198,51 @@ static void test_three_kills_are_enough(void)
     }
 }
 
+/* Stalking (rules 20): a family whose hunters open fights while keeping
+ * still (pace under a half) on unaware animals is confirmed; one that walks
+ * up, or finds its victims afraid, is not. */
+static void test_stalk_kills_confirm(void)
+{
+    Scene sc;
+    scene_open(&sc);
+    Genome g1 = family_genome(1, true, &sc.s);
+    Genome g2 = family_genome(2, true, &sc.s);
+    int a = place(&sc.p, &sc.w, 10, 10, &g1, 1);
+    int c = place(&sc.p, &sc.w, 30, 30, &g2, 2);
+    sc.p.items[a].pace = 0.2f; /* crept up */
+    sc.p.items[c].pace = 0.9f; /* walked up */
+    /* The stalkers kill twice as often as the walkers: useful, as a tactic
+     * must be (tactic_useful). */
+    for (uint64_t k = 0; k < 6; k++) {
+        kill_unaware(&sc.t, &sc.w, &sc.p, a, 11, 10, 100 + k, 1.0f, &sc.s);
+        if (k % 2 == 0) {
+            kill_unaware(&sc.t, &sc.w, &sc.p, c, 31, 30, 200 + k, 1.0f, &sc.s);
+        }
+    }
+    checks(&sc, TACTIC_HOLD);
+    CHECK(tactics_seen(&sc.t, TACTIC_STALK));
+    int of_diet = 0;
+    CHECK(tactics_families(&sc.t, TACTIC_STALK, &of_diet) == 1);
+    CHECK(of_diet == 2);
+    scene_close(&sc);
+
+    /* The same creeping hunter, its victims afraid: no stalk. */
+    scene_open(&sc);
+    a = place(&sc.p, &sc.w, 10, 10, &g1, 1);
+    c = place(&sc.p, &sc.w, 30, 30, &g2, 2);
+    sc.p.items[a].pace = 0.2f;
+    sc.p.items[c].pace = 0.9f;
+    for (uint64_t k = 0; k < 6; k++) {
+        kill_unaware(&sc.t, &sc.w, &sc.p, a, 11, 10, 100 + k, 0.3f, &sc.s);
+        if (k % 2 == 0) {
+            kill_unaware(&sc.t, &sc.w, &sc.p, c, 31, 30, 200 + k, 1.0f, &sc.s);
+        }
+    }
+    checks(&sc, TACTIC_HOLD);
+    CHECK(!tactics_seen(&sc.t, TACTIC_STALK));
+    scene_close(&sc);
+}
+
 /* The row the watch keeps for a lineage, or NULL. */
 static const TacticFamily *row_of(const TacticWatch *t, uint32_t lineage)
 {
@@ -216,7 +273,7 @@ static void test_alone_reads_the_herd(void)
         CHECK(creature_herd_reach(&sc.p.items[v], sc.p.light, &sc.s) >= 6);
         sc.p.items[v].health = 0.0f;
         tactics_note_hit(&sc.t, &sc.w, &sc.p, &sc.p.items[a], &sc.p.items[v], true,
-                         &sc.s);
+                         0.0f, &sc.s);
         const TacticFamily *f = row_of(&sc.t, 1);
         CHECK(f != NULL && f->kills == 1.0f);
         CHECK(f != NULL && f->kills_lone == (old ? 1.0f : 0.0f));
@@ -423,6 +480,7 @@ int main(void)
     test_night_kills_confirm();
     test_too_few_events();
     test_three_kills_are_enough();
+    test_stalk_kills_confirm();
     test_alone_reads_the_herd();
     test_drive_hits_are_not_counted();
     test_watch_changes_nothing();

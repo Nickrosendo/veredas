@@ -426,6 +426,11 @@ Settings settings_default(void)
         .season_once = 1,
         .season_fade = 0.75f,
         .goal_way = 1,
+        .stillness_hides = 1,
+        .pace_rate = 0.125f,
+        .stealth_upkeep = 0.005f,
+        .founder_stealth_high = 1.0f,
+        .surprise_bonus = 1.0f,
     };
     return s;
 }
@@ -821,6 +826,14 @@ static const SettingInfo TABLE[] = {
               "a new place must beat it"),
     INT_ROW(goal_way, 0, 1, "1: a creature holding a goal follows the edge of water or rock "
             "that blocks its way; 0: it heads straight at the target"),
+    INT_ROW(stillness_hides, 0, 1, "1: a creature that keeps still is seen less, by its "
+            "stealth gene; 0: stealth hides nothing and costs nothing"),
+    FLOAT_ROW(pace_rate, 0.001, 1, "how far a creature's pace moves each tick towards "
+              "walking or keeping still"),
+    FLOAT_ROW(stealth_upkeep, 0, BIG, "upkeep of a full stealth gene (with stillness_hides)"),
+    FLOAT_ROW(founder_stealth_high, 0, 1, "the highest stealth gene a founder is born with"),
+    FLOAT_ROW(surprise_bonus, 0, BIG, "better odds for a strike at an animal that is not "
+              "afraid, like gang_bonus"),
 };
 
 int settings_count(void)
