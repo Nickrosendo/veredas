@@ -153,8 +153,9 @@
  * 49016838134's log, gcc and clang alike. For rules 17 (the leftover step
  * on by default, 2026-12-12) read from GitHub run 49054212822's log, gcc and
  * clang alike. For rules 18 (the held goal, 2026-12-13) read from GitHub run
- * 49075821707's log (gcc). */
-#define SEED_7_AFTER_500_CI 0xc4549e5c8b2c555bULL
+ * 49075821707's log (gcc). For rules 19 (the season routes, 2026-12-15) read
+ * from GitHub run 49528200174's log (gcc and clang alike). */
+#define SEED_7_AFTER_500_CI 0xcb7ea3c49c11f1c8ULL
 
 /* One creature in a bare 16x16 world with the scripted brain, resting for a
  * tick, calling or not. Returns the energy it has left. */
