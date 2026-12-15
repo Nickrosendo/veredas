@@ -124,7 +124,7 @@
  * (rules 19, 2026-12-13); then stillness hides and the surprise strike:
  * the stealth gene, each animal's pace, a strike at an unaware animal
  * landing more often (rules 20, 2026-12-15; this machine's value from its
- * own test run, GitHub's still rules 19's until a run's log gives it).
+ * own test run, GitHub's read from run 49632226126's log).
  */
 #define SEED_7_AFTER_500 0x28f2b8bc299634b5ULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
@@ -156,8 +156,10 @@
  * on by default, 2026-12-12) read from GitHub run 49054212822's log, gcc and
  * clang alike. For rules 18 (the held goal, 2026-12-13) read from GitHub run
  * 49075821707's log (gcc). For rules 19 (the season routes, 2026-12-15) read
- * from GitHub run 49528200174's log (gcc and clang alike). */
-#define SEED_7_AFTER_500_CI 0xcb7ea3c49c11f1c8ULL
+ * from GitHub run 49528200174's log (gcc and clang alike). For rules 20
+ * (stillness hides and the surprise strike, 2026-12-15) read from GitHub run
+ * 49632226126's log (gcc and clang alike). */
+#define SEED_7_AFTER_500_CI 0x34c4c1f8df137305ULL
 
 /* One creature in a bare 16x16 world with the scripted brain, resting for a
  * tick, calling or not. Returns the energy it has left. */
