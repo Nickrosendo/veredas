@@ -238,6 +238,18 @@ static int relatives_near(const World *w, const Pool *p, const Creature *c,
     return n;
 }
 
+/* Whether c counts as alone for the strays tactic: no herd-mate in its herd
+ * sense (tactic_alone_herd 1), or no relative within KIN_NEAR. */
+static bool alone(const World *w, const Pool *p, const Creature *c,
+                  const Settings *s)
+{
+    if (s->tactic_alone_herd) {
+        return !creature_has_herd_mate(w, p, c, s);
+    }
+    bool unused;
+    return relatives_near(w, p, c, s, &unused) == 0;
+}
+
 /* Whether a hit landing now on target starts a fight, as the chronicle counts
  * it: its first hit, or the first after FIGHT_GAP quiet ticks. */
 static bool fight_starts(const Creature *target, uint32_t now)
@@ -296,8 +308,7 @@ void tactics_note_hit(TacticWatch *t, const World *w, const Pool *p,
             if (related_hitters(w, p, target, by, by->id, s) > 0) {
                 bf->kills_pack += 1.0f;
             }
-            bool unused;
-            if (relatives_near(w, p, target, s, &unused) == 0) {
+            if (alone(w, p, target, s)) {
                 bf->kills_lone += 1.0f;
             }
         }
@@ -493,6 +504,7 @@ static uint16_t judge(TacticFamily *f, const DietTotals *hunt,
                      const DietTotals *plant, float lone_share, const Settings *s)
 {
     float min = (float)s->tactic_min;
+    float min_kills = (float)s->tactic_min_kills;
     uint16_t holds = 0;
     for (int k = 0; k < TACTIC_COUNT; k++) {
         f->lift[k] = 0.0f;
@@ -510,7 +522,7 @@ static uint16_t judge(TacticFamily *f, const DietTotals *hunt,
             share(f->kills_pack, f->kills) / floored(others_pack);
         f->lift[TACTIC_STRAYS] = share(f->kills_lone, f->kills) / floored(lone_share);
         for (int k = TACTIC_NIGHT_HUNT; k <= TACTIC_STRAYS; k++) {
-            if (f->kills >= min && f->lift[k] >= s->tactic_lift && useful) {
+            if (f->kills >= min_kills && f->lift[k] >= s->tactic_lift && useful) {
                 holds |= (uint16_t)(1u << k);
             }
         }
@@ -752,9 +764,8 @@ void tactics_check(TacticWatch *t, const World *w, Pool *p,
             row->young += c->age < (uint32_t)s->stats_every ? 1.0f : 0.0f;
         }
         if (!creature_is_hunter(c) && seen_plants++ % step == 0) {
-            bool unused;
             sampled++;
-            lone += relatives_near(w, p, c, s, &unused) == 0;
+            lone += alone(w, p, c, s);
         }
     }
     t->lone_share = share((float)lone, (float)sampled);

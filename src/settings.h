@@ -496,6 +496,17 @@ typedef struct {
     float tactic_lift;
     int tactic_min;
     float tactic_useful;
+    /* The hunter tactics' own minimum (night, pack, strays, stalk): kills of
+     * the last year or so. tactic_min's 10 was set for worlds of about 2,000
+     * animals; at about 1,000 a hunter family makes 1 to 9 kills a year, so
+     * no family could reach it (the hunters that think plan, section 1.7).
+     * 3 since 2026-12-15, fixed before any run that judges it. */
+    int tactic_min_kills;
+    /* What "alone" means for the strays tactic and its chance level. 1: no
+     * herd-mate within the victim's herd sense (creature_has_herd_mate), since
+     * 2026-12-15; 0: no relative within KIN_NEAR (3) cells, as before, which
+     * nine in ten plant-eaters were once herds held together over 5 to 16. */
+    int tactic_alone_herd;
     /* The body size from which a creature counts as a giant: crossing it is an
      * event in its story. 6 is where it is drawn three tiles wide. Only the story
      * reads it. */

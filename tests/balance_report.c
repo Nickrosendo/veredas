@@ -29,6 +29,8 @@
 #include "years.h"
 
 /* A creature that had not changed cell for this many ticks counts as still. */
+/* How many families per tactic the FAMILIES line can name. */
+#define FAMILIES_SEEN 256
 #define STILL_TICKS 200
 /* Deaths before this tick are not counted: they are the founders' die-off.
  * Births are always counted. */
@@ -104,6 +106,11 @@ typedef struct {
     /* The tick from which tactics count for the TACTICS line (--tactics), or -1
      * for no line. */
     long tactics_from;
+    /* Every family (lineage) that held each tactic at some check since
+     * tactics_from, up to FAMILIES_SEEN of them, for the FAMILIES line: how
+     * many families found a tactic, not only whether one did. */
+    uint32_t tactic_lineages[TACTIC_COUNT][FAMILIES_SEEN];
+    int tactic_lineage_count[TACTIC_COUNT];
     /* The sea verdict (--sea FROM): the tick its watched years start at, or -1
      * for no SEA line; the sea kills counted by then; and every creature born
      * of a line that took to the sea (sea_line with a sea body). */
@@ -1038,6 +1045,31 @@ static void print_summary(const Sim *s, const Verdict *v)
            (unsigned long long)v->adult_worn);
 }
 
+/* Adds every family now holding a tactic to that tactic's list, once. */
+static void note_tactic_families(const Sim *s, Report *rep)
+{
+    for (int i = 0; i < TACTIC_FAMILIES; i++) {
+        const TacticFamily *f = &s->tactics.rows[i];
+        if (!f->used || f->confirmed == 0) {
+            continue;
+        }
+        for (int k = 0; k < TACTIC_COUNT; k++) {
+            if (!(f->confirmed & (1u << k))) {
+                continue;
+            }
+            int n = rep->tactic_lineage_count[k];
+            bool known = false;
+            for (int j = 0; j < n; j++) {
+                known = known || rep->tactic_lineages[k][j] == f->lineage;
+            }
+            if (!known && n < FAMILIES_SEEN) {
+                rep->tactic_lineages[k][n] = f->lineage;
+                rep->tactic_lineage_count[k] = n + 1;
+            }
+        }
+    }
+}
+
 /* Runs the world. The Sim is changed only by sim_step. */
 /* After a step, if the tick that just ran was a summer one: counts each living
  * creature, and the ones in the shade of a leaf tree. */
@@ -1141,6 +1173,10 @@ static void run(Sim *s, long ticks, Shadow *shadow, Report *rep, Verdict *v)
         }
         uint32_t born_from = s->pool.next_id;
         sim_step(s);
+        if (rep->tactics_from >= 0 && (long)s->tick > rep->tactics_from &&
+            s->tick % (uint64_t)s->set.stats_every == 0) {
+            note_tactic_families(s, rep);
+        }
         if (rep->sea_from >= 0 && s->pool.next_id != born_from) {
             for (int i = 0; i < s->pool.capacity; i++) {
                 const Creature *c = &s->pool.items[i];
@@ -1273,7 +1309,7 @@ static void print_hunt(const Sim *s, const Report *rep)
 /* The tactics seen since --tactics' tick: one TACTICS line naming them, then
  * one TACTIC line each with its highest lift and how many families of its diet
  * showed it at the end. */
-static void print_tactics(const Sim *s)
+static void print_tactics(const Sim *s, const Report *rep)
 {
     printf("TACTICS %llu", (unsigned long long)s->seed);
     int n = 0;
@@ -1316,6 +1352,12 @@ static void print_tactics(const Sim *s)
             printf("\n");
         }
     }
+    /* FAMILIES: for each tactic, how many families held it at some check. */
+    printf("FAMILIES %llu", (unsigned long long)s->seed);
+    for (int k = 0; k < TACTIC_COUNT; k++) {
+        printf(" %s %d", tactics_name(k), rep->tactic_lineage_count[k]);
+    }
+    printf("\n");
     for (int k = 0; k < TACTIC_COUNT; k++) {
         if (tactics_seen(&s->tactics, k)) {
             int of_diet = 0;
@@ -1410,7 +1452,7 @@ int main(int argc, char **argv)
         print_summary(&sim, &verdict);
     }
     if (tactics_from >= 0) {
-        print_tactics(&sim);
+        print_tactics(&sim, &rep);
     }
     if (sea_from >= 0) {
         print_sea(&sim, &rep);

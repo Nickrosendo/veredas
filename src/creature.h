@@ -774,6 +774,11 @@ float sight_reach(const Creature *seen, int seen_cell, const World *w,
 /* How far c senses its relatives now (SENSE_HERD_, brain.h): as far as its
  * views see at this light, herd_cells at most; 0 with the herd sense off. */
 int creature_herd_reach(const Creature *c, float light, const Settings *s);
+/* Whether any of c's herd (of its family line or looking like it, on its side
+ * of the shoreline) is within its herd reach now: the herd sense's own test.
+ * The tactic watch's "alone" (tactics.h) is the answer false. */
+bool creature_has_herd_mate(const World *w, const Pool *p, const Creature *c,
+                            const Settings *s);
 
 /* How many ticks c remembers a good meal's place: its place-memory gene times
  * place_memory_max, rounded. 0 means no memory at all. */

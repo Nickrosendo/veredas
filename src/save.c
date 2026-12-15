@@ -109,7 +109,9 @@ _Static_assert(sizeof(SAVE_MAGIC_OLD) == SAVE_MAGIC_LEN + 1, "old save marker le
  * more sense, hidden value and output, so longer genomes; each creature's
  * season places, its best place this season, its feeding rate and its goal's
  * way round water and rock; nine settings. */
-#define SAVE_VERSION 49u
+/* 50: two settings for the tactic watch (the hunters that think plan): the
+ * hunter tactics' own kill minimum and what "alone" means. No world changes. */
+#define SAVE_VERSION 50u
 
 /* No value in a healthy world comes near this. Bounding them keeps sums
  * from reaching infinity, and float-to-int conversions defined. */

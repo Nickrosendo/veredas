@@ -1311,6 +1311,35 @@ int creature_herd_reach(const Creature *c, float light, const Settings *s)
     return reach < s->herd_cells ? reach : s->herd_cells;
 }
 
+/* Whether o is one of c's herd: alive, on the same side of the shoreline (wet:
+ * whether c stands in water), and of its family line or looking like it. The
+ * cheap test first: a few body genes against the whole genome; || skips the
+ * kinship when the body already says yes. */
+static bool is_herd_mate(const World *w, const Pool *p, const Creature *c,
+                         const Creature *o, bool wet, const Settings *s)
+{
+    return o != c && o->alive && in_water(w, o->x, o->y) == wet &&
+           (genome_body_likeness(&c->genome, &o->genome) >= s->herd_alike ||
+            pool_kinship(p, c, o) >= s->herd_kin);
+}
+
+bool creature_has_herd_mate(const World *w, const Pool *p, const Creature *c,
+                            const Settings *s)
+{
+    int reach = creature_herd_reach(c, p->light, s);
+    const int32_t *grid = creature_grid(w, c);
+    bool wet = in_water(w, c->x, c->y);
+    for (int dy = -reach; dy <= reach; dy++) {
+        for (int dx = -reach; dx <= reach; dx++) {
+            int slot = grid[world_idx(w, c->x + dx, c->y + dy)];
+            if (slot >= 0 && is_herd_mate(w, p, c, &p->items[slot], wet, s)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 /* The SENSE_HERD_ senses (brain.h), and the fear of a relative seen running
  * (herd_fear_share): one look over the square around c on its own grid. */
 static void sense_herd(const World *w, const Pool *p, const Creature *c,
@@ -1342,12 +1371,8 @@ static void sense_herd(const World *w, const Pool *p, const Creature *c,
                 continue;
             }
             const Creature *o = &p->items[slot];
-            /* o == c only on a map smaller than the square, wrapped round.
-             * One of its herd: of its family line, or looking like it (the
-             * cheap test first: a few body genes against the whole genome). */
-            if (o == c || !o->alive || in_water(w, o->x, o->y) != wet ||
-                (genome_body_likeness(&c->genome, &o->genome) < s->herd_alike &&
-                 pool_kinship(p, c, o) < s->herd_kin)) {
+            /* o == c only on a map smaller than the square, wrapped round. */
+            if (!is_herd_mate(w, p, c, o, wet, s)) {
                 continue;
             }
             seen++;

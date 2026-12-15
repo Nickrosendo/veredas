@@ -29,7 +29,7 @@ struct Chronicle;
 enum {
     TACTIC_NIGHT_HUNT, /* hunters: kills in the dark */
     TACTIC_PACK_HUNT,  /* hunters: a relative struck the same victim */
-    TACTIC_STRAYS,     /* hunters: the victim had no relative near */
+    TACTIC_STRAYS,     /* hunters: the victim had no herd-mate near (tactic_alone_herd) */
     TACTIC_DEFENCE,    /* plant-eaters: two or more struck an attacker back */
     TACTIC_SHIELD,     /* plant-eaters: the toughest of them took the hits */
     TACTIC_ALARM,      /* anyone: calls far more with a hunter in sight */
@@ -107,8 +107,9 @@ typedef struct TacticWatch {
      * the highest lift it reached. */
     uint16_t seen;
     float best_lift[TACTIC_COUNT];
-    /* The share of plant-eaters with no relative within KIN_NEAR, measured at
-     * the last check: the chance level for picking strays. */
+    /* The share of plant-eaters alone (tactic_alone_herd: no herd-mate in
+     * their herd sense, or no relative within KIN_NEAR), measured at the last
+     * check: the chance level for picking strays. */
     float lone_share;
 } TacticWatch;
 
