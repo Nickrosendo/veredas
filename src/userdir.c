@@ -155,9 +155,13 @@ bool userdir_newest_save(char *out, size_t size, UserdirSystem system,
      * at the end. The struct it points at is reused by the next call, so the
      * name is copied out before reading on. */
     for (struct dirent *e = readdir(dir); e != NULL; e = readdir(dir)) {
-        if (is_save_name(e->d_name) && strlen(e->d_name) < sizeof(best) &&
+        size_t len = strlen(e->d_name);
+        if (is_save_name(e->d_name) && len < sizeof(best) &&
             strcmp(e->d_name, best) > 0) {
-            snprintf(best, sizeof(best), "%s", e->d_name);
+            /* memcpy with the length just checked, '\0' included. snprintf
+             * here made Windows' compiler warn: its d_name holds up to 260
+             * bytes, more than best, and it cannot see the check above. */
+            memcpy(best, e->d_name, len + 1);
         }
     }
     closedir(dir);
