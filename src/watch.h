@@ -1,0 +1,145 @@
+/*
+ * The window's bookmarks and family lookups. All identities belong to the
+ * current world. Copy the view by value when branching and clear it when
+ * starting another world.
+ */
+#ifndef VEREDAS_WATCH_H
+#define VEREDAS_WATCH_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "sim.h"
+
+enum { WATCH_FAVOURITE_MAX = 32, WATCH_CHILD_PAGE_MAX = 32 };
+
+typedef enum {
+    WATCH_ANIMAL,
+    WATCH_FAMILY
+} WatchFavouriteKind;
+
+typedef struct {
+    WatchFavouriteKind kind;
+    uint32_t id; /* animal ID for WATCH_ANIMAL, lineage ID for WATCH_FAMILY */
+} WatchFavouriteKey;
+
+typedef struct {
+    WatchFavouriteKey key;
+    uint32_t last_lineage; /* for WATCH_ANIMAL only */
+} WatchFavourite;
+
+typedef struct {
+    int count;
+    WatchFavourite entries[WATCH_FAVOURITE_MAX]; /* in order added */
+} WatchFavourites;
+
+typedef enum {
+    WATCH_FAVOURITE_ADDED,
+    WATCH_FAVOURITE_EXISTS,
+    WATCH_FAVOURITE_FULL,
+    WATCH_FAVOURITE_INVALID
+} WatchAddResult;
+
+typedef enum {
+    WATCH_FOLLOW_NONE,
+    WATCH_FOLLOW_AUTOMATIC,
+    WATCH_FOLLOW_PLAYER
+} WatchFollowOrigin;
+
+typedef struct {
+    bool present;
+    uint32_t id;
+} WatchAnimalId;
+
+typedef struct {
+    WatchAnimalId animal;
+    uint32_t last_lineage;
+    WatchFollowOrigin origin;
+} WatchSelection;
+
+typedef struct {
+    WatchSelection subject; /* animal.present says whether a death is pending */
+    bool cause_known;       /* derived from a verified LIFE_DIED event on load */
+    DeathCause cause;
+} WatchPendingDeath;
+
+typedef enum {
+    WATCH_DOCUMENTARY,
+    WATCH_SANDBOX
+} WatchMode;
+
+/* Logical camera coordinates in cells, using the existing CAMERA_ zoom
+ * steps and LEVEL_ values. Pause and speed are the player's intent, before
+ * any temporary hold or time-lapse. Story has its own subject. */
+typedef struct {
+    WatchSelection selection;
+    WatchPendingDeath pending_death;
+    WatchMode mode;
+    bool camera_enabled;
+    float cx, cy;
+    int zoom, level;
+    bool level_held;
+    int requested_speed;
+    bool paused;
+    bool story_open;
+    WatchAnimalId story_subject;
+    WatchFavourites favourites;
+} WatchViewSnapshot;
+
+typedef enum {
+    WATCH_UNAVAILABLE,
+    WATCH_EMPTY,
+    WATCH_LIVING,
+    WATCH_RETAINED_STORY
+} WatchState;
+
+typedef struct {
+    uint32_t id, age;
+} WatchChild;
+
+typedef struct {
+    WatchState state;
+    int living_count; /* all living children, including earlier pages */
+    int count;        /* entries on this page */
+    WatchChild children[WATCH_CHILD_PAGE_MAX];
+    bool has_more; /* more children after the entries on this page */
+} WatchChildPage;
+
+/* Oldest living direct children first, then lowest ID. Pass NULL for after
+ * on the first page and the previous page's last child for the next page.
+ * Page cursors belong to the displayed tick at which they were sampled.
+ * Limit is clamped to 0..WATCH_CHILD_PAGE_MAX. A zero limit reads just the
+ * count. A missing parent or chronicle has no bearing on the count.
+ * WATCH_UNAVAILABLE means there is no world/pool, WATCH_EMPTY means no
+ * living children. */
+WatchChildPage watch_children(const Sim *s, uint32_t parent,
+                             const WatchChild *after, int limit);
+
+typedef struct {
+    WatchState state;
+    uint32_t target_id; /* present for WATCH_LIVING or WATCH_RETAINED_STORY */
+    uint32_t lineage;
+    int living_count; /* 0 or 1 for an animal, family size for a family */
+} WatchFavouriteResult;
+
+/* The largest living member, breaking size ties by lowest ID. WATCH_EMPTY
+ * means there are no living members, WATCH_UNAVAILABLE means no world/pool. */
+WatchFavouriteResult watch_family(const Sim *s, uint32_t lineage);
+
+/* A duplicate leaves the existing entry in place, even when the list is full.
+ * The caller can use WATCH_FAVOURITE_FULL to explain how to make room. */
+WatchAddResult watch_favourites_add(WatchFavourites *list, WatchFavourite entry);
+bool watch_favourites_remove(WatchFavourites *list, WatchFavouriteKey key);
+bool watch_favourites_contains(const WatchFavourites *list, WatchFavouriteKey key);
+
+/* Resolve up to WATCH_FAVOURITE_MAX distinct visible entries in one pool pass,
+ * writing results in the same order. An animal without a detailed story keeps
+ * its last_lineage and returns WATCH_UNAVAILABLE. A retained story carries
+ * the animal ID and can be opened even after death. Cache these results for
+ * the displayed tick. Before following, use life_find_slot (lifepage.h)
+ * with the ID from the drawn row. If it has died, refresh the row and let the
+ * player choose again. */
+void watch_favourites_resolve(const Sim *s, const WatchFavourite *entries,
+                              int count, WatchFavouriteResult *out);
+
+#endif
