@@ -433,6 +433,17 @@ static void test_instinct(void)
     herd.v[SENSE_KIN_NEAR] = 0.25f; /* two relatives beside it */
     CHECK(BRAIN_NET.decide(NULL, 1, &g, NULL, &herd, &a));
     CHECK(a.want[AIM_HERD - 1] < 0.0f);
+
+    /* A quarry (rules 21): wanted hungry with prey smelled near, not fed or
+     * with nothing smelled. */
+    Senses prey = {0};
+    prey.v[SENSE_HUNGER] = 0.6f;
+    prey.v[SENSE_PREY_NEAR] = 0.7f;
+    CHECK(BRAIN_NET.decide(NULL, 1, &g, NULL, &prey, &a));
+    CHECK(a.want[AIM_QUARRY - 1] > 0.0f);
+    prey.v[SENSE_PREY_NEAR] = 0.0f;
+    CHECK(BRAIN_NET.decide(NULL, 1, &g, NULL, &prey, &a));
+    CHECK(a.want[AIM_QUARRY - 1] < 0.0f);
 }
 
 /* The resolve gene pulls towards the way to the goal, and a step on that way
@@ -499,6 +510,93 @@ static void test_in_a_world(void)
     sim_free(&b);
 }
 
+
+/* A hunter at (x, y) facing east: meat digestion only. Two hunters made here
+ * have the same genome, so they are relatives. */
+static int hunter_at(Sim *sim, int x, int y)
+{
+    int slot = spawn_at(sim, x, y, 0.5f);
+    Creature *c = &sim->pool.items[slot];
+    c->genome.g[GENE_MEAT] = 1.0f;
+    c->genome.g[GENE_LEAF] = 0.0f;
+    c->genome.g[GENE_FRUIT] = 0.0f;
+    return slot;
+}
+
+/* A plant-eater at (x, y) with a random genome of its own: a stranger to the
+ * hunters above. */
+static int prey_at(Sim *sim, int x, int y, uint64_t seed)
+{
+    int slot = spawn_at(sim, x, y, 0.5f);
+    Creature *c = &sim->pool.items[slot];
+    Rng r;
+    rng_seed(&r, seed);
+    genome_random(&c->genome, &r, &sim->set);
+    c->genome.g[GENE_MEAT] = 0.0f;
+    c->genome.g[GENE_LEAF] = 1.0f;
+    return slot;
+}
+
+/* The quarry (rules 21): a hunter takes up the animal it sees most clearly;
+ * a relative that sees it holding one takes up the same animal and aims at
+ * the far side of it first; the chase ends when the quarry dies; a
+ * plant-eater never takes one up. */
+static void test_quarry(void)
+{
+    Sim sim;
+    make_sim(&sim);
+    sim.set.pack_flank = 2; /* off by default; tried here */
+    int h = hunter_at(&sim, 10, 10);
+    int v = prey_at(&sim, 14, 10, 99);
+    Creature *c = &sim.pool.items[h];
+    CHECK(pool_kinship(&sim.pool, c, &sim.pool.items[v]) < sim.set.family_peace);
+    Senses sees = {0};
+    sees.quarry = v + 1;
+    Action a = {.kind = ACT_MOVE, .hold = 1};
+    a.want[AIM_QUARRY - 1] = 1.0f;
+    update(&sim, h, &sees, &a);
+    CHECK(c->aim.kind == AIM_QUARRY);
+    CHECK(c->aim.quarry_slot == v && c->aim.quarry_id == sim.pool.items[v].id);
+    CHECK(!c->aim.shared && c->aim.to.x == 14 && c->aim.to.y == 10);
+    CHECK(sim.pool.quarry_taken == 1 && sim.pool.quarry_shared == 0);
+
+    /* Its relative, two cells off, sees none of its own: it joins, aiming
+     * pack_flank (2) cells past the quarry on the far side from h. */
+    int r = hunter_at(&sim, 11, 12);
+    sim.pool.items[h].calling = 1; /* heard as well as seen */
+    Senses none = {0};
+    update(&sim, r, &none, &a);
+    Creature *m = &sim.pool.items[r];
+    CHECK(m->aim.kind == AIM_QUARRY && m->aim.quarry_slot == v && m->aim.shared);
+    /* From h (10, 10) to the quarry (14, 10): east, so the flank cell is two
+     * cells east of the quarry. */
+    CHECK(m->aim.flank_x == 2 && m->aim.flank_y == 0);
+    CHECK(m->aim.to.x == 16 && m->aim.to.y == 10);
+    CHECK(sim.pool.quarry_shared == 1);
+    /* Within 2 cells of the quarry it goes straight at it. */
+    sim.world.occupant[world_idx(&sim.world, m->x, m->y)] = -1;
+    m->x = 13;
+    m->y = 11;
+    sim.world.occupant[world_idx(&sim.world, m->x, m->y)] = r;
+    update(&sim, r, &none, &a);
+    CHECK(m->aim.kind == AIM_QUARRY && m->aim.to.x == 14 && m->aim.to.y == 10);
+
+    /* The quarry dies: both chases end, counted as quarries dead. */
+    sim.pool.items[v].health = 0.0f;
+    update(&sim, h, &sees, &a);
+    CHECK(c->aim.kind == AIM_NONE);
+    CHECK(sim.pool.quarry_dead == 1);
+
+    /* A plant-eater wanting a quarry and seeing one takes none. */
+    int e = prey_at(&sim, 30, 30, 7);
+    int v2 = prey_at(&sim, 34, 30, 8);
+    Senses sees2 = {0};
+    sees2.quarry = v2 + 1;
+    update(&sim, e, &sees2, &a);
+    CHECK(sim.pool.items[e].aim.kind == AIM_NONE);
+    sim_free(&sim);
+}
+
 int main(void)
 {
     CHECK(brain_register(&BRAIN_SCRIPT));
@@ -512,6 +610,7 @@ int main(void)
     test_goal_senses();
     test_instinct();
     test_way();
+    test_quarry();
     test_in_a_world();
     TEST_SUMMARY();
 }

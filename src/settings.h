@@ -789,6 +789,21 @@ typedef struct {
      * unaware the target is: 1 - its fear or its remembered attack,
      * whichever is higher. 0: no surprise. */
     float surprise_bonus;
+    /* The quarry (the hunters that think plan, designs S3, P2 and P3; rules
+     * 21; goal.c). quarry_goal 1: a hunter can take up one animal as its goal
+     * (AIM_QUARRY), the one it sees most clearly, or the quarry of a relative
+     * it sees or hears calling, from 2 to quarry_max_cells cells away, and
+     * loses it beyond that; 0: no quarry. A hunter joining a relative's quarry
+     * aims first at the cell pack_flank cells beyond it, on the far side from
+     * that relative, until within 2 cells of the quarry (0: straight at it,
+     * the default: on seeds 1-5 the flank at 2 gave fewer pack kills, 0.2 %
+     * of hunters' kills against 1.1 % straight, and less hunting).
+     * Whether to want a quarry is a brain's want like any goal's: founders
+     * get an instinct for it (hungry, prey smelled near), and nothing about
+     * how to close in. */
+    int quarry_goal;
+    int quarry_max_cells;
+    int pack_flank;
 } Settings;
 
 Settings settings_default(void);

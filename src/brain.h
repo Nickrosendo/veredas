@@ -231,6 +231,10 @@ enum {
     AIM_HOME, /* to where it last lay down to sleep, when tired */
     AIM_HERD, /* to the middle of its herd-mates in sight (SENSE_HERD_) */
     AIM_SEASON, /* to this season's place (Creature.season_place, route.h) */
+    /* A hunter's quarry (the hunters that think plan, designs S3, P2 and P3;
+     * rules 21): one animal it chases, its own or one a relative holds. The
+     * target moves with the animal. */
+    AIM_QUARRY,
     AIM_KINDS
 };
 
@@ -264,6 +268,11 @@ typedef struct {
      * blocked. The resolve gene adds to that action's output (brain_net.c), as
      * the steady gene adds to `held`'s. Written by creature_sense. */
     uint8_t way;
+    /* Nor this: a hunter's quarry if it took one up now (AIM_QUARRY): the slot
+     * of the animal it sees most clearly that is not of its family and stands
+     * on the ground, plus 1; 0 for none, so a Senses made with {0} offers
+     * none. Written by creature_sense, read by goal.c. */
+    int32_t quarry;
 } Senses;
 
 /* Senses that can be held at 0 for every brain, as blind_senses' bits: to test
@@ -316,7 +325,7 @@ typedef struct Brain Brain;
  * NET_HIDDEN lives, is not included by this header (which only declares that a
  * Genome exists), and brain_net.c, which includes both, checks they agree.
  */
-#define MIND_HIDDEN 14
+#define MIND_HIDDEN 15
 #define MIND_LEN (ACT_COUNT * (MIND_HIDDEN + 1))
 typedef struct {
     float adjust[MIND_LEN];

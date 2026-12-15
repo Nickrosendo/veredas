@@ -932,9 +932,10 @@ static void describe_seen(const World *w, const Pool *p, const Creature *c,
  * With looks_down, a flyer up also sees the creature on the ground of its own
  * cell, at step 0.
  */
-static void sense_view(const World *w, const Pool *p, const Creature *c,
-                       uint8_t heading, bool looks_down, const Settings *s,
-                       Fan *fan, float *out)
+/* Returns the slot of the creature it sees most clearly that way, or -1. */
+static int sense_view(const World *w, const Pool *p, const Creature *c,
+                      uint8_t heading, bool looks_down, const Settings *s,
+                      Fan *fan, float *out)
 {
     int first = cell_towards(w, c->x, c->y, heading);
     /* The scent on that first cell, squashed into 0..1: half at one bite's
@@ -1062,6 +1063,7 @@ static void sense_view(const World *w, const Pool *p, const Creature *c,
     if (seen.idx >= 0) {
         describe_seen(w, p, c, s, seen, out);
     }
+    return seen.idx;
 }
 
 /* The shares of the 8 cells around holding relatives and strangers. Who counts
@@ -1477,13 +1479,23 @@ static void sense_herd(const World *w, const Pool *p, const Creature *c,
 /* The SENSE_GOAL_ senses (brain.h): which way its held goal's target lies,
  * read like the herd's, behind it on the side it leans to. While the way
  * round water or rock (route.h) leads along an edge, they point along it. */
-static void sense_goal(const World *w, const Creature *c, const Settings *s,
+static void sense_goal(const World *w, const Pool *p, int idx, const Settings *s,
                        Senses *out)
 {
+    const Creature *c = &p->items[idx];
     if (c->aim.kind == AIM_NONE || c->aim.paused) {
         return; /* none, or stopped to eat: it feels no goal */
     }
     int cells = goal_cells(w, c, c->aim.to.x, c->aim.to.y);
+    if (c->aim.kind == AIM_QUARRY &&
+        (cells <= 1 || creature_attack_target(w, p, idx, s) >= 0)) {
+        /* Beside its quarry, or any animal it could strike standing right
+         * ahead: no goal to walk to, so nothing on its way holds it back from
+         * striking (the founders' goal instinct lowers biting). Seeds 1-5,
+         * 2026-12-15: without the second test hunters walked past the prey
+         * they met while chasing one, and hunting fell by a quarter. */
+        return;
+    }
     out->v[SENSE_GOAL_NEAR] = clamp01(1.0f - (float)cells / 32.0f);
     Aim edge;
     int way = route_way(w, c, s, &edge);
@@ -1676,7 +1688,7 @@ static void sense_all(const World *w, const Pool *p, int idx,
     out->v[SENSE_ALOFT] = c->up > 0 ? 1.0f : 0.0f;
     sense_mother(w, p, c, s, out);
     sense_tired_home(w, c, s, out);
-    sense_goal(w, c, s, out);
+    sense_goal(w, p, idx, s, out);
     sense_season(w, p, c, s, out);
     out->v[SENSE_FEAR] = c->fear;
 
@@ -1706,13 +1718,22 @@ static void sense_all(const World *w, const Pool *p, int idx,
     /* One fan for the three views (Fan, above): the pool's, or own. */
     Fan own;
     Fan *fan = the_fan(p, s->view_lines, &own);
+    /* A hunter's quarry, if it took one up (rules 21): the clearest seen. */
+    bool hunter = s->quarry_goal && creature_is_hunter(c);
+    float quarry_clear = 0.0f;
     for (int view = 0; view < VIEW_COUNT; view++) {
         /* A pointer into the middle of the array: the view's first slot.
          * sense_view writes out[0] .. out[VIEW_VALUES - 1] from there. */
         float *slots = &out->v[SENSE_VIEWS + view * VIEW_VALUES];
         /* Only the view ahead, the way a strike goes, looks down as well. */
-        sense_view(w, p, c, view_heading[view], view == VIEW_AHEAD, s, fan,
-                   slots);
+        int seen = sense_view(w, p, c, view_heading[view], view == VIEW_AHEAD, s,
+                              fan, slots);
+        if (hunter && seen >= 0 && slots[VIEW_SEEN] > quarry_clear &&
+            p->items[seen].up == 0 &&
+            pool_kinship(p, c, &p->items[seen]) < s->family_peace) {
+            quarry_clear = slots[VIEW_SEEN];
+            out->quarry = seen + 1;
+        }
         /* A hunter seen, not of its kin, frightens it as clearly as it is
          * seen; the Sim keeps the fear (take_turn). */
         float fright = slots[VIEW_HUNTER] * (1.0f - slots[VIEW_KIN]);

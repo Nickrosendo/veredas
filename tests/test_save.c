@@ -654,21 +654,22 @@ enum {
     AT_MEAL_KNOWN = 258,
     AT_AIM = 259, /* the held goal: kind, x, y, at, start_cells: 15 bytes */
     AT_WAY = 274, /* its way round: edge, edge_dir, paused, edge_cells, x, y: 13 bytes */
-    AT_SEASON_PLACES = 287, /* four places, x, y, at each: 48 bytes */
-    AT_SEASON_RATE = 335, /* four floats: 16 bytes */
-    AT_SEASON_KNOWN = 351,
-    AT_SEASON_REACHED = 352,
-    AT_SEASON_BEST = 353, /* x, y, at: 12 bytes */
-    AT_SEASON_BEST_RATE = 365,
-    AT_FEED_RATE = 369,
-    AT_PACE = 373, /* rules 20 */
-    AT_FISH_MEAL_AT = 377,
-    AT_FISH_FED = 381,
-    AT_SLEEP_TICKS = 382,
-    AT_HIBERNATING = 384,
-    AT_CALLING = 385,
-    AT_MEMORY = 386,
-    AT_MIND = 398, /* adjust then trace, MIND_LEN floats each */
+    AT_QUARRY = 287, /* rules 21: quarry id, slot, shared, flank x, y: 11 bytes */
+    AT_SEASON_PLACES = 298, /* four places, x, y, at each: 48 bytes */
+    AT_SEASON_RATE = 346, /* four floats: 16 bytes */
+    AT_SEASON_KNOWN = 362,
+    AT_SEASON_REACHED = 363,
+    AT_SEASON_BEST = 364, /* x, y, at: 12 bytes */
+    AT_SEASON_BEST_RATE = 376,
+    AT_FEED_RATE = 380,
+    AT_PACE = 384, /* rules 20 */
+    AT_FISH_MEAL_AT = 388,
+    AT_FISH_FED = 392,
+    AT_SLEEP_TICKS = 393,
+    AT_HIBERNATING = 395,
+    AT_CALLING = 396,
+    AT_MEMORY = 397,
+    AT_MIND = 409, /* adjust then trace, MIND_LEN floats each */
     AT_GENOME = AT_MIND + 2 * 4 * MIND_LEN,
     /* The life story: fourteen u32 counts, max_size, flags, two region bytes
      * and region_ticks (65 bytes); then events_noted and 8 events of 13 bytes each
@@ -808,7 +809,7 @@ static void test_layout_is_as_documented(void)
         return;
     }
     CHECK(memcmp(t.bytes, "VEREDASV", 8) == 0);
-    CHECK(get_le32(t.bytes + OFF_VERSION) == 51);
+    CHECK(get_le32(t.bytes + OFF_VERSION) == 52);
     CHECK(get_le32(t.bytes + OFF_CONTENT) == 0);
     CHECK(get_le32(t.bytes + OFF_WIDTH) == 8);
     CHECK(get_le32(t.bytes + OFF_HEIGHT) == 8);
@@ -1396,7 +1397,7 @@ static void test_older_versions_refused(void)
             char named[32];
             snprintf(named, sizeof(named), "save version %u", (unsigned)version);
             CHECK(strstr(err, named) != NULL);
-            CHECK(strstr(err, "reads only version 51") != NULL);
+            CHECK(strstr(err, "reads only version 52") != NULL);
         }
         free(mem);
     }
