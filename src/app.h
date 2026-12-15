@@ -110,4 +110,12 @@ int app_game_over_lines(const Sim *sim, char lines[][APP_OVER_COLS]);
  * been running for days. */
 void app_save_now(const Sim *sim, const char *path, char *notice, size_t size);
 
+/* The load key. Reads into *fresh the --save file when save_path is given,
+ * else the newest save in the player's saves folder (userdir.h). True with
+ * "loaded <file>" in notice, and *fresh then belongs to the caller (sim_free).
+ * False with the reason in notice (no saves yet, a file that cannot be read,
+ * a save from another version), and nothing to free; the caller's own world
+ * is never touched, so a failure leaves it running. */
+bool app_load_now(Sim *fresh, const char *save_path, char *notice, size_t size);
+
 #endif

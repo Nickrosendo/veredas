@@ -104,7 +104,8 @@ page is open (`l`) have their names under them; nobody else is named.
 | Esc, clicking bare ground, moving the view | let go |
 | `r` | a new world from a new seed |
 | `n` | a new world, after game over |
-| `s` | save: to the `--save` file, or else to a new file in your saves folder (Linux: `~/.local/share/veredas/saves`, or `$XDG_DATA_HOME/veredas/saves`; Windows: `%APPDATA%\veredas\saves`); the top line says where. Open it again with `--load` |
+| `s` | save: to the `--save` file, or else to a new file in your saves folder (Linux: `~/.local/share/veredas/saves`, or `$XDG_DATA_HOME/veredas/saves`; Windows: `%APPDATA%\veredas\saves`); the top line says where. Open it again with `d` or `--load` |
+| `d` | load the newest save: the `--save` file, or else the newest in your saves folder; the top line says which, or why it could not |
 | `q`, the window's X | quit (and save, if started with `--save`) |
 
 ### Sandbox

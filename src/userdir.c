@@ -1,9 +1,10 @@
 #include "userdir.h"
 
+#include <dirent.h> /* opendir, readdir: POSIX, and MinGW has it too */
 #include <errno.h>
 #include <stdio.h>  /* snprintf */
 #include <stdlib.h> /* getenv */
-#include <string.h> /* strlen, strerror, memcpy */
+#include <string.h> /* strlen, strerror, memcpy, strcmp, strncmp */
 
 #ifdef _WIN32
 #include <direct.h> /* _mkdir: Windows' mkdir takes no permissions */
@@ -133,13 +134,51 @@ bool userdir_make_folder(const char *folder, char *err, size_t errlen)
     return true;
 }
 
+/* Whether name is one of ours: world-, then anything, then .save. */
+static bool is_save_name(const char *name)
+{
+    const char *start = "world-", *end = ".save";
+    size_t len = strlen(name), s = strlen(start), e = strlen(end);
+    return len > s + e && strncmp(name, start, s) == 0 &&
+           strcmp(name + len - e, end) == 0;
+}
+
+bool userdir_newest_save(char *out, size_t size, UserdirSystem system,
+                         const char *folder)
+{
+    DIR *dir = opendir(folder);
+    if (dir == NULL) {
+        return false; /* no folder yet: nothing was ever saved */
+    }
+    char best[256] = "";
+    /* readdir hands back each entry in turn, in no promised order, and NULL
+     * at the end. The struct it points at is reused by the next call, so the
+     * name is copied out before reading on. */
+    for (struct dirent *e = readdir(dir); e != NULL; e = readdir(dir)) {
+        if (is_save_name(e->d_name) && strlen(e->d_name) < sizeof(best) &&
+            strcmp(e->d_name, best) > 0) {
+            snprintf(best, sizeof(best), "%s", e->d_name);
+        }
+    }
+    closedir(dir);
+    if (best[0] == '\0') {
+        return false;
+    }
+    char sep = system == USERDIR_WINDOWS ? '\\' : '/';
+    return fits(snprintf(out, size, "%s%c%s", folder, sep, best), size);
+}
+
+bool userdir_saves_folder_here(char *out, size_t size)
+{
+    return userdir_saves_folder(out, size, this_system(), getenv("XDG_DATA_HOME"),
+                                getenv("HOME"), getenv("APPDATA"));
+}
+
 bool userdir_new_save_path(char *out, size_t size, char *err, size_t errlen)
 {
     char folder[4096];
     UserdirSystem system = this_system();
-    if (!userdir_saves_folder(folder, sizeof(folder), system,
-                              getenv("XDG_DATA_HOME"), getenv("HOME"),
-                              getenv("APPDATA"))) {
+    if (!userdir_saves_folder_here(folder, sizeof(folder))) {
         snprintf(err, errlen,
                  system == USERDIR_WINDOWS
                      ? "cannot save: APPDATA is not set; start with --save PATH"

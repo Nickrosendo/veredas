@@ -124,6 +124,49 @@ static void test_make_folder_fails(void)
     remove("userdir-test-file");
 }
 
+/* Writes an empty file, for the folder listings below. */
+static void touch(const char *path)
+{
+    FILE *f = fopen(path, "wb");
+    CHECK(f != NULL);
+    if (f != NULL) {
+        fclose(f);
+    }
+}
+
+/* The newest save is the world-*.save whose name sorts last; other files
+ * are passed over, and a missing or empty folder has none. */
+static void test_newest_save(void)
+{
+    char out[256];
+    CHECK(!userdir_newest_save(out, sizeof(out), USERDIR_UNIX,
+                               "userdir-test-none"));
+    char err[256];
+    CHECK(userdir_make_folder("userdir-test-list", err, sizeof(err)));
+    CHECK(!userdir_newest_save(out, sizeof(out), USERDIR_UNIX,
+                               "userdir-test-list"));
+    const char *files[] = {
+        "userdir-test-list/world-2026-01-01-000000.save",
+        "userdir-test-list/world-2026-12-14-090000.save",
+        "userdir-test-list/world-2026-03-01-120000.save",
+        "userdir-test-list/zz-notes.save", /* not ours: no world- */
+        "userdir-test-list/world-2027-01-01-000000.txt", /* not a save */
+    };
+    int count = (int)(sizeof(files) / sizeof(files[0]));
+    for (int i = 0; i < count; i++) {
+        touch(files[i]);
+    }
+    CHECK(userdir_newest_save(out, sizeof(out), USERDIR_UNIX,
+                              "userdir-test-list"));
+    CHECK(text_is(out, "userdir-test-list/world-2026-12-14-090000.save"));
+    /* Too small for the path: refused, never cut. */
+    CHECK(!userdir_newest_save(out, 20, USERDIR_UNIX, "userdir-test-list"));
+    for (int i = 0; i < count; i++) {
+        remove(files[i]);
+    }
+    remove_folder("userdir-test-list");
+}
+
 int main(void)
 {
     test_unix_folder();
@@ -132,5 +175,6 @@ int main(void)
     test_save_name();
     test_make_folder();
     test_make_folder_fails();
+    test_newest_save();
     TEST_SUMMARY();
 }

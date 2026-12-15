@@ -44,6 +44,17 @@ bool userdir_save_name(char *out, size_t size, UserdirSystem system,
  * when it is there at the end; otherwise false with the reason in err. */
 bool userdir_make_folder(const char *folder, char *err, size_t errlen);
 
+/* The newest save in folder: of the files named world-*.save, the one whose
+ * name sorts last, which is the newest since the names are dates and times
+ * written biggest unit first. Into out, with the system's separator. False
+ * when the folder is missing or holds no save, or the path does not fit. */
+bool userdir_newest_save(char *out, size_t size, UserdirSystem system,
+                         const char *folder);
+
+/* The saves folder for this machine, as userdir_saves_folder gives it from
+ * the real environment; it is not made. */
+bool userdir_saves_folder_here(char *out, size_t size);
+
 /* All of the above for this machine and this moment: reads the environment,
  * makes the saves folder and names a new file in it. False with the reason
  * in err (a sentence the screen can show) when there is nowhere to save. */

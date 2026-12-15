@@ -347,5 +347,20 @@ if [ $HAVE_VEREDAS -eq 1 ]; then
     [ $? -eq 2 ] || fail "veredas accepted --hits"
 fi
 
+# 13. The load key, d: with no save yet it says so and the world goes on; after
+# s (no --save: the saves folder) it loads that save in place of the running
+# world, which then ticks on its own thread for a few more frames (+ and -
+# only change the speed). The saves folder is pointed into $TMP for both
+# systems' rules.
+data="$TMP/data"
+XDG_DATA_HOME="$data" APPDATA="$data" "$OUT/veredas-window" --seed 3 \
+    --size 64x32 --frames 20 --keys d >/dev/null ||
+    fail "d with no saves yet failed"
+XDG_DATA_HOME="$data" APPDATA="$data" "$OUT/veredas-window" --seed 3 \
+    --size 64x32 --frames 40 --keys "sd++--" >/dev/null ||
+    fail "s then d failed"
+saves=$(ls "$data/veredas/saves" 2>/dev/null | grep -c '^world-.*\.save$')
+[ "$saves" = 1 ] || fail "s made $saves saves in the saves folder, not 1"
+
 [ $failed -eq 0 ] && echo "window_smoke: all passed"
 exit $failed

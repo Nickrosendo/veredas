@@ -1,11 +1,13 @@
 #include "app.h"
 
+#include <errno.h>    /* errno, ENOENT */
 #include <inttypes.h> /* PRIx64 */
 #include <stdio.h>    /* snprintf */
+#include <string.h>   /* strncmp, strlen */
 
 #include "panel.h" /* panel_format_count */
 #include "save.h"
-#include "userdir.h" /* userdir_new_save_path */
+#include "userdir.h" /* userdir_new_save_path, userdir_newest_save */
 #include "years.h"
 
 const int APP_SPEEDS[] = {1, 2, 5, 10, 15, 30, 60, 120};
@@ -171,4 +173,70 @@ void app_save_now(const Sim *sim, const char *path, char *notice, size_t size)
         snprintf(notice, size, "saved to %s", path);
     }
     /* On failure save_write has already put its message in notice. */
+}
+
+/* The file's own name, after its last separator: the top line has room for
+ * that and the reason, where a whole path would push the reason off. */
+static const char *file_name(const char *path)
+{
+    const char *name = path;
+    for (const char *c = path; *c != '\0'; c++) {
+        if (*c == '/' || *c == '\\') { /* '\\' is Windows' separator */
+            name = c + 1;
+        }
+    }
+    return name;
+}
+
+bool app_load_now(Sim *fresh, const char *save_path, char *notice, size_t size)
+{
+    char chosen[4096];
+    const char *path = save_path;
+    if (path == NULL) {
+        char folder[4096];
+        if (!userdir_saves_folder_here(folder, sizeof(folder))) {
+            snprintf(notice, size, "cannot load: no saves folder (HOME or "
+                                   "APPDATA is not set)");
+            return false;
+        }
+        if (!userdir_newest_save(chosen, sizeof(chosen),
+#ifdef _WIN32
+                                 USERDIR_WINDOWS,
+#else
+                                 USERDIR_UNIX,
+#endif
+                                 folder)) {
+            snprintf(notice, size, "no saves yet: press s to save one");
+            return false;
+        }
+        path = chosen;
+    }
+    /* The --save file before its first save: not there yet, which is not an
+     * error to explain, only nothing to load. */
+    FILE *probe = fopen(path, "rb");
+    if (probe == NULL && errno == ENOENT) {
+        snprintf(notice, size, "no saves yet: press s to save one");
+        return false;
+    }
+    if (probe != NULL) {
+        fclose(probe);
+    }
+    char err[512];
+    if (!save_read(fresh, path, err, sizeof(err))) {
+        /* save_read starts its message with the whole path ("cannot load
+         * PATH: why"); the reason alone follows the file's name here. */
+        const char *why = err;
+        size_t len = strlen(path);
+        for (size_t at = 0; err[at] != '\0'; at++) {
+            if (strncmp(err + at, path, len) == 0 && err[at + len] == ':' &&
+                err[at + len + 1] == ' ') {
+                why = err + at + len + 2; /* past ": " */
+                break;
+            }
+        }
+        snprintf(notice, size, "cannot load %s: %s", file_name(path), why);
+        return false;
+    }
+    snprintf(notice, size, "loaded %s", file_name(path));
+    return true;
 }
