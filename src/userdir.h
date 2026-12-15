@@ -46,8 +46,8 @@ bool userdir_make_folder(const char *folder, char *err, size_t errlen);
 
 /* The newest save in folder: of the files named world-*.save, the one whose
  * name sorts last, which is the newest since the names are dates and times
- * written biggest unit first. Into out, with the system's separator. False
- * when the folder is missing or holds no save, or the path does not fit. */
+ * written biggest unit first. Into out, with the system's separator. On
+ * failure, errno says why (zero for an empty saves folder). */
 bool userdir_newest_save(char *out, size_t size, UserdirSystem system,
                          const char *folder);
 

@@ -126,10 +126,12 @@ static void test_save_key_without_a_path(void)
     small_world(&s, &set);
     sim_step(&s);
     char notice[512] = "";
-    app_save_now(&s, NULL, notice, sizeof(notice));
+    AppSavePath saved;
+    CHECK(app_save_now_resolved(&s, NULL, notice, sizeof(notice), &saved));
     const char *said = "saved to ";
     CHECK(strncmp(notice, said, strlen(said)) == 0);
-    const char *path = notice + strlen(said);
+    const char *path = saved.path;
+    CHECK(strcmp(path, notice + strlen(said)) == 0);
     CHECK(strncmp(path, data, strlen(data)) == 0);
     CHECK(strstr(path, "veredas") != NULL && strstr(path, "saves") != NULL);
     CHECK(strstr(path, "world-") != NULL);
@@ -159,7 +161,8 @@ static void test_save_key_without_a_path(void)
 #else
         set_env("XDG_DATA_HOME", data);
 #endif
-        app_save_now(&s, NULL, notice, sizeof(notice));
+        CHECK(!app_save_now_resolved(&s, NULL, notice, sizeof(notice), &saved));
+        CHECK(saved.path[0] == '\0');
         CHECK(strncmp(notice, "cannot make the saves folder", 28) == 0);
         remove("app-test-file");
     }
@@ -197,22 +200,55 @@ static void test_load_key(void)
     saves_in("app-load-data");
     static Sim s, back;
     char notice[512] = "";
+    CHECK(!app_continue_available(NULL));
     CHECK(!app_load_now(&back, NULL, notice, sizeof(notice)));
     CHECK(starts_with(notice, "no saves yet"));
 
     Settings set = settings_default();
     small_world(&s, &set);
     sim_step(&s);
-    app_save_now(&s, NULL, notice, sizeof(notice));
-    CHECK(starts_with(notice, "saved to "));
-    char saved[512];
-    snprintf(saved, sizeof(saved), "%s", notice + strlen("saved to "));
-    CHECK(app_load_now(&back, NULL, notice, sizeof(notice)));
+    AppSavePath saved, loaded;
+    CHECK(app_save_now_resolved(&s, NULL, notice, sizeof(notice), &saved));
+    CHECK(app_continue_available(NULL));
+    CHECK(app_load_now_resolved(&back, NULL, notice, sizeof(notice), &loaded));
+    CHECK(strcmp(saved.path, loaded.path) == 0);
     CHECK(starts_with(notice, "loaded world-"));
     CHECK(sim_checksum(&back) == sim_checksum(&s));
     CHECK(back.tick == s.tick);
     sim_free(&back);
-    remove(saved);
+    /* A newer filename is authoritative, including when it becomes invalid.
+     * A second timestamped save still reports the file it actually wrote. */
+#ifdef _WIN32
+    const char *newest = "app-load-data\\veredas\\saves\\world-9999-12-31-235959.save";
+#else
+    const char *newest = "app-load-data/veredas/saves/world-9999-12-31-235959.save";
+#endif
+    sim_step(&s);
+    uint64_t newest_checksum = sim_checksum(&s);
+    CHECK(save_write(&s, newest, notice, sizeof(notice)));
+    sim_step(&s);
+    AppSavePath other;
+    CHECK(app_save_now_resolved(&s, NULL, notice, sizeof(notice), &other));
+    CHECK(app_load_now_resolved(&back, NULL, notice, sizeof(notice), &loaded));
+    CHECK(sim_checksum(&back) == newest_checksum);
+    CHECK(strcmp(other.path, loaded.path) != 0);
+    CHECK(strstr(loaded.path, "world-9999-12-31-235959.save") != NULL);
+    sim_free(&back);
+
+    FILE *bad = fopen(newest, "wb");
+    CHECK(bad != NULL);
+    if (bad != NULL) {
+        fputs("invalid", bad);
+        fclose(bad);
+    }
+    CHECK(!app_load_now_resolved(&back, NULL, notice, sizeof(notice), &loaded));
+    CHECK(loaded.path[0] == '\0');
+    CHECK(starts_with(notice, "cannot load world-9999-12-31-235959.save: "));
+    remove(newest);
+    remove(saved.path);
+    if (strcmp(saved.path, other.path) != 0) {
+        remove(other.path);
+    }
 #ifdef _WIN32
     remove_folder("app-load-data\\veredas\\saves");
     remove_folder("app-load-data\\veredas");
@@ -223,14 +259,26 @@ static void test_load_key(void)
     remove_folder("app-load-data");
 
     /* --save given: its file, and before its first save, nothing yet. */
-    CHECK(!app_load_now(&back, "app-load-given.save", notice, sizeof(notice)));
+    const char *explicit_path = "app load given.save";
+    CHECK(!app_continue_available(explicit_path));
+    CHECK(!app_load_now(&back, explicit_path, notice, sizeof(notice)));
     CHECK(starts_with(notice, "no saves yet"));
-    app_save_now(&s, "app-load-given.save", notice, sizeof(notice));
-    CHECK(app_load_now(&back, "app-load-given.save", notice, sizeof(notice)));
-    CHECK(starts_with(notice, "loaded app-load-given.save"));
+    CHECK(app_save_now_resolved(&s, explicit_path, notice, sizeof(notice), &saved));
+    CHECK(strcmp(explicit_path, saved.path) == 0);
+    CHECK(app_continue_available(explicit_path));
+    CHECK(app_load_now_resolved(&back, explicit_path, notice, sizeof(notice),
+                                &loaded));
+    CHECK(strcmp(explicit_path, loaded.path) == 0);
+    CHECK(starts_with(notice, "loaded app load given.save"));
     CHECK(sim_checksum(&back) == sim_checksum(&s));
     sim_free(&back);
-    remove("app-load-given.save");
+    Options startup = {.load_path = explicit_path, .save_path = "unused.save"};
+    CHECK(app_open_world(&back, &startup, &set, 1, 48, 32, notice, sizeof(notice)));
+    CHECK(sim_checksum(&back) == sim_checksum(&s));
+    sim_free(&back);
+    remove(explicit_path);
+    CHECK(!app_open_world(&back, &startup, &set, 1, 48, 32, notice, sizeof(notice)));
+    CHECK(starts_with(notice, "cannot open app load given.save: "));
 
     /* Not a save: the file's name and why, without the whole path. */
     FILE *f = fopen("app-load-junk.save", "wb");

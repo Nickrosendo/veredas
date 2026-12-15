@@ -110,6 +110,16 @@ int app_game_over_lines(const Sim *sim, char lines[][APP_OVER_COLS]);
  * been running for days. */
 void app_save_now(const Sim *sim, const char *path, char *notice, size_t size);
 
+/* The exact path passed to the save reader or writer, including any spaces
+ * and directory components. Empty on failure. The result is optional. With
+ * --load, app_open_world reads Options.load_path directly. */
+typedef struct {
+    char path[4096];
+} AppSavePath;
+
+bool app_save_now_resolved(const Sim *sim, const char *path, char *notice,
+                           size_t size, AppSavePath *resolved);
+
 /* The load key. Reads into *fresh the --save file when save_path is given,
  * else the newest save in the player's saves folder (userdir.h). True with
  * "loaded <file>" in notice, and *fresh then belongs to the caller (sim_free).
@@ -117,5 +127,11 @@ void app_save_now(const Sim *sim, const char *path, char *notice, size_t size);
  * a save from another version), and nothing to free; the caller's own world
  * is never touched, so a failure leaves it running. */
 bool app_load_now(Sim *fresh, const char *save_path, char *notice, size_t size);
+bool app_load_now_resolved(Sim *fresh, const char *save_path, char *notice,
+                           size_t size, AppSavePath *resolved);
+
+/* A hint for the Continue controls. Resolves the current candidate but does
+ * not read the world. Continue resolves again when activated. */
+bool app_continue_available(const char *save_path);
 
 #endif

@@ -23,6 +23,8 @@
  * the KEY_ values of platform.h, 1000 and up). From 3000 up, buttons that
  * have no key of their own: the window answers to them directly. */
 enum { UI_NONE = -1, UI_KEY_WORLD_MENU = 3000 };
+/* Continue has a keyboard shortcut and uses the same action on both screens. */
+enum { UI_KEY_CONTINUE = 'd' };
 /* A box's background (a menu, a page): a click there presses nothing, but
  * never reaches the world behind the box. Added before the box's buttons, so
  * they, added later, win. */

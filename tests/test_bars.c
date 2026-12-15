@@ -166,30 +166,51 @@ static void test_world_menu(void)
     Canvas c;
     CHECK(canvas_init(&c, 400, 300));
     ui_begin(&u);
-    bar_world_menu_draw(&u, &c, 390, 290, false);
+    bar_world_menu_draw(&u, &c, 390, 290, false, false, true);
     ui_end(&u);
     CHECK(bar_has_key('r') && bar_has_key('c') && bar_has_key('o') &&
-          bar_has_key('s') && bar_has_key('q'));
-    /* five rows, and the box's background under them first */
-    CHECK(u.n_shown == 6);
+          bar_has_key(UI_KEY_CONTINUE) && bar_has_key('s') && bar_has_key('q'));
+    /* Six rows, and the box's background under them first. */
+    CHECK(u.n_shown == 7);
     CHECK(u.shown[0].key == UI_KEY_BLOCK);
     for (int i = 0; i < u.n_shown; i++) {
         CHECK(u.shown[i].x + u.shown[i].w <= 390);
         CHECK(u.shown[i].y + u.shown[i].h <= 290);
+        if (u.shown[i].key == UI_KEY_CONTINUE) {
+            CHECK(strcmp(u.shown[i].tip, "Continue latest save (D)") == 0);
+            CHECK(ui_mouse_down(&u, u.shown[i].x + 1, u.shown[i].y + 1));
+            CHECK(ui_mouse_up(&u, u.shown[i].x + 1, u.shown[i].y + 1) == 'd');
+        }
     }
     ui_begin(&u);
-    bar_world_menu_draw(&u, &c, 390, 290, true);
+    bar_world_menu_draw(&u, &c, 390, 290, true, false, true);
     ui_end(&u);
     CHECK(bar_has_key('r') && bar_has_key('c') && bar_has_key('o'));
-    CHECK(!bar_has_key('s') && !bar_has_key('q'));
-    /* The smallest window, 96 tall, its bar's top at 72: the menu is 116
-     * tall and keeps its top on screen, starting at 0. */
+    CHECK(!bar_has_key('s') && !bar_has_key('q') && !bar_has_key(UI_KEY_CONTINUE));
     ui_begin(&u);
-    bar_world_menu_draw(&u, &c, 158, 70, false);
+    bar_world_menu_draw(&u, &c, 390, 290, false, true, true);
+    ui_end(&u);
+    CHECK(!bar_has_key(UI_KEY_CONTINUE) && bar_has_key('q'));
+    /* The menu starts at the top of the smallest window. Continue fits. */
+    ui_begin(&u);
+    bar_world_menu_draw(&u, &c, SCENE_MIN_W - 2, SCENE_MIN_H - UI_BAR_H - 2,
+                        false, false, false);
     ui_end(&u);
     CHECK(u.shown[0].key == UI_KEY_BLOCK);
     CHECK(u.shown[0].y == 0 && u.shown[0].x >= 0);
-    CHECK(bar_has_key('r'));
+    CHECK(bar_has_key('r') && bar_has_key(UI_KEY_CONTINUE));
+    for (int i = 0; i < u.n_shown; i++) {
+        if (u.shown[i].key == UI_KEY_CONTINUE) {
+            CHECK(u.shown[i].x + u.shown[i].w <= SCENE_MIN_W);
+            CHECK(u.shown[i].y + u.shown[i].h <= SCENE_MIN_H);
+            CHECK(strstr(u.shown[i].tip, "press S") != NULL);
+        }
+    }
+    ui_begin(&u);
+    bar_continue_draw(&u, &c, 0, 50, SCENE_MIN_W, true);
+    ui_end(&u);
+    CHECK(u.n_shown == 1 && u.shown[0].key == UI_KEY_CONTINUE);
+    CHECK(no_overlaps_and_inside(SCENE_MIN_W));
     canvas_free(&c);
 }
 

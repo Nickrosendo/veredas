@@ -148,12 +148,13 @@ bool userdir_newest_save(char *out, size_t size, UserdirSystem system,
 {
     DIR *dir = opendir(folder);
     if (dir == NULL) {
-        return false; /* no folder yet: nothing was ever saved */
+        return false;
     }
     char best[256] = "";
     /* readdir hands back each entry in turn, in no promised order, and NULL
      * at the end. The struct it points at is reused by the next call, so the
      * name is copied out before reading on. */
+    errno = 0;
     for (struct dirent *e = readdir(dir); e != NULL; e = readdir(dir)) {
         size_t len = strlen(e->d_name);
         if (is_save_name(e->d_name) && len < sizeof(best) &&
@@ -164,12 +165,18 @@ bool userdir_newest_save(char *out, size_t size, UserdirSystem system,
             memcpy(best, e->d_name, len + 1);
         }
     }
+    int problem = errno;
     closedir(dir);
-    if (best[0] == '\0') {
+    if (problem != 0 || best[0] == '\0') {
+        errno = problem;
         return false;
     }
     char sep = system == USERDIR_WINDOWS ? '\\' : '/';
-    return fits(snprintf(out, size, "%s%c%s", folder, sep, best), size);
+    if (!fits(snprintf(out, size, "%s%c%s", folder, sep, best), size)) {
+        errno = ENAMETOOLONG;
+        return false;
+    }
+    return true;
 }
 
 bool userdir_saves_folder_here(char *out, size_t size)
