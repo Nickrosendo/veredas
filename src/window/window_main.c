@@ -160,6 +160,8 @@ static const char WINDOW_USAGE[] =
     "  --no-floor        turn off a floor a settings file set\n"
     "  --config PATH     read settings from a file\n"
     "  --save PATH       write the world there on quit and on the s key\n"
+    "                    (without it, s saves to a new file in your saves\n"
+    "                    folder, and the top line says where)\n"
     "  --load PATH       resume a saved world\n"
     "  --zoom NAME       start at close, normal, far or world\n"
     "  --checksum        print a fingerprint of the world on leaving\n"
@@ -226,6 +228,8 @@ static const char WINDOW_KEYS[] =
     "      graze, bite, sleep), and p puts every painted part (plates, a\n"
     "      horn, a fin) on its species.\n"
     "      a switches the animals between their drawn frames and the skeleton.\n"
+    "      d loads the newest save: the --save file, or else the newest in\n"
+    "      your saves folder, where s saves without --save.\n"
     "      f switches the camera that looks a season ahead and, when nobody is\n"
     "      followed for 10 seconds or the one followed dies, follows whoever\n"
     "      has the most coming (on in Documentary, off in Sandbox).\n"
@@ -974,12 +978,69 @@ static bool read_code(const char *text, WorldCode *code, char *err, size_t len)
 }
 
 /*
+ * fresh, a whole world built aside, becomes the world on screen in place of
+ * the old one, which is freed. Its size and creature pool may differ from the
+ * old one's, so the drawing and the families, which are sized by them, are
+ * made again. Called with the world here (claim_world): the world's thread
+ * holds a pointer to a->sim, which stays where it is; only its contents
+ * change. False when memory ran out, which ends the program.
+ */
+static bool adopt_world(App *a, Sim *fresh)
+{
+    forget_old_world(a);
+    sim_free(&a->sim);
+    /* A struct assignment copies every field, the pointers included: fresh's
+     * memory now belongs to a->sim, and fresh must not be freed. */
+    a->sim = *fresh;
+    *fresh = (Sim){0};
+    bool art = a->scene.sprites.art;
+    scene_free(&a->scene);
+    family_free(&a->families);
+    if (!scene_init(&a->scene, &a->sim) ||
+        !family_init(&a->families, a->sim.pool.capacity)) {
+        platform_error("out of memory");
+        a->failed = true;
+        a->running = false;
+        return false;
+    }
+    sprite_cache_set_art(&a->scene.sprites, art);
+    int zoom = a->camera.zoom, level = a->camera.level;
+    camera_init(&a->camera, a->sim.world.w, a->sim.world.h, a->layout.view_w,
+                a->layout.view_h);
+    a->camera.zoom = zoom;
+    a->camera.level = level;
+    lookthread_reset(&a->look, (uint64_t)(a->sim.set.ticks_per_year / 4));
+    return true;
+}
+
+/*
+ * d: the newest save (the --save file, if one was given, else the newest in
+ * the player's saves folder) becomes the world on screen, as it was saved:
+ * no ancestors, no replay. Read aside first, so a save that cannot be read
+ * leaves the old world running and the top line says why.
+ */
+static void load_newest(App *a)
+{
+    Sim fresh;
+    char line[256];
+    if (!app_load_now(&fresh, a->opt->save_path, line, sizeof(line))) {
+        say(a, line, 2 * NOTICE_FRAMES);
+        return;
+    }
+    if (!adopt_world(a, &fresh)) {
+        return;
+    }
+    app_prelude_start(&a->prelude, &a->sim, 0); /* a saved world has lived */
+    world_changed(a, true);
+    say(a, line, NOTICE_FRAMES);
+    a->redraw = true;
+}
+
+/*
  * text's world (a code, or a link holding one) becomes the world on screen,
  * replayed from its first tick in slices (the prelude's run) up to where it
  * was copied. The new world is built aside first, so a code that cannot be
- * built leaves the old one running and says why in err. Its size and creature
- * pool may differ from the old one's, so the drawing and the families, which
- * are sized by them, are made again.
+ * built leaves the old one running and says why in err.
  */
 static bool open_code_text(App *a, const char *text, char *err, size_t len)
 {
@@ -994,28 +1055,9 @@ static bool open_code_text(App *a, const char *text, char *err, size_t len)
     if (!built) {
         return false;
     }
-    forget_old_world(a);
-    sim_free(&a->sim);
-    /* A struct assignment copies every field, the pointers included: fresh's
-     * memory now belongs to a->sim, and fresh must not be freed. */
-    a->sim = fresh;
-    bool art = a->scene.sprites.art;
-    scene_free(&a->scene);
-    family_free(&a->families);
-    if (!scene_init(&a->scene, &a->sim) ||
-        !family_init(&a->families, a->sim.pool.capacity)) {
-        platform_error("out of memory");
-        a->failed = true;
-        a->running = false;
+    if (!adopt_world(a, &fresh)) {
         return true; /* the code was fine; the frame loop ends */
     }
-    sprite_cache_set_art(&a->scene.sprites, art);
-    int zoom = a->camera.zoom, level = a->camera.level;
-    camera_init(&a->camera, a->sim.world.w, a->sim.world.h, a->layout.view_w,
-                a->layout.view_h);
-    a->camera.zoom = zoom;
-    a->camera.level = level;
-    lookthread_reset(&a->look, (uint64_t)(a->sim.set.ticks_per_year / 4));
     app_prelude_replay(&a->prelude, &a->sim, until);
     if (a->opt->frames > 0) {
         app_prelude_finish(&a->prelude, &a->sim);
@@ -1363,6 +1405,11 @@ static void handle_key(App *a, int key)
             app_save_now(&a->sim, a->opt->save_path, a->notice,
                          sizeof(a->notice));
             a->notice_frames = NOTICE_FRAMES;
+        }
+        break;
+    case 'd':
+        if (!PLATFORM_IS_PAGE) { /* a page has no files to load from */
+            load_newest(a);
         }
         break;
     case ']':

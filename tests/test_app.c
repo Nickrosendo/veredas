@@ -1,9 +1,21 @@
 #include "test.h"
 
-#include <string.h> /* strstr */
+#include <stdio.h>  /* remove */
+#include <stdlib.h> /* setenv */
+#include <string.h> /* strstr, strncmp, strlen */
+
+#ifdef _WIN32
+#include <direct.h> /* _getcwd, _rmdir */
+#define getcwd _getcwd
+#define remove_folder _rmdir
+#else
+#include <unistd.h> /* getcwd, rmdir */
+#define remove_folder rmdir
+#endif
 
 #include "app.h"
 #include "options.h"
+#include "save.h"
 #include "settings.h"
 #include "sim.h"
 
@@ -84,10 +96,175 @@ static void test_prelude_steps_within_its_budget(void)
     sim_free(&s);
 }
 
+/* Sets an environment variable for this program; Windows spells it its own
+ * way. "" unsets it in effect: userdir treats empty as unset. */
+static void set_env(const char *name, const char *value)
+{
+#ifdef _WIN32
+    _putenv_s(name, value);
+#else
+    setenv(name, value, 1);
+#endif
+}
+
+/* The s key with no --save: a new file in the player's saves folder, made if
+ * missing, that loads back as the same world. The playtest kit starts the
+ * game without --save, and its folder may be read-only (an install in /opt). */
+static void test_save_key_without_a_path(void)
+{
+    char here[2048];
+    CHECK(getcwd(here, sizeof(here)) != NULL);
+    char data[2200];
+    snprintf(data, sizeof(data), "%s/app-test-data", here);
+#ifdef _WIN32
+    set_env("APPDATA", data);
+#else
+    set_env("XDG_DATA_HOME", data);
+#endif
+    Settings set = settings_default();
+    static Sim s, back;
+    small_world(&s, &set);
+    sim_step(&s);
+    char notice[512] = "";
+    app_save_now(&s, NULL, notice, sizeof(notice));
+    const char *said = "saved to ";
+    CHECK(strncmp(notice, said, strlen(said)) == 0);
+    const char *path = notice + strlen(said);
+    CHECK(strncmp(path, data, strlen(data)) == 0);
+    CHECK(strstr(path, "veredas") != NULL && strstr(path, "saves") != NULL);
+    CHECK(strstr(path, "world-") != NULL);
+    char err[256];
+    CHECK(save_read(&back, path, err, sizeof(err)));
+    CHECK(sim_checksum(&back) == sim_checksum(&s));
+    sim_free(&back);
+    remove(path);
+#ifdef _WIN32
+    remove_folder("app-test-data\\veredas\\saves");
+    remove_folder("app-test-data\\veredas");
+#else
+    remove_folder("app-test-data/veredas/saves");
+    remove_folder("app-test-data/veredas");
+#endif
+    remove_folder("app-test-data");
+
+    /* A folder that cannot be made: the reason is on the screen, and the
+     * world goes on. A plain file stands where the folder should be. */
+    FILE *f = fopen("app-test-file", "wb");
+    CHECK(f != NULL);
+    if (f != NULL) {
+        fclose(f);
+        snprintf(data, sizeof(data), "%s/app-test-file", here);
+#ifdef _WIN32
+        set_env("APPDATA", data);
+#else
+        set_env("XDG_DATA_HOME", data);
+#endif
+        app_save_now(&s, NULL, notice, sizeof(notice));
+        CHECK(strncmp(notice, "cannot make the saves folder", 28) == 0);
+        remove("app-test-file");
+    }
+    sim_free(&s);
+}
+
+/* Points the saves folder at name in the working folder. */
+static void saves_in(const char *name)
+{
+    char here[2048];
+    CHECK(getcwd(here, sizeof(here)) != NULL);
+    char data[2200];
+    snprintf(data, sizeof(data), "%s/%s", here, name);
+#ifdef _WIN32
+    set_env("APPDATA", data);
+#else
+    set_env("XDG_DATA_HOME", data);
+#endif
+}
+
+static bool starts_with(const char *text, const char *start)
+{
+    if (strncmp(text, start, strlen(start)) != 0) {
+        printf("got '%s', expected it to start with '%s'\n", text, start);
+        return false;
+    }
+    return true;
+}
+
+/* The load key: nothing saved yet, then the newest save back as the same
+ * world, then the --save file, a file that is not a save and a save from
+ * another version, each with its line for the screen. */
+static void test_load_key(void)
+{
+    saves_in("app-load-data");
+    static Sim s, back;
+    char notice[512] = "";
+    CHECK(!app_load_now(&back, NULL, notice, sizeof(notice)));
+    CHECK(starts_with(notice, "no saves yet"));
+
+    Settings set = settings_default();
+    small_world(&s, &set);
+    sim_step(&s);
+    app_save_now(&s, NULL, notice, sizeof(notice));
+    CHECK(starts_with(notice, "saved to "));
+    char saved[512];
+    snprintf(saved, sizeof(saved), "%s", notice + strlen("saved to "));
+    CHECK(app_load_now(&back, NULL, notice, sizeof(notice)));
+    CHECK(starts_with(notice, "loaded world-"));
+    CHECK(sim_checksum(&back) == sim_checksum(&s));
+    CHECK(back.tick == s.tick);
+    sim_free(&back);
+    remove(saved);
+#ifdef _WIN32
+    remove_folder("app-load-data\\veredas\\saves");
+    remove_folder("app-load-data\\veredas");
+#else
+    remove_folder("app-load-data/veredas/saves");
+    remove_folder("app-load-data/veredas");
+#endif
+    remove_folder("app-load-data");
+
+    /* --save given: its file, and before its first save, nothing yet. */
+    CHECK(!app_load_now(&back, "app-load-given.save", notice, sizeof(notice)));
+    CHECK(starts_with(notice, "no saves yet"));
+    app_save_now(&s, "app-load-given.save", notice, sizeof(notice));
+    CHECK(app_load_now(&back, "app-load-given.save", notice, sizeof(notice)));
+    CHECK(starts_with(notice, "loaded app-load-given.save"));
+    CHECK(sim_checksum(&back) == sim_checksum(&s));
+    sim_free(&back);
+    remove("app-load-given.save");
+
+    /* Not a save: the file's name and why, without the whole path. */
+    FILE *f = fopen("app-load-junk.save", "wb");
+    CHECK(f != NULL);
+    if (f != NULL) {
+        fputs("not a world at all", f);
+        fclose(f);
+    }
+    CHECK(!app_load_now(&back, "app-load-junk.save", notice, sizeof(notice)));
+    CHECK(starts_with(notice, "cannot load app-load-junk.save: this is not"));
+    remove("app-load-junk.save");
+
+    /* A save from another version: the right mark, then version 1. */
+    f = fopen("app-load-old.save", "wb");
+    CHECK(f != NULL);
+    if (f != NULL) {
+        const unsigned char head[] = {'V', 'E', 'R', 'E', 'D', 'A', 'S', 'V',
+                                      1, 0, 0, 0};
+        fwrite(head, 1, sizeof(head), f);
+        fclose(f);
+    }
+    CHECK(!app_load_now(&back, "app-load-old.save", notice, sizeof(notice)));
+    CHECK(starts_with(notice, "cannot load app-load-old.save: the file is save "
+                              "version 1"));
+    remove("app-load-old.save");
+    sim_free(&s);
+}
+
 int main(void)
 {
     test_who_gets_a_prelude();
     test_prelude_is_the_same_world();
     test_prelude_steps_within_its_budget();
+    test_save_key_without_a_path();
+    test_load_key();
     TEST_SUMMARY();
 }
