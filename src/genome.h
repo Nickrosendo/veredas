@@ -95,9 +95,9 @@ enum {
  * per memory value, the call, and one want per goal kind. NET_IN must equal
  * SENSE_COUNT and NET_OUT ACT_COUNT + MEMORY_VALUES + 1 + AIM_KINDS - 1
  * (brain.h); brain_net.c checks both when compiled. */
-#define NET_IN 90
-#define NET_HIDDEN 13
-#define NET_OUT 15
+#define NET_IN 91
+#define NET_HIDDEN 14
+#define NET_OUT 16
 /* The parentheses matter: a macro is pasted as text, and without them
  * "2 * NET_WEIGHTS" would multiply only the first term. */
 #define NET_WEIGHTS ((NET_IN + 1) * NET_HIDDEN + (NET_HIDDEN + 1) * NET_OUT)
@@ -146,7 +146,8 @@ float genome_body_likeness(const Genome *a, const Genome *b);
 /* Adds the recipe to g's weights, each kept within plus or minus weight_limit.
  * Draws no random numbers. */
 void genome_add_instinct(Genome *g, const Settings *s);
-/* The first of the hidden values the held goal added (10, 11 and 12). */
+/* The first of the hidden values the held goal added (10, 11 and 12), and
+ * the season routes (13). */
 #define GOAL_HIDDEN_FIRST 10
 /* Sets to 0 every weight into and out of hidden values from..to - 1, their
  * biases included: a founder's new hidden values then carry only the

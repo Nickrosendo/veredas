@@ -193,6 +193,13 @@ enum {
     SENSE_GOAL_AHEAD,
     SENSE_GOAL_RIGHT,
     SENSE_GOAL_NEAR,
+    /* The season routes (the goals that last plan, section 4; route.h): how
+     * far this season's place lies (Creature.season_place, the place it ate
+     * best in this season last time round, or its mother's), cells / 24,
+     * stopping at 1; 0 when it knows none for this season, or the place lies
+     * goal_min_cells or nearer, or farther than season_max_cells (no goal
+     * could be taken up for it). A memory, so felt asleep too. */
+    SENSE_SEASON_FAR,
     SENSE_MEMORY,
     SENSE_COUNT = SENSE_MEMORY + MEMORY_VALUES
 };
@@ -223,6 +230,7 @@ enum {
     AIM_FOOD, /* to the place it last ate well (Creature.meal_x, meal_y) */
     AIM_HOME, /* to where it last lay down to sleep, when tired */
     AIM_HERD, /* to the middle of its herd-mates in sight (SENSE_HERD_) */
+    AIM_SEASON, /* to this season's place (Creature.season_place, route.h) */
     AIM_KINDS
 };
 
@@ -308,7 +316,7 @@ typedef struct Brain Brain;
  * NET_HIDDEN lives, is not included by this header (which only declares that a
  * Genome exists), and brain_net.c, which includes both, checks they agree.
  */
-#define MIND_HIDDEN 13
+#define MIND_HIDDEN 14
 #define MIND_LEN (ACT_COUNT * (MIND_HIDDEN + 1))
 typedef struct {
     float adjust[MIND_LEN];

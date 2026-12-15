@@ -19,6 +19,7 @@
 #include "content.h" /* CONTENT_NAME_MAX, content_has */
 #include "fight.h"   /* GRIP_ values */
 #include "options.h" /* OPTIONS_MAX_SIDE */
+#include "route.h"   /* ROUTE_WALL_RIGHT */
 
 /*
  * The file, in order. Whole numbers are unsigned or two's complement,
@@ -104,7 +105,11 @@ _Static_assert(sizeof(SAVE_MAGIC_OLD) == SAVE_MAGIC_LEN + 1, "old save marker le
 /* 48: the held goal (the goals that last plan, design A): four more senses,
  * three more hidden values, three more outputs and the resolve gene, so longer
  * genomes; the goal each creature holds; eight settings. */
-#define SAVE_VERSION 48u
+/* 49: the season routes, and a goal paused for a meal (the goals that last plan, section 4; route.h): one
+ * more sense, hidden value and output, so longer genomes; each creature's
+ * season places, its best place this season, its feeding rate and its goal's
+ * way round water and rock; nine settings. */
+#define SAVE_VERSION 49u
 
 /* No value in a healthy world comes near this. Bounding them keeps sums
  * from reaching infinity, and float-to-int conversions defined. */
@@ -260,6 +265,14 @@ static void put_plant(Writer *w, const Plant *p)
     put_float(w, p->temp_pref);
     put_float(w, p->gut_time);
     put_float(w, p->size);
+}
+
+/* A remembered place (Place, creature.h): its cell and its date. */
+static void put_place(Writer *w, const Place *p)
+{
+    put_u32(w, (uint32_t)p->x);
+    put_u32(w, (uint32_t)p->y);
+    put_u32(w, p->at);
 }
 
 static void put_world(Writer *w, const World *world)
@@ -429,6 +442,23 @@ static void put_creature(Writer *w, const Creature *c)
     put_u32(w, (uint32_t)c->aim.to.y);
     put_u32(w, c->aim.to.at);
     put_u16(w, c->aim.start_cells);
+    put_bytes(w, &c->aim.edge, 1);
+    put_bytes(w, &c->aim.edge_dir, 1);
+    put_bytes(w, &c->aim.paused, 1);
+    put_u16(w, c->aim.edge_cells);
+    put_u32(w, (uint32_t)c->aim.edge_x);
+    put_u32(w, (uint32_t)c->aim.edge_y);
+    for (int k = 0; k < SEASON_COUNT; k++) {
+        put_place(w, &c->season_place[k]);
+    }
+    for (int k = 0; k < SEASON_COUNT; k++) {
+        put_float(w, c->season_rate[k]);
+    }
+    put_bytes(w, &c->season_known, 1);
+    put_bytes(w, &c->season_reached, 1);
+    put_place(w, &c->season_best);
+    put_float(w, c->season_best_rate);
+    put_float(w, c->feed_rate);
     put_u32(w, c->fish_meal_at);
     put_bytes(w, &c->fish_fed, 1);
     put_u16(w, c->sleep_ticks);
@@ -815,6 +845,21 @@ static void get_plant(Reader *r, Plant *p)
     p->size = get_float(r, 0.0f, 100.0f);
 }
 
+/* A remembered place into *p: true when its cell is on the map. Read as
+ * unsigned and checked before converting, as for the meal place. */
+static bool get_place(Reader *r, const World *w, Place *p)
+{
+    uint32_t x = get_u32(r);
+    uint32_t y = get_u32(r);
+    p->at = get_u32(r);
+    if (x >= (uint32_t)w->w || y >= (uint32_t)w->h) {
+        return false;
+    }
+    p->x = (int32_t)x;
+    p->y = (int32_t)y;
+    return true;
+}
+
 static void get_world(Reader *r, World *w)
 {
     size_t n = (size_t)w->w * (size_t)w->h;
@@ -1141,12 +1186,37 @@ static void get_creature(Reader *r, Creature *c, const Settings *set,
     uint32_t aim_y = get_u32(r);
     c->aim.to.at = get_u32(r);
     c->aim.start_cells = get_u16(r);
+    c->aim.edge = get_byte(r);
+    c->aim.edge_dir = get_byte(r);
+    c->aim.paused = get_byte(r);
+    c->aim.edge_cells = get_u16(r);
+    uint32_t edge_x = get_u32(r);
+    uint32_t edge_y = get_u32(r);
+    bool places_ok = true;
+    for (int k = 0; k < SEASON_COUNT; k++) {
+        places_ok = get_place(r, w, &c->season_place[k]) && places_ok;
+    }
+    for (int k = 0; k < SEASON_COUNT; k++) {
+        c->season_rate[k] = get_float(r, 0.0f, FLOAT_LIMIT);
+    }
+    c->season_known = get_byte(r);
+    c->season_reached = get_byte(r);
+    places_ok = get_place(r, w, &c->season_best) && places_ok;
+    c->season_best_rate = get_float(r, 0.0f, FLOAT_LIMIT);
+    c->feed_rate = get_float(r, 0.0f, FLOAT_LIMIT);
     c->fish_meal_at = get_u32(r);
     c->fish_fed = get_byte(r);
-    /* A goal is one of the kinds, at a place on the map. */
+    /* A goal is one of the kinds, at a place on the map, its way along an
+     * edge one of the three, in one of the four headings, from a cell on
+     * the map; season places are on the map, one bit per season. */
+    bool way_ok = c->aim.edge <= ROUTE_WALL_RIGHT && c->aim.edge_dir < HEADING_COUNT &&
+                  c->aim.paused <= 1 &&
+                  edge_x < (uint32_t)w->w && edge_y < (uint32_t)w->h;
+    bool season_ok = places_ok && c->season_known < (1u << SEASON_COUNT) &&
+                     c->season_reached <= 1;
     if (meal_x >= (uint32_t)w->w || meal_y >= (uint32_t)w->h || c->meal_known > 1 ||
         c->fish_fed > 1 || c->aim.kind >= AIM_KINDS || aim_x >= (uint32_t)w->w ||
-        aim_y >= (uint32_t)w->h) {
+        aim_y >= (uint32_t)w->h || !way_ok || !season_ok) {
         fail(r, "a creature in the file is impossible");
         return;
     }
@@ -1154,6 +1224,8 @@ static void get_creature(Reader *r, Creature *c, const Settings *set,
     c->meal_y = (int32_t)meal_y;
     c->aim.to.x = (int32_t)aim_x;
     c->aim.to.y = (int32_t)aim_y;
+    c->aim.edge_x = (int32_t)edge_x;
+    c->aim.edge_y = (int32_t)edge_y;
     c->sleep_ticks = get_u16(r);
     c->hibernating = get_byte(r);
     c->calling = get_byte(r);

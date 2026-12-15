@@ -111,7 +111,9 @@ typedef struct Sim {
  * pinned checksum, so a change that moves the checksum fails until this rises.
  */
 /* 17: the leftover step on by default (keep_leftover_step 1, 2026-12-12). */
-#define VEREDAS_RULES 17
+/* 18: the held goal (2026-12-13; the number was not raised in the code then,
+ * so worlds from it carry 17). 19: the season routes (route.h). */
+#define VEREDAS_RULES 19
 
 /* Allocates a w by h world and a creature pool, opens the brain named in
  * set and builds the world from seed. False if the size or the pool

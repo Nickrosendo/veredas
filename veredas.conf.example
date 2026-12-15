@@ -368,6 +368,21 @@ attack_cost = 0.5
 # better odds per other recent attacker (0 to 1e+06)
 gang_bonus = 0.5
 
+# how much easier a target with no relative beside it is to hit (the confusion effect) (0 to 4)
+exposed_bonus = 0
+
+# how much harder a target with relatives all round it is to hit (0 to 1)
+herd_guard = 0
+
+# added to exposed_bonus for a strike from the air, which must single one animal out of a group (0 to 8)
+dive_exposed_bonus = 2
+
+# chance a strike by a flyer gripping its prey lands without a roll (1: always) (0 to 1)
+talon_hold = 0.3
+
+# how easily relatives round the prey shake a talon grip loose (times their share of the 8 cells round it) (0 to 8)
+grip_break = 2
+
 # ticks a hit counts towards those odds (0 to 65535)
 gang_window = 10
 
@@ -713,14 +728,23 @@ herd_fear_min = 0.5
 # share of a running relative's fear the others who see it take (0: none) (0 to 1)
 herd_fear_share = 0.5
 
+# 1: fear is passed on by sight only from a relative seen running; 0: from any relative that remembers an attack (0 to 1)
+herd_fear_running = 1
+
+# 1: fear passed on by sight fades with how clearly the relative is seen; 0: in full within the herd's reach (0 to 1)
+herd_fear_sight = 1
+
+# herd-mates nearer than this many cells give no pull: the room each animal keeps (1 to 16)
+herd_space = 2
+
 # 1: a creature keeps the move points it did not spend, up to a step plus a tick's earning; 0: at most 1 in hand (0 to 1)
 keep_leftover_step = 1
 
 # 1: a creature takes up a goal its brain wants (food it remembers, home, its herd) and holds it; 0: none (0 to 1)
 held_goal = 1
 
-# which goal kinds may be taken up: 1 food it remembers, 2 home, 4 its herd, added together (0 to 7)
-goal_kinds = 7
+# which goal kinds may be taken up: 1 food it remembers, 2 home, 4 its herd, 8 this season's place, added together (0 to 15)
+goal_kinds = 15
 
 # 1: founders' goal hidden values start with only the instinct's weights, no random ones (0 to 1)
 clean_goal_hidden = 1
@@ -752,8 +776,42 @@ goal_break_fear = 0.85
 # hunger that breaks a held goal when food is in reach (0 to 2)
 goal_break_hunger = 0.85
 
+# 1: starving with food in reach pauses a held goal for a meal; 0: it ends the goal (0 to 1)
+goal_meal_pause = 1
+
 # the lowest resolve gene a founder is born with (with the instinct on) (0 to 1)
 founder_resolve_low = 0.5
 
 # the highest resolve gene a founder is born with (with the instinct on) (0 to 1)
 founder_resolve_high = 1
+
+# The season routes (the goals that last plan, section 4): every creature
+# remembers where it ate best in each season, a young one takes its mother's
+# places when it grows up, and a goal can lead back to this season's place.
+
+# 1: creatures remember where they ate best each season and may take up a goal to go back there; 0: no season places (0 to 1)
+season_routes = 1
+
+# 1: a young one takes its mother's season places when it grows up; 0: each finds its own (0 to 1)
+season_inherit = 1
+
+# ticks the feeding rate that picks a season's place is averaged over (1 to 10000)
+feed_window = 20
+
+# a goal to this season's place is taken up only for a place at most this many cells away (1 to 1000)
+season_max_cells = 48
+
+# a goal to this season's place is reached this many cells from it (0 to 64)
+season_near = 5
+
+# how many times longer than other goals a goal to this season's place may be held (1 to 100)
+season_time_factor = 3
+
+# 1: a season's place reached is not wanted again until the season turns; 0: wanted all season (0 to 1)
+season_once = 1
+
+# share of a season place's feeding rate kept each year: a new place must beat it (0 to 1)
+season_fade = 0.75
+
+# 1: a creature holding a goal follows the edge of water or rock that blocks its way; 0: it heads straight at the target (0 to 1)
+goal_way = 1

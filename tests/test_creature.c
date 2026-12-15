@@ -5,6 +5,7 @@
 
 #include "brain_script.h"
 #include "climate.h"
+#include "alarm.h" /* alarm_sight */
 #include "creature.h"
 #include "flora.h"
 #include "settings.h"
@@ -4786,13 +4787,33 @@ static void test_herd_senses(void)
     CHECK(in.v[SENSE_HERD_LEFT] == 0.0f && in.v[SENSE_HERD_AHEAD] == 0.0f &&
           in.v[SENSE_HERD_RIGHT] == 0.0f);
     CHECK(near(in.v[SENSE_HERD_COUNT], 1.0f / 8.0f));
-    /* It runs from an attack: the fear passes on, at herd_fear_share. */
+    /* It remembers an attack but stands: nothing passes (herd_fear_running,
+     * 2026-12-13); as before with the setting off. */
     p.items[kin].danger = 0.8f;
     p.items[kin].danger_x = 40;
     p.items[kin].danger_y = 31;
+    p.items[kin].current.kind = ACT_REST;
+    creature_sense(&w, &p, me, &s, &in);
+    CHECK(in.warned == 0.0f);
+    s.herd_fear_running = 0;
+    s.herd_fear_sight = 0;
     creature_sense(&w, &p, me, &s, &in);
     CHECK(near(in.warned, 0.8f * s.herd_fear_share));
+    s.herd_fear_running = 1;
+    s.herd_fear_sight = 1;
+    /* It runs from an attack: the fear passes on, at herd_fear_share times
+     * how clearly it is seen (alarm_sight). */
+    p.items[kin].current.kind = ACT_MOVE;
+    creature_sense(&w, &p, me, &s, &in);
+    float clear = alarm_sight(&w, c, 31, 30, p.light, &s);
+    CHECK(clear > 0.0f);
+    CHECK(near(in.warned, 0.8f * clear * s.herd_fear_share));
     CHECK(in.warned_x == 40 && in.warned_y == 31);
+    /* Running behind it, it is seen less clearly: less fear passes. */
+    c->heading = HEADING_WEST;
+    creature_sense(&w, &p, me, &s, &in);
+    CHECK(in.warned < 0.8f * clear * s.herd_fear_share);
+    c->heading = HEADING_EAST;
     /* Below herd_fear_min, or with the share at 0: nothing passes. */
     p.items[kin].danger = s.herd_fear_min * 0.5f;
     creature_sense(&w, &p, me, &s, &in);
@@ -4876,6 +4897,27 @@ static void test_fear_tired_home(void)
     CHECK(c->awake == 0);
     pool_free(&p);
     world_free(&w);
+}
+
+/* The confusion effect (2026-12-13): a strike's chance scales with how few
+ * relatives are round the target; a strike from the air gains more. */
+static void test_exposure(void)
+{
+    Settings s = settings_default();
+    s.exposed_bonus = 0.0f;
+    s.herd_guard = 0.0f;
+    s.dive_exposed_bonus = 2.0f;
+    CHECK(creature_exposure(0.0f, false, &s) == 1.0f); /* on the ground: no change */
+    CHECK(creature_exposure(0.0f, true, &s) == 3.0f);  /* alone, from the air */
+    CHECK(creature_exposure(1.0f, true, &s) == 1.0f);  /* surrounded */
+    CHECK(near(creature_exposure(0.5f, true, &s), 2.0f));
+    s.exposed_bonus = 1.0f;
+    s.herd_guard = 0.5f;
+    CHECK(creature_exposure(0.0f, false, &s) == 2.0f);
+    CHECK(near(creature_exposure(1.0f, false, &s), 0.5f));
+    s.herd_guard = 1.0f;
+    s.exposed_bonus = 0.0f;
+    CHECK(creature_exposure(1.0f, false, &s) == 0.0f); /* never below 0 */
 }
 
 int main(void)
@@ -5036,5 +5078,6 @@ int main(void)
     test_sleeper_senses_only_inside();
     test_bitten_sleeper_wakes();
     test_hunter_bite_strikes_a_stranger();
+    test_exposure();
     TEST_SUMMARY();
 }

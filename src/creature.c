@@ -14,6 +14,8 @@
 #include "rounding.h" /* round_half_away */
 #include "tactics.h" /* tactics_note_hit */
 #include "years.h" /* SEASON_SUMMER */
+#include "goal.h" /* goal_cells */
+#include "route.h" /* route_way, route_place */
 
 /* One step in each heading, in HEADING_ order: north is up, which is
  * row y - 1. */
@@ -1351,19 +1353,31 @@ static void sense_herd(const World *w, const Pool *p, const Creature *c,
             seen++;
             /* A relative running from an attack: the same tie rule as a call
              * (hear_one), so the lower place wins between two equally scared. */
-            if (s->herd_fear_share > 0.0f && o->danger >= s->herd_fear_min &&
-                (o->danger > fear ||
-                 (o->danger == fear &&
-                  (o->danger_y < fear_y ||
-                   (o->danger_y == fear_y && o->danger_x < fear_x))))) {
-                fear = o->danger;
-                fear_x = o->danger_x;
-                fear_y = o->danger_y;
+            /* Seen running, that is: with herd_fear_running, a relative that
+             * only remembers an attack but stands, grazes or rests passes
+             * nothing on (2026-12-13: two thirds of all fear was passed on by
+             * calm relatives, every tick, to the whole herd in sight). */
+            bool running = !s->herd_fear_running || o->current.kind == ACT_MOVE;
+            if (s->herd_fear_share > 0.0f && o->danger >= s->herd_fear_min && running) {
+                /* With herd_fear_sight, a relative running far off, or
+                 * behind it, is seen less clearly and scares it less, as an
+                 * attack does (alarm_sight: its eyes, the light, the angle). */
+                float clear_fear = s->herd_fear_sight
+                                 ? o->danger * alarm_sight(w, c, o->x, o->y, p->light, s)
+                                 : o->danger;
+                if (clear_fear > fear ||
+                    (clear_fear == fear && clear_fear > 0.0f &&
+                     (o->danger_y < fear_y ||
+                      (o->danger_y == fear_y && o->danger_x < fear_x)))) {
+                    fear = clear_fear;
+                    fear_x = o->danger_x;
+                    fear_y = o->danger_y;
+                }
             }
             int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
             int cells = ax > ay ? ax : ay;
-            if (cells < 2) {
-                continue; /* beside it already: no pull from this one */
+            if (cells < s->herd_space) {
+                continue; /* near enough already: no pull from this one */
             }
             sum += 1.0f - (float)cells / (float)(reach + 1);
             float weight = 1.0f / (float)(cells * cells);
@@ -1408,15 +1422,28 @@ static void sense_herd(const World *w, const Pool *p, const Creature *c,
 }
 
 /* The SENSE_GOAL_ senses (brain.h): which way its held goal's target lies,
- * read like the herd's, behind it on the side it leans to. */
-static void sense_goal(const World *w, const Creature *c, Senses *out)
+ * read like the herd's, behind it on the side it leans to. While the way
+ * round water or rock (route.h) leads along an edge, they point along it. */
+static void sense_goal(const World *w, const Creature *c, const Settings *s,
+                       Senses *out)
 {
-    if (c->aim.kind == AIM_NONE) {
-        return;
+    if (c->aim.kind == AIM_NONE || c->aim.paused) {
+        return; /* none, or stopped to eat: it feels no goal */
     }
-    int cells = sense_toward(w, c, c->aim.to.x, c->aim.to.y, 1.0f, out,
-                             SENSE_GOAL_LEFT);
+    int cells = goal_cells(w, c, c->aim.to.x, c->aim.to.y);
     out->v[SENSE_GOAL_NEAR] = clamp01(1.0f - (float)cells / 32.0f);
+    Aim edge;
+    int way = route_way(w, c, s, &edge);
+    if (way >= 0) {
+        /* Where that heading lies from the one it faces, in quarter turns
+         * to the right: 0 ahead, 1 right, 3 left, 2 behind (read right). */
+        int turns = (way - c->heading + HEADING_COUNT) % HEADING_COUNT;
+        out->v[turns == 0   ? SENSE_GOAL_AHEAD
+               : turns == 3 ? SENSE_GOAL_LEFT
+                            : SENSE_GOAL_RIGHT] = 1.0f;
+    } else {
+        sense_toward(w, c, c->aim.to.x, c->aim.to.y, 1.0f, out, SENSE_GOAL_LEFT);
+    }
     if (out->v[SENSE_GOAL_LEFT] == 0.0f && out->v[SENSE_GOAL_AHEAD] == 0.0f &&
         out->v[SENSE_GOAL_RIGHT] == 0.0f) {
         /* Behind it, or on its own cell (a herd's middle it stands in): on
@@ -1432,6 +1459,22 @@ static void sense_goal(const World *w, const Creature *c, Senses *out)
     out->way = out->v[SENSE_GOAL_LEFT] > 0.0f    ? ACT_TURN_LEFT + 1
                : out->v[SENSE_GOAL_RIGHT] > 0.0f ? ACT_TURN_RIGHT + 1
                                                  : ACT_MOVE + 1;
+}
+
+/* SENSE_SEASON_FAR (brain.h): how far this season's place lies, while a goal
+ * could be taken up for it. */
+static void sense_season(const World *w, const Pool *p, const Creature *c,
+                         const Settings *s, Senses *out)
+{
+    int x, y;
+    if (!s->season_routes || (s->season_once && c->season_reached) ||
+        !route_place(c, p->season, &x, &y)) {
+        return;
+    }
+    int cells = goal_cells(w, c, x, y);
+    if (cells > s->goal_min_cells && cells <= s->season_max_cells) {
+        out->v[SENSE_SEASON_FAR] = clamp01((float)cells / 24.0f);
+    }
 }
 
 /* SENSE_TIRED and the SENSE_HOME_ senses (B8). */
@@ -1580,7 +1623,8 @@ static void sense_all(const World *w, const Pool *p, int idx,
     out->v[SENSE_ALOFT] = c->up > 0 ? 1.0f : 0.0f;
     sense_mother(w, p, c, s, out);
     sense_tired_home(w, c, s, out);
-    sense_goal(w, c, out);
+    sense_goal(w, c, s, out);
+    sense_season(w, p, c, s, out);
     out->v[SENSE_FEAR] = c->fear;
 
     /* Asleep, it feels only its own body and the time of year: everything
@@ -1814,6 +1858,13 @@ static void record_hit(Pool *p, Creature *c, Creature *target, float before,
     }
 }
 
+float creature_exposure(float cover, bool from_air, const Settings *s)
+{
+    float exposed = s->exposed_bonus + (from_air ? s->dive_exposed_bonus : 0.0f);
+    float scale = 1.0f + exposed * (1.0f - cover) - s->herd_guard * cover;
+    return scale > 0.0f ? scale : 0.0f; /* never a negative chance */
+}
+
 /* What one landed hit takes from the target, at attacker size a. A share of it
  * is blocked rather than an amount, so armour never makes anyone untouchable at
  * the default setting. The floor is for an armour_block above 1, where the
@@ -1916,12 +1967,38 @@ static int strike(const World *w, Pool *p, int idx, int slot, const Settings *s,
     int others = creature_others_recently(target, c->id, p->now, s->gang_window);
     float chance = attack_odds(a, creature_size(target, s), s->attack_steepness,
                                others, s->gang_bonus) * share;
+    /* The confusion effect (2026-12-13): relatives close round the target
+     * (kin_share_around, what a hunter sees as VIEW_ALONE) make it harder to
+     * single out and strike; one alone, a straggler or one at the edge of
+     * its herd, is easier. From 1 + exposed_bonus with none of the 8 cells
+     * round it holding a relative, down to 1 - herd_guard with all 8. A
+     * strike from the air, which must single one animal out of the group
+     * below, gains dive_exposed_bonus more on an exposed one. */
+    if (s->exposed_bonus != 0.0f || s->herd_guard != 0.0f ||
+        (c->up > 0 && s->dive_exposed_bonus != 0.0f)) {
+        chance *= creature_exposure(kin_share_around(w, p, target, s), c->up > 0, s);
+    }
     /* Talons in: a flyer that stooped on this animal and grips it beside it
      * does not miss. Nothing is in doubt, so nothing is drawn; || stops at a
      * true left side. Jaws hold the prey in place but each bite must still
      * land. */
     bool gripped = fight_grip_at(p, idx, slot) == GRIP_TALONS;
-    if (gripped || (rng_unit(r) < chance && !dodged(target, s, r))) {
+    if (gripped && s->grip_break > 0.0f) {
+        /* Herd-mates round it break the grip (2026-12-14): the more of the 8
+         * cells round the target hold its relatives, the likelier the talons
+         * are shaken loose. Loose, it is a fight on the ground like any
+         * other: this strike and the next must land by the odds. */
+        float shake = s->grip_break * kin_share_around(w, p, target, s);
+        if (shake > 0.0f && rng_unit(r) < shake) {
+            c->fight_grip = GRIP_NONE;
+            gripped = false;
+        }
+    }
+    /* With talon_hold below 1, a gripped strike is sure only that often;
+     * otherwise it must land by the odds like any strike. Drawn only when in
+     * doubt, so talon_hold 1 draws what it always did. */
+    bool sure = gripped && (s->talon_hold >= 1.0f || rng_unit(r) < s->talon_hold);
+    if (sure || (rng_unit(r) < chance && !dodged(target, s, r))) {
         float before = target->health;
         if (dive_at_walker) {
             p->dive_hits_land++;

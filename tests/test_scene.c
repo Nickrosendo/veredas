@@ -608,10 +608,12 @@ static void test_known_world_pixels(void)
          * (rules 16), merged after it: another world; no drawing file changed.
          * The leftover step on by default (rules 17, 2026-12-12): another
          * world; no drawing file changed. The held goal (rules 18,
-         * 2026-12-13): another world; no drawing file changed. */
+         * 2026-12-13): another world; no drawing file changed. The season
+         * routes (rules 19, 2026-12-13), and fear passed on only by a
+         * relative seen running: another world; no drawing file changed. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0x1e28bc7211300c91u, 0x0e07b157119dc049u,
-            0xe295cc6a49d60d65u, 0x341e1883bf811f69u,
+            0x82687c5622d06ba9u, 0xf97c1a7712a1705au,
+            0x98733f3dfc44a156u, 0xcc5652070f6de73du,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1695,9 +1697,10 @@ static void test_underwater_pixels(void)
      * merged after it: another world; no drawing file changed. The leftover
      * step on by default (rules 17, 2026-12-12): another world; no drawing
      * file changed. The held goal (rules 18, 2026-12-13): another world; no
-     * drawing file changed. */
+     * drawing file changed. The season routes (rules 19, 2026-12-13):
+     * another world; no drawing file changed. */
     static const uint64_t EXPECTED[3] = {
-        0xb7081658f3b580fau, 0x91383d2e0ce754edu, 0x880192752bee33a6u,
+        0x737ad3f20fa71a91u, 0x9053a0cfa5b71d3fu, 0x9fea5b0bd034036bu,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -3021,9 +3024,11 @@ static void test_sky_pixels(void)
      * by side. The herd (rules 16), merged after it: another world; no
      * drawing file changed. The leftover step on by default (rules 17,
      * 2026-12-12): another world; no drawing file changed. The held goal
-     * (rules 18, 2026-12-13): another world; no drawing file changed. */
+     * (rules 18, 2026-12-13): another world; no drawing file changed. The
+     * season routes (rules 19, 2026-12-13): another world; no drawing file
+     * changed. */
     static const uint64_t EXPECTED[3] = {
-        0xde0bbf90b38e83aau, 0x27cb63381c8e121bu, 0xcd4eda99ef29df55u,
+        0xa707a758ef8eccd2u, 0x48f2c25bbe3201beu, 0xdd271c3b96f71156u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {

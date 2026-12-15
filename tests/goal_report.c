@@ -55,6 +55,19 @@
  *        the card still names it. journey%: of those followed; died: those
  *        that died before the 240 ticks were up; best: the mean of each one's
  *        farthest such distance)
+ *   SEASONS moves mean_move big% returns mean_return back%
+ *        (the season routes: each land plant-eater's mean place over each
+ *        season it was seen awake for SEASON_SEEN ticks or more, the map
+ *        unwrapped along its own path. moves: pairs of seasons in a row,
+ *        mean_move the mean cells between their two mean places, big% the
+ *        share of moves of BIG_MOVE cells or more; returns: pairs of the same
+ *        season a year apart, mean_return their mean cells apart; back%: of
+ *        big moves whose season came round again, those whose mean place
+ *        then was within half the move of the first: a range that moved and
+ *        came back the next year)
+ *   TOGETHER held with% (rules 19: awake land plant-eater ticks holding a
+ *        goal to this season's place, and the share of them with one of its
+ *        family name within 5 cells holding one too: a herd on the move)
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -79,6 +92,9 @@
 #define FOLLOW_TICKS 240
 #define FOLLOW_PICKS 3
 #define FOLLOW_JOURNEY 15
+#define SEASONS_KEPT 16 /* seasons remembered per animal: a watch of 3 years is 12 */
+#define SEASON_SEEN 30
+#define BIG_MOVE 15
 
 /* One animal followed for the pass bar 4 measure. */
 typedef struct {
@@ -94,6 +110,11 @@ typedef struct {
 /* Whether the card's goal g names a goal it is after. */
 static bool names_goal(int g)
 {
+#if VEREDAS_RULES >= 19
+    if (g == GOAL_TO_SEASON) {
+        return true;
+    }
+#endif
     return g == GOAL_TO_FOOD || g == GOAL_TO_HOME || g == GOAL_TO_HERD;
 }
 
@@ -102,8 +123,16 @@ static const char *BAND_NAME[BANDS] = {"0.25-0.5", "0.5-0.75", "0.75-0.99", "0.9
 static const char *GOAL_NAME[GOAL_COUNT] = {"rest", "sleep", "fight", "hit",
                                             "flee", "eat", "mate", "to_food",
                                             "search", "travel", "wander", "look",
-                                            "to_home", "to_herd"};
-static const char *AIM_NAME[AIM_KINDS] = {"none", "food", "home", "herd"};
+                                            "to_home", "to_herd",
+#if VEREDAS_RULES >= 19
+                                            "to_season",
+#endif
+};
+static const char *AIM_NAME[AIM_KINDS] = {"none", "food", "home", "herd",
+#if VEREDAS_RULES >= 19
+                                          "season",
+#endif
+};
 static const char *END_NAME[AIM_END_COUNT] = {"arrived", "gave_up", "other", "time",
                                               "urgent", "chose", "lost"};
 
@@ -136,6 +165,75 @@ typedef struct {
     int window_x, window_y, window_path;
     long window_from;
 } Track;
+
+/* One animal's mean place season by season, for the SEASONS line. Its
+ * position is unwrapped along its own path (ux, uy: each step's wrapped
+ * delta added), so a mean never splits across the map's edge. */
+typedef struct {
+    uint32_t id;
+    int x, y;          /* last cell seen */
+    double ux, uy;     /* unwrapped position */
+    long season;       /* the season number (from the world's start) now summed */
+    double sx, sy, n;  /* sums over this season's awake ticks */
+    int kept;
+    long when[SEASONS_KEPT];
+    double mx[SEASONS_KEPT], my[SEASONS_KEPT];
+} Range;
+
+typedef struct {
+    double moves, move_sum, big_moves, returns, return_sum, big_came_round, big_back;
+} RangeTally;
+
+/* The larger of the two distances between two mean places. */
+static double gap2(double ax, double ay, double bx, double by)
+{
+    double dx = ax > bx ? ax - bx : bx - ax;
+    double dy = ay > by ? ay - by : by - ay;
+    return dx > dy ? dx : dy;
+}
+
+/* Closes the season r is summing: kept if seen long enough. */
+static void range_close(Range *r)
+{
+    if (r->n >= SEASON_SEEN && r->kept < SEASONS_KEPT) {
+        r->when[r->kept] = r->season;
+        r->mx[r->kept] = r->sx / r->n;
+        r->my[r->kept] = r->sy / r->n;
+        r->kept++;
+    }
+    r->sx = r->sy = r->n = 0;
+}
+
+/* Counts what r's seasons show, once its animal is gone or the watch ends. */
+static void range_count(Range *r, RangeTally *t)
+{
+    range_close(r);
+    for (int i = 0; i < r->kept; i++) {
+        for (int j = i + 1; j < r->kept; j++) {
+            double d = gap2(r->mx[i], r->my[i], r->mx[j], r->my[j]);
+            if (r->when[j] == r->when[i] + 1) {
+                t->moves++;
+                t->move_sum += d;
+                if (d >= BIG_MOVE) {
+                    t->big_moves++;
+                    /* Its season a year on, if seen. */
+                    for (int k = j; k < r->kept; k++) {
+                        if (r->when[k] == r->when[i] + 4) {
+                            t->big_came_round++;
+                            t->big_back += gap2(r->mx[i], r->my[i], r->mx[k], r->my[k]) <
+                                           d / 2;
+                        }
+                    }
+                }
+            }
+            if (r->when[j] == r->when[i] + 4) {
+                t->returns++;
+                t->return_sum += d;
+            }
+        }
+    }
+    r->id = 0;
+}
 
 static int band_of(float speed)
 {
@@ -240,9 +338,13 @@ int main(int argc, char **argv)
     }
     int cap = s.pool.capacity;
     Track *track = calloc((size_t)cap, sizeof(Track));
-    if (track == NULL) {
+    Range *ranges = calloc((size_t)cap, sizeof(Range));
+    if (track == NULL || ranges == NULL) {
         return 1;
     }
+    RangeTally rt = {0};
+    long season_len = set.ticks_per_year / 4 > 0 ? set.ticks_per_year / 4 : 1;
+    double together_held = 0, together_with = 0;
     /* static: zeroed before main runs, so every sum starts at 0. */
     static Tally tally[KINDS][BANDS + 1];
     const World *w = &s.world;
@@ -312,6 +414,45 @@ int main(int argc, char **argv)
         for (int i = 0; i < cap; i++) {
             const Creature *c = &s.pool.items[i];
             Track *k = &track[i];
+            Range *r = &ranges[i];
+            bool eater = c->alive && !creature_flyer(c) && !creature_sea_body(c) &&
+                         !creature_is_hunter(c);
+            if (r->id != 0 && (!eater || r->id != c->id)) {
+                range_count(r, &rt);
+            }
+            if (eater) {
+                long season_now = (long)(s.tick / (uint64_t)season_len);
+                if (r->id != c->id) {
+                    *r = (Range){.id = c->id, .x = c->x, .y = c->y, .season = season_now};
+                }
+                r->ux += wrapped_delta(r->x, c->x, w->w);
+                r->uy += wrapped_delta(r->y, c->y, w->h);
+                r->x = c->x;
+                r->y = c->y;
+                if (season_now != r->season) {
+                    range_close(r);
+                    r->season = season_now;
+                }
+                if (c->current.kind != ACT_SLEEP) {
+                    r->sx += r->ux;
+                    r->sy += r->uy;
+                    r->n++;
+                }
+#if VEREDAS_RULES >= 19
+                if (c->aim.kind == AIM_SEASON && c->current.kind != ACT_SLEEP) {
+                    together_held++;
+                    bool with = false;
+                    for (int j = 0; j < cap && !with; j++) {
+                        const Creature *o = &s.pool.items[j];
+                        with = j != i && o->alive && o->aim.kind == AIM_SEASON &&
+                               o->lineage == c->lineage &&
+                               wrapped_gap(o->x, c->x, w->w) <= 5 &&
+                               wrapped_gap(o->y, c->y, w->h) <= 5;
+                    }
+                    together_with += with;
+                }
+#endif
+            }
             if (!c->alive || creature_flyer(c) || creature_sea_body(c)) {
                 k->id = 0;
                 continue;
@@ -442,6 +583,16 @@ int main(int argc, char **argv)
     printf("FOLLOW %ld %ld %.1f %ld %.1f\n", followed, journeys,
            100 * share((double)journeys, (double)followed), died,
            share((double)best_sum, (double)followed));
+    for (int i = 0; i < cap; i++) {
+        if (ranges[i].id != 0) {
+            range_count(&ranges[i], &rt);
+        }
+    }
+    printf("SEASONS %.0f %.1f %.1f %.0f %.1f %.1f\n", rt.moves,
+           share(rt.move_sum, rt.moves), 100 * share(rt.big_moves, rt.moves), rt.returns,
+           share(rt.return_sum, rt.returns), 100 * share(rt.big_back, rt.big_came_round));
+    printf("TOGETHER %.0f %.1f\n", together_held, 100 * share(together_with, together_held));
     free(track);
+    free(ranges);
     return 0;
 }
