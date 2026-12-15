@@ -406,11 +406,52 @@ static void test_in_a_world(void)
     sim_free(&b);
 }
 
+/* season_inherit_body (2026-12-15): a sea calf of a land mother takes her
+ * places with the setting off, none with it on; a land calf takes them
+ * either way. */
+static void test_sea_calf_keeps_off_her_pastures(void)
+{
+    Sim sim;
+    make_sim(&sim);
+    int mum = spawn_at(&sim, 10, 10);
+    int kid = spawn_at(&sim, 11, 10);
+    Creature *m = &sim.pool.items[mum];
+    Creature *k = &sim.pool.items[kid];
+    Settings *s = &sim.set;
+    m->genome.g[GENE_SWIM] = 0.0f;
+    m->genome.g[GENE_WINGS] = 0.0f;
+    m->season_place[SEASON_WINTER] = (Place){.x = 40, .y = 41, .at = 3};
+    m->season_known = 1u << SEASON_WINTER;
+    k->mother = m->id;
+    k->mother_slot = mum;
+    k->age = (uint32_t)s->mate_age;
+    k->genome.g[GENE_SWIM] = SEA_FROM + 0.1f;
+    k->genome.g[GENE_WINGS] = 0.0f;
+    CHECK(creature_habitat(k) == HABITAT_SEA && creature_habitat(m) == HABITAT_LAND);
+
+    s->season_inherit_body = 1;
+    route_note(&sim.pool, kid, s, -1);
+    CHECK(k->season_known == 0);
+
+    s->season_inherit_body = 0; /* the rule before: hers, whatever its body */
+    route_note(&sim.pool, kid, s, -1);
+    CHECK(k->season_known == (1u << SEASON_WINTER));
+
+    /* A land calf takes them with the setting on too. */
+    k->season_known = 0;
+    k->genome.g[GENE_SWIM] = 0.0f;
+    s->season_inherit_body = 1;
+    route_note(&sim.pool, kid, s, -1);
+    CHECK(k->season_known == (1u << SEASON_WINTER));
+    sim_free(&sim);
+}
+
 int main(void)
 {
     CHECK(brain_register(&BRAIN_SCRIPT));
     test_season_places();
     test_young_take_mothers_places();
+    test_sea_calf_keeps_off_her_pastures();
     test_the_way_round();
     test_senses_follow_the_way();
     test_season_sense();

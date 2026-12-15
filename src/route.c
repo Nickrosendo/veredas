@@ -23,7 +23,7 @@ bool route_place(const Creature *c, int season, int *x, int *y)
 
 /* On the tick it grows up: its mother's season places, where she knows one,
  * replace its own, dated now. Nothing for an orphan. */
-static void take_mothers_places(Pool *p, Creature *c)
+static void take_mothers_places(Pool *p, Creature *c, const Settings *s)
 {
     if (c->mother_slot < 0 || c->mother_slot >= p->capacity) {
         return;
@@ -31,6 +31,9 @@ static void take_mothers_places(Pool *p, Creature *c)
     const Creature *m = &p->items[c->mother_slot];
     if (!m->alive || m->id != c->mother || m->season_known == 0) {
         return; /* an orphan, her slot reused, or she knows no places */
+    }
+    if (s->season_inherit_body && creature_habitat(m) != creature_habitat(c)) {
+        return; /* her pastures are no use to a body that cannot live there */
     }
     for (int k = 0; k < SEASON_COUNT; k++) {
         if ((m->season_known & (1u << k)) != 0) {
@@ -77,7 +80,7 @@ void route_note(Pool *p, int idx, const Settings *s, int ended)
         c->season_best_rate = c->feed_rate;
     }
     if (s->season_inherit && c->age == (uint32_t)s->mate_age) {
-        take_mothers_places(p, c);
+        take_mothers_places(p, c, s);
     }
 }
 

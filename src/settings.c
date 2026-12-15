@@ -417,6 +417,7 @@ Settings settings_default(void)
         .founder_resolve_high = 1.0f,
         .season_routes = 1,
         .season_inherit = 1,
+        .season_inherit_body = 0,
         .feed_window = 20,
         .season_max_cells = 48,
         .season_near = 5,
@@ -802,6 +803,8 @@ static const SettingInfo TABLE[] = {
             "may take up a goal to go back there; 0: no season places"),
     INT_ROW(season_inherit, 0, 1, "1: a young one takes its mother's season places when it "
             "grows up; 0: each finds its own"),
+    INT_ROW(season_inherit_body, 0, 1, "1: only a young one whose body lives where its mother's "
+            "does (land, sea, air) takes her season places; 0: any young one"),
     INT_ROW(feed_window, 1, 10000, "ticks the feeding rate that picks a season's place is "
             "averaged over"),
     INT_ROW(season_max_cells, 1, 1000, "a goal to this season's place is taken up only for a "

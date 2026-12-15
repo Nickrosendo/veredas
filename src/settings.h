@@ -739,6 +739,12 @@ typedef struct {
      * knows one, so a route passes down a family line. */
     int season_routes;
     int season_inherit;
+    /* 1: a young one takes its mother's season places only if its body lives
+     * where hers does (the same habitat, creature_habitat): a sea calf of a
+     * land mother finds its own places at sea instead of being drawn to her
+     * pastures, which it cannot reach. 0: it takes them whatever its body
+     * (the rule before, 2026-12-15). */
+    int season_inherit_body;
     int feed_window;
     int season_max_cells;
     int season_near;
