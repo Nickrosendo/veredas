@@ -29,7 +29,7 @@ struct Chronicle;
 enum {
     TACTIC_NIGHT_HUNT, /* hunters: kills in the dark */
     TACTIC_PACK_HUNT,  /* hunters: a relative struck the same victim */
-    TACTIC_STRAYS,     /* hunters: the victim had no relative near */
+    TACTIC_STRAYS,     /* hunters: the victim had no herd-mate near (tactic_alone_herd) */
     TACTIC_DEFENCE,    /* plant-eaters: two or more struck an attacker back */
     TACTIC_SHIELD,     /* plant-eaters: the toughest of them took the hits */
     TACTIC_ALARM,      /* anyone: calls far more with a hunter in sight */
@@ -37,6 +37,9 @@ enum {
     TACTIC_NIGHT_FEED, /* plant-eaters: bite far more in the dark than in the light */
     TACTIC_WINTER_GATHER, /* plant-eaters: keep together in winter */
     TACTIC_FEED_TOGETHER, /* plant-eaters: keep together while they bite */
+    /* hunters: opened fights on unaware animals after creeping up (rules 20).
+     * Last, so the numbers above, which world codes and stories keep, stay. */
+    TACTIC_STALK,
     TACTIC_COUNT
 };
 
@@ -87,6 +90,11 @@ typedef struct {
     /* Young: members counted at a check while younger than stats_every, so
      * each is counted once, at the first check after its birth. */
     float young;
+    /* Fights its hunters opened (a chosen first hit), and of those, the
+     * ones opened by a hunter that had crept up (its pace below STALK_PACE)
+     * on an animal unaware of danger (creature_unaware at STALK_UNAWARE or
+     * more before the hit). */
+    float opens, opens_stalk;
     /* Checks in a row at which tactic k held, up to TACTIC_HOLD. */
     uint8_t streak[TACTIC_COUNT];
     /* 16 bits: more tactics than the 8 a uint8_t holds. */
@@ -107,8 +115,9 @@ typedef struct TacticWatch {
      * the highest lift it reached. */
     uint16_t seen;
     float best_lift[TACTIC_COUNT];
-    /* The share of plant-eaters with no relative within KIN_NEAR, measured at
-     * the last check: the chance level for picking strays. */
+    /* The share of plant-eaters alone (tactic_alone_herd: no herd-mate in
+     * their herd sense, or no relative within KIN_NEAR), measured at the last
+     * check: the chance level for picking strays. */
     float lone_share;
 } TacticWatch;
 
@@ -122,10 +131,10 @@ void tactics_rebuild_index(TacticWatch *t);
 
 /* A hit a brain chose to make (never the territory drive's), landed by by on
  * target, before the hit joins the target's ring. killed: the hit took the
- * target's health to 0. light: the Pool's light this tick. */
+ * target's health to 0. unaware: creature_unaware(target) before the hit. */
 void tactics_note_hit(TacticWatch *t, const World *w, const Pool *p,
                       const Creature *by, const Creature *target, bool killed,
-                      const Settings *s);
+                      float unaware, const Settings *s);
 /* A decision: the senses it was made on, the action chosen (an ACT_ value),
  * whether the creature called, the light and the season (a SEASON_ value). */
 void tactics_note_decision(TacticWatch *t, const Creature *c, const Senses *in,

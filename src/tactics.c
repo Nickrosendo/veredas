@@ -14,6 +14,15 @@
 #include "world.h"
 #include "years.h" /* SEASON_ values */
 
+/* A stalk (TacticFamily.opens_stalk): the hunter's pace below this, so it
+ * walked on fewer than about half of its last few ticks, and the victim's
+ * unawareness at this or more, so it was at most mildly afraid. */
+#define STALK_PACE 0.5f
+#define STALK_UNAWARE 0.75f
+
+/* Declared here, defined near the end: judge needs it before then. */
+static bool tactic_fits(int tactic, bool hunters);
+
 /* A chance level or another family's share below this is taken as this, so a
  * habit nobody else has gets a large but finite lift, not a division by 0. */
 #define TACTIC_FLOOR 0.05f
@@ -238,6 +247,18 @@ static int relatives_near(const World *w, const Pool *p, const Creature *c,
     return n;
 }
 
+/* Whether c counts as alone for the strays tactic: no herd-mate in its herd
+ * sense (tactic_alone_herd 1), or no relative within KIN_NEAR. */
+static bool alone(const World *w, const Pool *p, const Creature *c,
+                  const Settings *s)
+{
+    if (s->tactic_alone_herd) {
+        return !creature_has_herd_mate(w, p, c, s);
+    }
+    bool unused;
+    return relatives_near(w, p, c, s, &unused) == 0;
+}
+
 /* Whether a hit landing now on target starts a fight, as the chronicle counts
  * it: its first hit, or the first after FIGHT_GAP quiet ticks. */
 static bool fight_starts(const Creature *target, uint32_t now)
@@ -251,7 +272,7 @@ static bool fight_starts(const Creature *target, uint32_t now)
 
 void tactics_note_hit(TacticWatch *t, const World *w, const Pool *p,
                       const Creature *by, const Creature *target, bool killed,
-                      const Settings *s)
+                      float unaware, const Settings *s)
 {
     if (t == NULL || t->rows == NULL) {
         return;
@@ -268,7 +289,8 @@ void tactics_note_hit(TacticWatch *t, const World *w, const Pool *p,
     if (tf == NULL) {
         tf = &throwaway;
     }
-    if (fight_starts(target, p->now)) {
+    bool opens = fight_starts(target, p->now);
+    if (opens) {
         tf->attacks_on += 1.0f;
     }
     if (killed) {
@@ -290,14 +312,18 @@ void tactics_note_hit(TacticWatch *t, const World *w, const Pool *p,
         return;
     }
     if (creature_is_hunter(by)) {
+        if (opens) {
+            bf->opens += 1.0f;
+            bf->opens_stalk +=
+                by->pace < STALK_PACE && unaware >= STALK_UNAWARE ? 1.0f : 0.0f;
+        }
         if (killed) {
             bf->kills += 1.0f;
             bf->kills_dark += dark ? 1.0f : 0.0f;
             if (related_hitters(w, p, target, by, by->id, s) > 0) {
                 bf->kills_pack += 1.0f;
             }
-            bool unused;
-            if (relatives_near(w, p, target, s, &unused) == 0) {
+            if (alone(w, p, target, s)) {
                 bf->kills_lone += 1.0f;
             }
         }
@@ -388,6 +414,7 @@ static float floored(float v)
 /* Totals over the families of one diet, to compare one family with the rest. */
 typedef struct {
     float kills, kills_pack, member_ticks;
+    float opens, opens_stalk;
     float attacks_on, deaths, defended;
     float shield_toughest, shield_expected;
     float dark_decisions, dark_kin, light_decisions, light_kin;
@@ -401,6 +428,8 @@ static void add_totals(DietTotals *d, const TacticFamily *f)
 {
     d->kills += f->kills;
     d->kills_pack += f->kills_pack;
+    d->opens += f->opens;
+    d->opens_stalk += f->opens_stalk;
     d->member_ticks += f->member_ticks;
     d->attacks_on += f->attacks_on;
     d->deaths += f->deaths;
@@ -493,6 +522,7 @@ static uint16_t judge(TacticFamily *f, const DietTotals *hunt,
                      const DietTotals *plant, float lone_share, const Settings *s)
 {
     float min = (float)s->tactic_min;
+    float min_kills = (float)s->tactic_min_kills;
     uint16_t holds = 0;
     for (int k = 0; k < TACTIC_COUNT; k++) {
         f->lift[k] = 0.0f;
@@ -509,8 +539,25 @@ static uint16_t judge(TacticFamily *f, const DietTotals *hunt,
         f->lift[TACTIC_PACK_HUNT] =
             share(f->kills_pack, f->kills) / floored(others_pack);
         f->lift[TACTIC_STRAYS] = share(f->kills_lone, f->kills) / floored(lone_share);
-        for (int k = TACTIC_NIGHT_HUNT; k <= TACTIC_STRAYS; k++) {
-            if (f->kills >= min && f->lift[k] >= s->tactic_lift && useful) {
+        /* Stalking: against the other hunter families, as the pack hunt is,
+         * since how often an unaware animal is caught by a hunter that was
+         * not walking depends on the world as well as on the habit. */
+        float others_stalk = share(hunt->opens_stalk - f->opens_stalk,
+                                   hunt->opens - f->opens);
+        f->lift[TACTIC_STALK] =
+            share(f->opens_stalk, f->opens) / floored(others_stalk);
+        for (int k = 0; k < TACTIC_COUNT; k++) {
+            if (!tactic_fits(k, true) || k == TACTIC_ALARM) {
+                continue; /* the alarm is judged below, for either diet */
+            }
+            /* A stalk is rarer than a kill and counted at every opened
+             * fight, so it needs tactic_min_kills stalks of its own, not only
+             * kills: with kills alone a family's two chance stalks out of
+             * three fights read as a habit (2026-12-15: with stillness and
+             * surprise both off, stalk held in 4 of 5 worlds). */
+            bool enough = f->kills >= min_kills &&
+                          (k != TACTIC_STALK || f->opens_stalk >= min_kills);
+            if (enough && f->lift[k] >= s->tactic_lift && useful) {
                 holds |= (uint16_t)(1u << k);
             }
         }
@@ -643,6 +690,8 @@ static void fade_row(TacticFamily *f, float k)
     f->other_decisions *= k;
     f->other_kin *= k;
     f->young *= k;
+    f->opens *= k;
+    f->opens_stalk *= k;
 }
 
 /* The counts left after one check: a share of stats_every / ticks_per_year
@@ -674,6 +723,8 @@ static int32_t story_value(const TacticFamily *f, int tactic)
         return tactics_pack(tactic, story_count(f->kills_pack), story_count(f->kills));
     case TACTIC_STRAYS:
         return tactics_pack(tactic, story_count(f->kills_lone), story_count(f->kills));
+    case TACTIC_STALK:
+        return tactics_pack(tactic, story_count(f->opens_stalk), story_count(f->opens));
     case TACTIC_DEFENCE:
         return tactics_pack(tactic, story_count(f->defended),
                             story_count(f->attacks_on));
@@ -752,9 +803,8 @@ void tactics_check(TacticWatch *t, const World *w, Pool *p,
             row->young += c->age < (uint32_t)s->stats_every ? 1.0f : 0.0f;
         }
         if (!creature_is_hunter(c) && seen_plants++ % step == 0) {
-            bool unused;
             sampled++;
-            lone += relatives_near(w, p, c, s, &unused) == 0;
+            lone += alone(w, p, c, s);
         }
     }
     t->lone_share = share((float)lone, (float)sampled);
@@ -898,6 +948,10 @@ void tactics_words(int32_t value, char *out, size_t len)
         snprintf(out, len,
                  "its family: keeps together at food %d times as much as others", a);
         break;
+    case TACTIC_STALK:
+        snprintf(out, len,
+                 "its family: crept up unseen in %d of its last %d attacks", a, b);
+        break;
     default:
         snprintf(out, len, "its family: a tactic");
         break;
@@ -926,7 +980,7 @@ static bool tactic_fits(int tactic, bool hunters)
     if (tactic == TACTIC_ALARM) {
         return true;
     }
-    bool hunting = tactic <= TACTIC_STRAYS;
+    bool hunting = tactic <= TACTIC_STRAYS || tactic == TACTIC_STALK;
     return hunting == hunters;
 }
 
@@ -953,7 +1007,7 @@ const char *tactics_name(int tactic)
      * for its whole run, so returning one is safe. */
     static const char *const names[TACTIC_COUNT] = {
         "night",  "pack",   "strays", "defence",  "shield",
-        "alarm",  "huddle", "darkfeed", "winter", "together"};
+        "alarm",  "huddle", "darkfeed", "winter", "together", "stalk"};
     if (tactic < 0 || tactic >= TACTIC_COUNT) {
         return "?";
     }
