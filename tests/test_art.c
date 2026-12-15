@@ -118,7 +118,10 @@ static void test_aloft_clip(void)
 }
 
 /* The public build has no north or south frames: every body asked for one
- * gets none, so it keeps the side view; the side facing is art_clip's. */
+ * gets none, so it keeps the side view; the side facing is art_clip's. A pack
+ * (make CONTENT=...) may bring its own: the wolf, which has no painted part,
+ * then gets the pack's walk seen from behind or the front, and none where the
+ * pack has none. */
 static void test_facing_clip(void)
 {
     BodyTraits t = hunter();
@@ -127,8 +130,15 @@ static void test_facing_clip(void)
         CHECK(ART_SETS[s].clip_aloft_facing[0] == NULL &&
               ART_SETS[s].clip_aloft_facing[1] == NULL);
     }
-    CHECK(art_clip_facing(SPECIES_WOLF, ACTION_WALK, &t, ART_FACING_NORTH) == NULL);
-    CHECK(art_clip_facing(SPECIES_WOLF, ACTION_WALK, &t, ART_FACING_SOUTH) == NULL);
+    const ArtSet *wolf = art_set(SPECIES_WOLF);
+    CHECK(wolf != NULL);
+    for (int f = ART_FACING_NORTH; wolf != NULL && f <= ART_FACING_SOUTH; f++) {
+        const ArtClip *clips = wolf->clip_facing[f - 1];
+        bool drawn = clips != NULL && clips[ACTION_WALK].frames > 0;
+        CHECK(drawn == (content_get()->art_set_count > 0));
+        CHECK(art_clip_facing(SPECIES_WOLF, ACTION_WALK, &t, f) ==
+              (drawn ? &clips[ACTION_WALK] : NULL));
+    }
     CHECK(art_clip_facing(SPECIES_WOLF, ACTION_WALK, &t, ART_FACING_SIDE) ==
           art_clip(SPECIES_WOLF, ACTION_WALK, &t));
     CHECK(art_clip_facing(SPECIES_WOLF, ACTION_WALK, &t, 7) == NULL);

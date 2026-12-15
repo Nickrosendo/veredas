@@ -1223,12 +1223,15 @@ static uint64_t region_picture(Scene *sc, Sim *s, Canvas *c, Camera *cam,
     SpritePalette pal;
     sprite_palette(&pal, sprite_body(cr, &s->set, SPRITE_BASE_NORMAL).species,
                    cr->genome.g[GENE_HUE]);
-    uint32_t body[INK_BELLY - INK_DEEP + 2];
+    uint32_t body[INK_BELLY - INK_DEEP + 3];
     int kinds = 0;
     body[kinds++] = canvas_rgb(colour.r, colour.g, colour.b);
     for (int k = INK_DEEP; k <= INK_BELLY; k++) {
         body[kinds++] = pal.ink[k];
     }
+    /* And its outline: a small body at Far drawn from a pack's frames (make
+     * CONTENT=...), a young one most of all, is all silhouette edge. */
+    body[kinds++] = pal.ink[INK_OUTLINE];
     *creature_pixels = 0;
     for (int i = 0; i < VIEW_W * VIEW_H; i++) {
         for (int k = 0; k < kinds; k++) {
