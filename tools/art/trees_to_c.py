@@ -12,7 +12,9 @@ Input: a list file, one tree a line (blank lines and # comments skipped):
 
   TIER   1 to 4, the plant density it stands for, or "big" (a leaf tree that
          gives shade)
-  KIND   leaf, fruit (for a plant offering fruit) or bare (winter branches)
+  KIND   leaf, fruit (for a plant offering fruit), bare (winter branches) or
+         barebush (a leaf bush stripped for winter: its outline and its
+         shaded crown pixels become twigs, the rest is dropped)
   SCALE  how much the picture is shrunk first (1 keeps it), so a tier's trees
          come out the size its density wants
   FILE   a PNG, beside the list file
@@ -94,8 +96,8 @@ def classify(img):
     return cls
 
 
-def to_inks(img, bare):
-    """{(x, y): ink} for one picture."""
+def to_inks(img, bare, stripped=False):
+    """{(x, y): ink} for one picture; stripped: a leaf bush made bare."""
     px = img.load()
     cls = classify(img)
     crown = [px[p] for p, k in cls.items() if k == "crown"]
@@ -115,6 +117,16 @@ def to_inks(img, bare):
     out = {}
     for p, k in cls.items():
         c = px[p]
+        if stripped:
+            # winter twigs: the outline, the crown's shaded pixels and a
+            # sparse diagonal lattice through the rest
+            lattice = (p[0] + p[1]) % 3 == 0 and p[1] % 2 == 0
+            if k.startswith("outline") or (k == "crown" and (
+                    crown_ink[c[:3]] == CROWN_DARK or lattice)):
+                out[p] = BRANCH
+            elif k == "wood":
+                out[p] = TRUNK_LIGHT
+            continue
         if k == "fruit":
             out[p] = BRANCH if bare else FRUIT
         elif k == "crown":
@@ -207,8 +219,8 @@ def read_list(path):
             sys.exit("%s:%d: want NAME TIER KIND SCALE FILE" % (path, n))
         name, tier, kind, scale, file = parts
         tier = TIER_BIG if tier == "big" else int(tier) - 1
-        if not 0 <= tier <= TIER_BIG or kind not in ("leaf", "fruit", "bare"):
-            sys.exit("%s:%d: tier 1..4 or big, kind leaf, fruit or bare" % (path, n))
+        if not 0 <= tier <= TIER_BIG or kind not in ("leaf", "fruit", "bare", "barebush"):
+            sys.exit("%s:%d: tier 1..4 or big, kind leaf, fruit, bare or barebush" % (path, n))
         trees.append((name, tier, kind, float(scale), os.path.join(os.path.dirname(path), file)))
     return trees
 
@@ -218,7 +230,7 @@ def convert(trees):
     out = []
     for name, tier, kind, scale, file in trees:
         img = Image.open(file).convert("RGBA")
-        inks = to_inks(img, kind == "bare")
+        inks = to_inks(img, kind in ("bare", "barebush"), kind == "barebush")
         # shrunk a little more while it reaches past what the scene's picture
         # holds (the foot is not always the box's middle: roots, a lean)
         while True:
@@ -248,7 +260,7 @@ def main():
         d8, e8 = picture_c(name + "_8", pic8, max(1, round(pic8[0] * 0.4)))
         decls += [d16, d8]
         entries.append('    {"%s", %d, %s, %s, %s, %s},' % (
-            name, tier, "true" if kind == "bare" else "false",
+            name, tier, "true" if kind in ("bare", "barebush") else "false",
             "true" if kind == "fruit" else "false", e16, e8))
     with open(args.out, "w") as f:
         f.write("/* Written by the engine's tools/art/trees_to_c.py from %s:\n"
@@ -260,7 +272,7 @@ def main():
     # each tier's crowns should grow with it: say so when they do not
     by_tier = {}
     for name, tier, kind, pic16, _ in trees:
-        if kind != "bare":
+        if kind not in ("bare", "barebush"):
             by_tier.setdefault(tier, []).append(crown_count(pic16))
     for tier in sorted(by_tier):
         c = by_tier[tier]
