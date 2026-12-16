@@ -127,8 +127,8 @@
  * own test run, GitHub's read from run 49632226126's log).
  */
 /* Then the quarry: a hunter's goal of one animal, shared by relatives (rules
- * 21, 2026-12-15; this machine's value from its own test run, GitHub's still
- * rules 20's until a run's log gives it). */
+ * 21, 2026-12-15; this machine's value from its own test run, GitHub's read
+ * from run 49897781123's log). */
 #define SEED_7_AFTER_500 0x852668814a116edbULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
@@ -161,8 +161,9 @@
  * 49075821707's log (gcc). For rules 19 (the season routes, 2026-12-15) read
  * from GitHub run 49528200174's log (gcc and clang alike). For rules 20
  * (stillness hides and the surprise strike, 2026-12-15) read from GitHub run
- * 49632226126's log (gcc and clang alike). */
-#define SEED_7_AFTER_500_CI 0x34c4c1f8df137305ULL
+ * 49632226126's log (gcc and clang alike). For rules 21 (the quarry,
+ * 2026-12-16) read from GitHub run 49897781123's log (gcc and clang alike). */
+#define SEED_7_AFTER_500_CI 0xfe91d70c83dd9ee2ULL
 
 /* One creature in a bare 16x16 world with the scripted brain, resting for a
  * tick, calling or not. Returns the energy it has left. */
