@@ -93,8 +93,9 @@
 #define SCENE_CLOUD_FADE 0.005f
 #define SCENE_CLOUD_REACH 3
 /* The number of tree pictures: 2 sizes, VEG_MAX densities, big or not, bare or
- * not, TILE_VARIANTS variants and 3 sways. */
-#define SCENE_TREES (2 * VEG_MAX * 2 * 2 * TILE_VARIANTS * 3)
+ * not, fruit or not (a content pack's drawn fruit trees), TILE_VARIANTS variants
+ * and 3 sways. */
+#define SCENE_TREES (2 * VEG_MAX * 2 * 2 * 2 * TILE_VARIANTS * 3)
 
 /* What is drawn back to front: a tree or a body, standing at (foot_x, foot_y)
  * on the canvas. index is the tree's cell or the body's slot. */
