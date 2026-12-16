@@ -378,8 +378,9 @@ static void check_art_picture(const TreeArtPicture *p, bool bare)
                 p->ink[i] == TREE_BRANCH;
     }
     CHECK(known);
-    CHECK(wood > 0);
-    CHECK(bare ? crown == 0 : crown > 0);
+    /* A bush shows no trunk (the engine still puts trunk under its foot); a
+     * bare tree is all wood. */
+    CHECK(bare ? crown == 0 && wood > 0 : crown > 0);
 }
 
 /* The content pack's table, when this build has one (make CONTENT=...): every
