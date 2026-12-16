@@ -32,7 +32,11 @@ static void take_mothers_places(Pool *p, Creature *c, const Settings *s)
     if (!m->alive || m->id != c->mother || m->season_known == 0) {
         return; /* an orphan, her slot reused, or she knows no places */
     }
-    if (s->season_inherit_body && creature_habitat(m) != creature_habitat(c)) {
+    /* Only sea against land: a flyer walks and lands on her pastures too, so a
+     * winged young of a walking mother still takes them (2026-12-16: comparing
+     * all three habitats cost young flyers their mothers' places, and dive kills
+     * fell by about 30 %). */
+    if (s->season_inherit_body && creature_sea_body(m) != creature_sea_body(c)) {
         return; /* her pastures are no use to a body that cannot live there */
     }
     for (int k = 0; k < SEASON_COUNT; k++) {

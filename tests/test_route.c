@@ -408,7 +408,8 @@ static void test_in_a_world(void)
 
 /* season_inherit_body (2026-12-15): a sea calf of a land mother takes her
  * places with the setting off, none with it on; a land calf takes them
- * either way. */
+ * either way, and so does a winged one (2026-12-16: flyers count with
+ * walkers). */
 static void test_sea_calf_keeps_off_her_pastures(void)
 {
     Sim sim;
@@ -441,6 +442,13 @@ static void test_sea_calf_keeps_off_her_pastures(void)
     k->season_known = 0;
     k->genome.g[GENE_SWIM] = 0.0f;
     s->season_inherit_body = 1;
+    route_note(&sim.pool, kid, s, -1);
+    CHECK(k->season_known == (1u << SEASON_WINTER));
+
+    /* A winged calf of a walking mother takes them with the setting on. */
+    k->season_known = 0;
+    k->genome.g[GENE_WINGS] = AIR_FROM + 0.1f;
+    CHECK(creature_habitat(k) == HABITAT_AIR);
     route_note(&sim.pool, kid, s, -1);
     CHECK(k->season_known == (1u << SEASON_WINTER));
     sim_free(&sim);
