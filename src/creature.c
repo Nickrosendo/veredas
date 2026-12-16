@@ -573,6 +573,39 @@ float attack_odds(float a, float t, float k, int others_recently,
     return attack_odds_weighted(a, t, k, 1.0f + (float)others_recently * gang_bonus);
 }
 
+float creature_pack_help(const World *w, const Pool *p, const Creature *c,
+                         const Creature *target, const Settings *s)
+{
+    float help = 0.0f;
+    /* From the target to the striker: one side of the angle. */
+    float ax = (float)wrapped_delta(target->x, c->x, w->w);
+    float ay = (float)wrapped_delta(target->y, c->y, w->h);
+    float alen = sqrtf(ax * ax + ay * ay);
+    int reach = s->pack_cells;
+    for (int dy = -reach; dy <= reach; dy++) {
+        for (int dx = -reach; dx <= reach; dx++) {
+            int slot = w->occupant[world_idx(w, target->x + dx, target->y + dy)];
+            if (slot < 0) {
+                continue;
+            }
+            const Creature *o = &p->items[slot];
+            if (o == c || o == target || !o->alive || o->aim.kind != AIM_QUARRY ||
+                o->aim.quarry_id != target->id || pool_kinship(p, c, o) < s->kin_sense) {
+                continue;
+            }
+            /* cos of the angle at the target between striker and relative:
+             * the dot product over both lengths. Both are at least one cell
+             * off unless the striker is up above it (alen 0): then any
+             * relative on it counts half. */
+            float bx = (float)dx, by = (float)dy;
+            float blen = sqrtf(bx * bx + by * by); /* at least 1: (0, 0) is the target */
+            float cosine = alen > 0.0f ? (ax * bx + ay * by) / (alen * blen) : 0.0f;
+            help += 0.5f * (1.0f - cosine);
+        }
+    }
+    return help;
+}
+
 float attack_odds_weighted(float a, float t, float k, float weight)
 {
     /* a^k / (a^k + t^k), divided through by a^k. Raising the ratio instead of
@@ -2044,6 +2077,16 @@ static int strike(const World *w, Pool *p, int idx, int slot, const Settings *s,
      * before the hit, which frightens it. */
     float unaware = creature_unaware(target);
     float weight = 1.0f + (float)others * s->gang_bonus + s->surprise_bonus * unaware;
+    /* The quarry's notice split (rules 21): relatives on it from another
+     * side make it harder to watch them all. */
+    if (s->pack_bonus > 0.0f) {
+        float help = creature_pack_help(w, p, c, target, s);
+        if (help > 0.0f) {
+            weight += s->pack_bonus * help;
+            p->pack_strikes++; /* measures, read by no rule */
+            p->pack_help += help;
+        }
+    }
     float chance = attack_odds_weighted(a, creature_size(target, s), s->attack_steepness,
                                         weight) * share;
     /* The confusion effect (2026-12-13): relatives close round the target
@@ -3176,7 +3219,17 @@ static void break_away(World *w, Pool *p, int idx, int opponent,
     }
     int dir = 0;
     int to = escape_cell(w, c, o, &dir);
-    if (to < 0 || rng_unit(r) >= fight_escape_chance(c, o, s)) {
+    /* The escape cut (rules 21): the opponent's relatives on it from another
+     * side close the ways out, pack_hold of the chance for each full side
+     * (creature_pack_help), never below 0. */
+    float chance = fight_escape_chance(c, o, s);
+    if (s->pack_hold > 0.0f) {
+        float help = creature_pack_help(w, p, o, c, s);
+        float keep = 1.0f - s->pack_hold * help;
+        chance *= keep > 0.0f ? keep : 0.0f;
+        p->pack_holds += help > 0.0f; /* a measure, read by no rule */
+    }
+    if (to < 0 || rng_unit(r) >= chance) {
         return; /* || stops at a true left side: no cell, no draw */
     }
     c->energy -= s->move_cost + creature_step_extra(w, c, to, s);

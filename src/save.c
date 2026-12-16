@@ -461,6 +461,8 @@ static void put_creature(Writer *w, const Creature *c)
     put_bytes(w, &c->aim.shared, 1);
     put_bytes(w, &c->aim.flank_x, 1);
     put_bytes(w, &c->aim.flank_y, 1);
+    put_u16(w, c->aim.quarry_best);
+    put_u32(w, c->aim.quarry_gain_at);
     for (int k = 0; k < SEASON_COUNT; k++) {
         put_place(w, &c->season_place[k]);
     }
@@ -1216,6 +1218,8 @@ static void get_creature(Reader *r, Creature *c, const Settings *set,
      * we build for (C23 makes it exact; before, implementation-defined). */
     c->aim.flank_x = (int8_t)get_byte(r);
     c->aim.flank_y = (int8_t)get_byte(r);
+    c->aim.quarry_best = get_u16(r);
+    c->aim.quarry_gain_at = get_u32(r);
     bool quarry_ok = c->aim.quarry_slot >= -1 && c->aim.shared <= 1 &&
                      c->aim.flank_x >= -8 && c->aim.flank_x <= 8 &&
                      c->aim.flank_y >= -8 && c->aim.flank_y <= 8;

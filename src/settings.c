@@ -434,6 +434,11 @@ Settings settings_default(void)
         .quarry_goal = 1,
         .quarry_max_cells = 12,
         .pack_flank = 0,
+        .quarry_patience = 6,
+        .quarry_patience_span = 12,
+        .pack_bonus = 0.5f,
+        .pack_hold = 1.0f,
+        .pack_cells = 3,
     };
     return s;
 }
@@ -843,6 +848,15 @@ static const SettingInfo TABLE[] = {
             "and lost beyond it"),
     INT_ROW(pack_flank, 0, 8, "a hunter joining a relative's quarry aims this many cells beyond "
             "it, on the far side; 0: straight at it"),
+    INT_ROW(quarry_patience, 1, 10000, "ticks a chase may go without coming nearer the quarry, "
+            "with no resolve"),
+    INT_ROW(quarry_patience_span, 0, 10000, "ticks the resolve gene adds at its top to a "
+            "chase's patience"),
+    FLOAT_ROW(pack_bonus, 0, BIG, "better odds against a quarry for each relative on it, most "
+              "from straight across"),
+    FLOAT_ROW(pack_hold, 0, BIG, "share of a quarry's chance to break away from a fight that "
+              "each relative of its attacker on the far side takes"),
+    INT_ROW(pack_cells, 1, 8, "how near its quarry a relative must be to help, in cells"),
 };
 
 int settings_count(void)

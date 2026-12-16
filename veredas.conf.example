@@ -845,3 +845,18 @@ quarry_max_cells = 12
 
 # a hunter joining a relative's quarry aims this many cells beyond it, on the far side; 0: straight at it (0 to 8)
 pack_flank = 0
+
+# ticks a chase may go without coming nearer the quarry, with no resolve (1 to 10000)
+quarry_patience = 6
+
+# ticks the resolve gene adds at its top to a chase's patience (0 to 10000)
+quarry_patience_span = 12
+
+# better odds against a quarry for each relative on it, most from straight across (0 to 1e+06)
+pack_bonus = 0.5
+
+# share of a quarry's chance to break away from a fight that each relative of its attacker on the far side takes (0 to 1e+06)
+pack_hold = 1
+
+# how near its quarry a relative must be to help, in cells (1 to 8)
+pack_cells = 3

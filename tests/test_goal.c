@@ -581,11 +581,51 @@ static void test_quarry(void)
     update(&sim, r, &none, &a);
     CHECK(m->aim.kind == AIM_QUARRY && m->aim.to.x == 14 && m->aim.to.y == 10);
 
+    /* The pack's help: h strikes from the west (10, 10 is 4 cells off, so
+     * move it beside the quarry), m from the south-west at (13, 11). */
+    sim.world.occupant[world_idx(&sim.world, c->x, c->y)] = -1;
+    c->x = 13;
+    c->y = 10;
+    sim.world.occupant[world_idx(&sim.world, c->x, c->y)] = h;
+    const Creature *q = &sim.pool.items[v];
+    float side = creature_pack_help(&sim.world, &sim.pool, c, q, &sim.set);
+    /* The angle at the quarry between west and south-west is 45 degrees:
+     * (1 - cos 45) / 2, about 0.15. */
+    CHECK(side > 0.14f && side < 0.15f);
+    sim.world.occupant[world_idx(&sim.world, m->x, m->y)] = -1;
+    m->x = 15; /* straight across: the full 1 */
+    m->y = 10;
+    sim.world.occupant[world_idx(&sim.world, m->x, m->y)] = r;
+    CHECK(creature_pack_help(&sim.world, &sim.pool, c, q, &sim.set) > 0.99f);
+    m->aim.kind = AIM_NONE; /* not on the quarry: no help */
+    CHECK(creature_pack_help(&sim.world, &sim.pool, c, q, &sim.set) == 0.0f);
+
     /* The quarry dies: both chases end, counted as quarries dead. */
     sim.pool.items[v].health = 0.0f;
     update(&sim, h, &sees, &a);
     CHECK(c->aim.kind == AIM_NONE);
     CHECK(sim.pool.quarry_dead == 1);
+
+    /* A chase that does not gain is given up after its patience: resolve
+     * 0.5 gives 6 + 6 = 12 ticks. */
+    int h2 = hunter_at(&sim, 50, 50);
+    int v3 = prey_at(&sim, 55, 50, 123);
+    Senses sees3 = {0};
+    sees3.quarry = v3 + 1;
+    update(&sim, h2, &sees3, &a);
+    Creature *c2 = &sim.pool.items[h2];
+    CHECK(c2->aim.kind == AIM_QUARRY && c2->aim.quarry_best == 5);
+    uint32_t start = sim.pool.now;
+    Senses quiet = {0};
+    for (uint32_t t = 1; t <= 12; t++) {
+        sim.pool.now = start + t;
+        update(&sim, h2, &quiet, &a);
+    }
+    CHECK(c2->aim.kind == AIM_QUARRY); /* 12 ticks without gaining: still on */
+    sim.pool.now = start + 13;
+    update(&sim, h2, &quiet, &a);
+    CHECK(c2->aim.kind == AIM_NONE);
+    CHECK(sim.pool.quarry_dropped == 1);
 
     /* A plant-eater wanting a quarry and seeing one takes none. */
     int e = prey_at(&sim, 30, 30, 7);

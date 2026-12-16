@@ -213,6 +213,9 @@ static void take_quarry(const World *w, Pool *p, Creature *c, const Senses *in,
     const Creature *q = &p->items[slot];
     c->aim.quarry_slot = slot;
     c->aim.quarry_id = q->id;
+    int d = goal_cells(w, c, q->x, q->y);
+    c->aim.quarry_best = (uint16_t)(d < UINT16_MAX ? d : UINT16_MAX);
+    c->aim.quarry_gain_at = p->now;
     p->quarry_taken++;
     if (partner < 0) {
         return;
@@ -340,8 +343,16 @@ static bool arrived(const World *w, Pool *p, Creature *c, const Senses *in,
     return true;
 }
 
+/* How long c's chase may go without coming nearer: quarry_patience plus its
+ * resolve gene times quarry_patience_span, rounded down. */
+static int quarry_patience(const Creature *c, const Settings *s)
+{
+    return s->quarry_patience +
+           (int)(c->genome.g[GENE_RESOLVE] * (float)s->quarry_patience_span);
+}
+
 /* Moves the target with what the creature knows now. False when it is gone. */
-static bool refresh(const World *w, const Pool *p, Creature *c,
+static bool refresh(const World *w, Pool *p, Creature *c,
                     const Senses *in, const Settings *s)
 {
     int x, y;
@@ -391,7 +402,17 @@ static bool refresh(const World *w, const Pool *p, Creature *c,
         if (q == NULL) {
             return false;
         }
-        if (goal_cells(w, c, q->x, q->y) > s->quarry_max_cells) {
+        int d = goal_cells(w, c, q->x, q->y);
+        if (d > s->quarry_max_cells) {
+            return false;
+        }
+        /* Gaining keeps the chase going; not gaining for its patience ends
+         * it: a losing chase is given up, and the hunter is free again. */
+        if (d < c->aim.quarry_best) {
+            c->aim.quarry_best = (uint16_t)d;
+            c->aim.quarry_gain_at = p->now;
+        } else if (p->now - c->aim.quarry_gain_at > (uint32_t)quarry_patience(c, s)) {
+            p->quarry_dropped++;
             return false;
         }
         quarry_aim(w, c, q, &x, &y);

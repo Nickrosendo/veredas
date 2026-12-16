@@ -383,6 +383,38 @@ static void test_break_away(void)
     world_free(&w);
 }
 
+/* The escape cut (rules 21): the same sure break-away fails when a relative
+ * of the attacker holds the fleeing animal as its quarry from straight across;
+ * with pack_hold 0 it goes as before. */
+static void test_escape_cut(void)
+{
+    for (int on = 0; on <= 1; on++) {
+        Settings s = settings_default();
+        s.speed_min = 0.0f;
+        s.pack_hold = on ? 1.0f : 0.0f;
+        Rng r;
+        rng_seed(&r, 2);
+        World w;
+        Pool p;
+        int a, t;
+        two_fighters(&w, &p, &s, &a, &t); /* t to the north of a */
+        p.items[t].genome.g[GENE_SPEED] = 0.0f;
+        /* t's relative, south of a, on a as its quarry. */
+        int m = spawn(&p, &w, 3, 4, 0.5f, &s);
+        p.items[m].genome = p.items[t].genome;
+        p.items[m].aim.kind = AIM_QUARRY;
+        p.items[m].aim.quarry_id = p.items[a].id;
+        p.items[m].aim.quarry_slot = a;
+        CHECK(near(creature_pack_help(&w, &p, &p.items[t], &p.items[a], &s), 1.0f));
+        fight_join(&p, a, t);
+        creature_act(&w, &p, a, (Action){.kind = ACT_MOVE, .hold = 1}, &s, &r);
+        bool escaped = !(p.items[a].x == 3 && p.items[a].y == 3);
+        CHECK(escaped == !on);
+        pool_free(&p);
+        world_free(&w);
+    }
+}
+
 /* Not engaged, wind comes back wind_regen a tick, never past 1. */
 static void test_wind_returns(void)
 {
@@ -799,6 +831,7 @@ int main(void)
     test_two_attackers();
     test_break_away_shut_in();
     test_break_away();
+    test_escape_cut();
     test_wind_returns();
     test_no_cap_no_change();
     test_territory_warns_first();

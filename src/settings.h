@@ -804,6 +804,25 @@ typedef struct {
     int quarry_goal;
     int quarry_max_cells;
     int pack_flank;
+    /* Giving up a losing chase (rules 21): a hunter that has not come nearer
+     * its quarry for quarry_patience ticks, plus its resolve gene times
+     * quarry_patience_span, gives it up. */
+    int quarry_patience;
+    int quarry_patience_span;
+    /* The quarry's notice split (rules 21): a strike at an animal gets
+     * pack_bonus times the pack's help (creature_pack_help) added to the
+     * attacker's side of the odds, as gang_bonus is for each other attacker:
+     * most from a relative on the quarry straight across, none from one on
+     * the same side. Whether hunters come at a quarry from two sides is left
+     * to their brains: this only makes it pay. */
+    float pack_bonus;
+    /* The escape cut (rules 21): a quarry in a fight trying to break away
+     * keeps 1 - pack_hold * help of its chance (help as for pack_bonus), so a
+     * relative of its attacker on the far side stops it getting away and
+     * gives the pack time to close. */
+    float pack_hold;
+    /* How near the target a relative on it must be to help: cells. */
+    int pack_cells;
 } Settings;
 
 Settings settings_default(void);

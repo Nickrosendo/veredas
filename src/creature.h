@@ -158,6 +158,11 @@ typedef struct {
     int32_t quarry_slot;
     uint8_t shared;
     int8_t flank_x, flank_y;
+    /* The chase's progress: the nearest it has come to its quarry, in cells,
+     * and the low 32 bits of the tick it last came nearer. A chase that has
+     * not gained for its patience (goal.c, quarry_patience) is given up. */
+    uint16_t quarry_best;
+    uint32_t quarry_gain_at;
 } Aim;
 
 /* How a held goal ended (goal.h), for the measures. */
@@ -479,6 +484,11 @@ typedef struct {
      * up, of those shared from a relative, and quarries that died while
      * chased. */
     uint32_t quarry_taken, quarry_shared, quarry_dead;
+    /* Chases given up for no gain (quarry_patience), and strikes that had a
+     * relative's help on the quarry from another side (pack_bonus), with
+     * that help summed: measures like the above. */
+    uint32_t quarry_dropped, pack_strikes, pack_holds;
+    double pack_help;
     /* Young that took their mother's season places on growing up (route.h).
      * A measure like the two above: read by no rule, neither saved nor
      * hashed. */
@@ -832,6 +842,12 @@ float attack_odds(float a, float t, float k, int others_recently,
 /* The same odds with a weight already summed for the attacker's side: 1 for a
  * lone strike, 1 + others * gang_bonus with others, plus any surprise. */
 float attack_odds_weighted(float a, float t, float k, float weight);
+/* The pack's help to c striking target (rules 21, pack_bonus): for each of
+ * c's relatives within pack_cells of the target that holds it as its quarry,
+ * (1 - cos) / 2 of the angle between the two hunters seen from the target:
+ * 1 for one straight across from c, 0 for one on c's side. Summed. */
+float creature_pack_help(const World *w, const Pool *p, const Creature *c,
+                         const Creature *target, const Settings *s);
 /* How many different creatures other than attacker have hit target within the
  * last window ticks. A hit exactly window ticks ago still counts. */
 int creature_others_recently(const Creature *target, uint32_t attacker,

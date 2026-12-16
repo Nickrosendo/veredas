@@ -129,7 +129,7 @@
 /* Then the quarry: a hunter's goal of one animal, shared by relatives (rules
  * 21, 2026-12-15; this machine's value from its own test run, GitHub's still
  * rules 20's until a run's log gives it). */
-#define SEED_7_AFTER_500 0x4677ddbc1a9dccfbULL
+#define SEED_7_AFTER_500 0x852668814a116edbULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
  * (found 2026-11-19: the runner image changed, and the old code's pin failed
