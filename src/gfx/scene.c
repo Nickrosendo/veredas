@@ -68,12 +68,13 @@ static void forget_cell_colours(Scene *sc)
 
 /* Which of the SCENE_TREES pictures a tree uses. size_level 0 is the 16-pixel
  * size, 1 the 8-pixel one; density 1..VEG_MAX; sway -1..1. */
-static int tree_at(int size_level, int density, bool big, bool bare, int variant,
-                   int sway)
+static int tree_at(int size_level, int density, bool big, bool bare, bool fruit,
+                   int variant, int sway)
 {
     int k = size_level * VEG_MAX + (density - 1);
     k = k * 2 + (big ? 1 : 0);
     k = k * 2 + (bare ? 1 : 0);
+    k = k * 2 + (fruit ? 1 : 0);
     k = k * TILE_VARIANTS + variant;
     return k * 3 + (sway + 1);
 }
@@ -90,11 +91,15 @@ static bool build_trees(Scene *sc)
         for (int d = 1; d <= VEG_MAX; d++) {
             for (int big = 0; big <= 1; big++) {
                 for (int bare = 0; bare <= 1; bare++) {
-                    for (int v = 0; v < TILE_VARIANTS; v++) {
-                        for (int sway = -1; sway <= 1; sway++) {
-                            int k = tree_at(z, d, big == 1, bare == 1, v, sway);
-                            tiles_build_tree(&sc->trees[k], d, big == 1, bare == 1,
-                                             v, sway, z == 0 ? 16 : 8);
+                    for (int fruit = 0; fruit <= 1; fruit++) {
+                        for (int v = 0; v < TILE_VARIANTS; v++) {
+                            for (int sway = -1; sway <= 1; sway++) {
+                                int k = tree_at(z, d, big == 1, bare == 1, fruit == 1,
+                                                v, sway);
+                                tiles_build_plant_tree(&sc->trees[k], d, big == 1,
+                                                       bare == 1, fruit == 1, v, sway,
+                                                       z == 0 ? 16 : 8);
+                            }
                         }
                     }
                 }
@@ -2183,7 +2188,8 @@ static TreeDraw tree_draw(const Scene *sc, const Sim *s, int i, int sx, int sy,
     /* The sway (v9:566): round(sin(t * 1.3 + x) * 0.9), x the trunk's pixel. */
     int foot_px = x * size + size / 2 - 1;
     int sway = round_to_int(sine_of(sc, t * 1.3f + (float)foot_px) * 0.9f);
-    int k = tree_at(size == 16 ? 0 : 1, density, big, bare, tiles_variant(x, y), sway);
+    int k = tree_at(size == 16 ? 0 : 1, density, big, bare, plant_offers_fruit(p),
+                    tiles_variant(x, y), sway);
     TreeDraw d;
     d.picture = &sc->trees[k];
     d.box = sc->tree_box[k];

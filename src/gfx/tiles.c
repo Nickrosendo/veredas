@@ -2,8 +2,9 @@
 
 #include <math.h>   /* ceilf, fabsf, floorf */
 #include <stdlib.h> /* abs, calloc, malloc, free */
-#include <string.h> /* memset */
+#include <string.h> /* memcpy, memset */
 
+#include "content.h" /* content_get: the pack's drawn trees */
 #include "gfx_hash.h"
 
 /*
@@ -192,13 +193,14 @@ static void tree_crown(TreePicture *t, float scale, int centre_y, int sway,
 /*
  * 3 to 5 crown pixels become fruit: those with the highest hash of their place
  * in the crown before the sway, so a fruit leans with the crown it hangs in.
- * How many is a hash of the tree, the same at every sway.
+ * How many is a hash of the tree, the same at every sway. have: fruit pixels
+ * the crown already holds (a drawn tree's), counted towards those.
  */
 static void tree_fruit(TreePicture *t, int centre_y, int sway, int density,
-                       bool big, int variant, int size)
+                       bool big, int variant, int size, int have)
 {
     int want = 3 + (int)(gfx_hash(variant, density + (big ? 8 : 0), 13 + size) * 3.0f);
-    for (int n = 0; n < want; n++) {
+    for (int n = have; n < want; n++) {
         int best = -1;
         float best_hash = -1.0f;
         for (int i = 0; i < TREE_W * TREE_H; i++) {
@@ -274,13 +276,139 @@ void tiles_build_tree(TreePicture *out, int density, bool big, bool bare,
         tree_branches(out, scale, trunk_top, centre_y, variant);
     } else {
         tree_crown(out, scale, centre_y, sway, variant);
-        tree_fruit(out, centre_y, sway, density, big, variant, size);
+        tree_fruit(out, centre_y, sway, density, big, variant, size, 0);
     }
     /* The foot row of the trunk always shows, however low a small crown
      * hangs: a tree stands on something. */
     tree_put(out, 0, 0, TREE_TRUNK_LIGHT);
     if (size >= 16) {
         tree_put(out, 1, 0, TREE_TRUNK_DARK);
+    }
+}
+
+/* ---- Drawn trees (the trees pilot) ---- */
+
+/* Whether a drawn tree may stand for this plant: its tier, bare or not, and
+ * fruit or not. */
+static bool art_fits(const TreeArt *a, int tier, bool bare, bool fruit)
+{
+    return a->tier == tier && a->bare == bare && a->fruit == fruit;
+}
+
+/* The variant-th of the arts that fit, round again; NULL when none does. Two
+ * passes over a short table, so nothing is allocated. */
+static const TreeArt *pick_art(const TreeArt *arts, int count, int tier, bool bare,
+                               bool fruit, int variant)
+{
+    int fitting = 0;
+    for (int i = 0; i < count; i++) {
+        fitting += art_fits(&arts[i], tier, bare, fruit);
+    }
+    if (fitting == 0) {
+        return NULL;
+    }
+    int want = variant % fitting;
+    for (int i = 0; i < count; i++) {
+        if (art_fits(&arts[i], tier, bare, fruit) && want-- == 0) {
+            return &arts[i];
+        }
+    }
+    return NULL; /* not reached: want counts down to 0 inside the table */
+}
+
+/* The rows a picture's crown takes, top and bottom; false when it has none. */
+static bool tree_crown_rows(const TreePicture *t, int *top, int *bottom)
+{
+    *top = TREE_H;
+    *bottom = -1;
+    for (int i = 0; i < TREE_W * TREE_H; i++) {
+        if (is_crown_ink(t->ink[i])) {
+            int y = i / TREE_W;
+            *top = y < *top ? y : *top;
+            *bottom = y > *bottom ? y : *bottom;
+        }
+    }
+    return *bottom >= 0;
+}
+
+/* Moves every row above the crown's middle sway pixels across, as the built
+ * crown's top half leans. The pictures keep off the outer ring by
+ * TREE_ART_REACH_X, so nothing falls out. */
+static void lean_crown_top(TreePicture *t, int sway)
+{
+    int top, bottom;
+    if (sway == 0 || !tree_crown_rows(t, &top, &bottom)) {
+        return;
+    }
+    int middle = (top + bottom) / 2;
+    for (int y = top; y < middle; y++) {
+        uint8_t row[TREE_W];
+        memset(row, TREE_NONE, sizeof(row));
+        for (int x = 0; x < TREE_W; x++) {
+            int to = x + sway;
+            if (to >= 1 && to < TREE_W - 1) {
+                row[to] = t->ink[y * TREE_W + x];
+            }
+        }
+        /* memcpy copies bytes: sizeof(row) is TREE_W, as row is a real
+         * array here, not a pointer. */
+        memcpy(&t->ink[y * TREE_W], row, sizeof(row));
+    }
+}
+
+bool tiles_build_art_tree(TreePicture *out, const TreeArt *arts, int count,
+                          int density, bool big, bool bare, bool fruit, int variant,
+                          int sway, int size)
+{
+    density = density < 1 ? 1 : (density > VEG_MAX ? VEG_MAX : density);
+    /* A big tree is a leaf tree: bare in winter, it is drawn as the bare one
+     * of its density, as the built tree is. */
+    int tier = big ? TREE_TIER_BIG : TREE_TIER_DENSITY1 + density - 1;
+    const TreeArt *a = pick_art(arts, count, tier, bare, fruit, variant);
+    if (a == NULL && fruit) {
+        a = pick_art(arts, count, tier, bare, false, variant);
+    }
+    if (a == NULL) {
+        return false;
+    }
+    const TreeArtPicture *p = size >= 16 ? &a->size16 : &a->size8;
+    memset(out->ink, TREE_NONE, sizeof(out->ink));
+    out->foot_x = TREE_W / 2 - 1;
+    out->foot_y = TREE_H - 4;
+    out->shadow_rx = p->shadow_rx > 0 ? p->shadow_rx : 1;
+    out->shadow_ry = size >= 16 ? 2 : 1;
+    int fruit_pixels = 0;
+    for (int y = 0; y < p->h; y++) {
+        for (int x = 0; x < p->w; x++) {
+            uint8_t k = p->ink[y * p->w + x];
+            if (k == TREE_NONE || k >= TREE_INKS) {
+                continue; /* a converter's mistake draws nothing, not garbage */
+            }
+            tree_put(out, x - p->foot_x, y - p->foot_y, k);
+            fruit_pixels += k == TREE_FRUIT;
+        }
+    }
+    int top, bottom;
+    if (!bare && tree_crown_rows(out, &top, &bottom)) {
+        /* Fruit enough for a plant that offers it, chosen before the lean
+         * (the crown's middle, from the foot, stands in for the built tree's
+         * centre), so it is the same pixels at every sway. */
+        int centre_y = (top + bottom) / 2 - out->foot_y;
+        tree_fruit(out, centre_y, 0, density, big, variant, size, fruit_pixels);
+        lean_crown_top(out, sway);
+    }
+    /* The foot shows, as on the built tree. */
+    tree_put(out, 0, 0, TREE_TRUNK_LIGHT);
+    return true;
+}
+
+void tiles_build_plant_tree(TreePicture *out, int density, bool big, bool bare,
+                            bool fruit, int variant, int sway, int size)
+{
+    const Content *pack = content_get();
+    if (!tiles_build_art_tree(out, pack->trees, pack->tree_count, density, big, bare,
+                              fruit, variant, sway, size)) {
+        tiles_build_tree(out, density, big, bare, variant, sway, size);
     }
 }
 

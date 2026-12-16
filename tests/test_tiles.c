@@ -2,6 +2,7 @@
 
 #include <string.h> /* memcmp, memset */
 
+#include "content.h" /* content_get: the pack's drawn trees, if any */
 #include "tiles.h"
 #include "world.h"  /* VEG_MAX, world_init, TERRAIN_ */
 
@@ -258,6 +259,176 @@ static void test_tree_inside_its_picture(void)
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/* ---- Drawn trees (the trees pilot) ---- */
+
+/* A small leaf tree, 5 by 6: a crown on a two-pixel trunk, its foot the left
+ * trunk pixel on the last row. Ink values as tiles.h names them. */
+enum { N = TREE_NONE, L = TREE_CROWN_LIGHT, C = TREE_CROWN, D = TREE_CROWN_DARK,
+       T = TREE_TRUNK_LIGHT, K = TREE_TRUNK_DARK, B = TREE_BRANCH, F = TREE_FRUIT };
+static const uint8_t LEAF_INK[5 * 6] = {
+    N, L, L, C, N,
+    L, C, C, C, D,
+    C, C, C, D, D,
+    N, D, C, D, N,
+    N, N, T, K, N,
+    N, N, T, K, N,
+};
+static const uint8_t FRUIT_INK[5 * 6] = {
+    N, L, F, C, N,
+    L, F, C, F, D,
+    C, C, F, D, D,
+    N, F, C, D, N,
+    N, N, T, K, N,
+    N, N, T, K, N,
+};
+static const uint8_t BARE_INK[5 * 6] = {
+    B, N, N, N, B,
+    N, B, N, B, N,
+    N, N, B, N, N,
+    N, N, T, N, N,
+    N, N, T, K, N,
+    N, N, T, K, N,
+};
+#define SMALL(ink) {5, 6, 2, 5, 3, ink}
+static const TreeArt FAKE_TREES[] = {
+    {"leaf", TREE_TIER_DENSITY1 + 2, false, false, SMALL(LEAF_INK), SMALL(LEAF_INK)},
+    {"fruit", TREE_TIER_DENSITY1 + 2, false, true, SMALL(FRUIT_INK), SMALL(FRUIT_INK)},
+    {"bare", TREE_TIER_DENSITY1 + 2, true, false, SMALL(BARE_INK), SMALL(BARE_INK)},
+    {"big", TREE_TIER_BIG, false, false, SMALL(LEAF_INK), SMALL(LEAF_INK)},
+};
+#define FAKE_COUNT ((int)(sizeof(FAKE_TREES) / sizeof(FAKE_TREES[0])))
+
+/* The tier, bare and fruit pick the picture; a plant offering fruit takes a
+ * leaf tree when its tier has no fruit tree; no tree for a tier is false. */
+static void test_art_tree_picked_by_plant(void)
+{
+    TreePicture t;
+    CHECK(tiles_build_art_tree(&t, FAKE_TREES, FAKE_COUNT, 3, false, false, false, 0, 0, 16));
+    CHECK(crown_pixels(&t) == 16 && ink_pixels(&t, TREE_TRUNK_DARK) == 2);
+    CHECK(tiles_build_art_tree(&t, FAKE_TREES, FAKE_COUNT, 3, false, false, true, 0, 0, 16));
+    CHECK(ink_pixels(&t, TREE_FRUIT) == 5); /* its own five, none added */
+    CHECK(tiles_build_art_tree(&t, FAKE_TREES, FAKE_COUNT, 3, false, true, false, 1, 0, 16));
+    CHECK(crown_pixels(&t) == 0);
+    CHECK(ink_pixels(&t, TREE_BRANCH) == 5);
+    /* big: its own tier, whatever the density; it has no fruit tree */
+    CHECK(tiles_build_art_tree(&t, FAKE_TREES, FAKE_COUNT, 1, true, false, true, 2, 0, 8));
+    CHECK(crown_pixels(&t) == 16 && ink_pixels(&t, TREE_FRUIT) >= 3);
+    /* nothing for density 1 or a bare big tree: *out is left alone */
+    memset(&t, 0xAB, sizeof(t));
+    CHECK(!tiles_build_art_tree(&t, FAKE_TREES, FAKE_COUNT, 1, false, false, false, 0, 0, 16));
+    CHECK(!tiles_build_art_tree(&t, FAKE_TREES, FAKE_COUNT, 2, true, true, false, 0, 0, 16));
+    CHECK(t.ink[0] == 0xAB && t.foot_x != 0);
+    CHECK(!tiles_build_art_tree(&t, NULL, 0, 3, false, false, false, 0, 0, 16));
+}
+
+/* Placed with its foot on the built tree's foot; a leaf crown without fruit
+ * gets 3 to 5 fruit pixels; the sway moves only the crown's top rows. */
+static void test_art_tree_placed_and_leans(void)
+{
+    TreePicture built, left, still, right;
+    tiles_build_tree(&built, 3, false, false, 0, 0, 16);
+    CHECK(tiles_build_art_tree(&still, FAKE_TREES, FAKE_COUNT, 3, false, false, false, 0, 0, 16));
+    CHECK(still.foot_x == built.foot_x && still.foot_y == built.foot_y);
+    CHECK(still.ink[still.foot_y * TREE_W + still.foot_x] == TREE_TRUNK_LIGHT);
+    CHECK(still.ink[still.foot_y * TREE_W + still.foot_x + 1] == TREE_TRUNK_DARK);
+    CHECK(still.shadow_rx == 3 && still.shadow_ry == 2);
+    int fruit = ink_pixels(&still, TREE_FRUIT);
+    CHECK(fruit >= 3 && fruit <= 5);
+    CHECK(tiles_build_art_tree(&left, FAKE_TREES, FAKE_COUNT, 3, false, false, false, 0, -1, 16));
+    CHECK(tiles_build_art_tree(&right, FAKE_TREES, FAKE_COUNT, 3, false, false, false, 0, 1, 16));
+    int top, bottom;
+    CHECK(crown_rows(&still, &top, &bottom));
+    int middle = (top + bottom) / 2;
+    bool below_same = true, above_differs = false;
+    for (int i = 0; i < TREE_W * TREE_H; i++) {
+        if (i / TREE_W >= middle) {
+            below_same &= left.ink[i] == still.ink[i] && right.ink[i] == still.ink[i];
+        } else {
+            above_differs |= left.ink[i] != right.ink[i];
+        }
+    }
+    CHECK(below_same);
+    CHECK(above_differs);
+    /* the fruit moved with its rows: as many at every sway */
+    CHECK(ink_pixels(&left, TREE_FRUIT) == fruit && ink_pixels(&right, TREE_FRUIT) == fruit);
+}
+
+/* One drawn picture keeps the shape the engine reads: inks it knows, the
+ * foot on its box's last row, and no reach past what TreePicture holds. */
+static void check_art_picture(const TreeArtPicture *p, bool bare)
+{
+    CHECK(p->ink != NULL && p->w > 0 && p->h > 0);
+    CHECK(p->foot_x < p->w && p->foot_y == p->h - 1);
+    CHECK(p->foot_x <= TREE_ART_REACH_X && p->w - 1 - p->foot_x <= TREE_ART_REACH_X);
+    CHECK(p->foot_y <= TREE_ART_REACH_UP);
+    CHECK(p->shadow_rx > 0);
+    int crown = 0, wood = 0;
+    bool known = true;
+    for (int i = 0; i < p->w * p->h; i++) {
+        known &= p->ink[i] < TREE_INKS;
+        crown += crown_ink(p->ink[i]);
+        wood += p->ink[i] == TREE_TRUNK_LIGHT || p->ink[i] == TREE_TRUNK_DARK ||
+                p->ink[i] == TREE_BRANCH;
+    }
+    CHECK(known);
+    CHECK(wood > 0);
+    CHECK(bare ? crown == 0 : crown > 0);
+}
+
+/* The content pack's table, when this build has one (make CONTENT=...): every
+ * tree's two pictures keep the shape, each tier has trees in leaf and bare, and
+ * every tree the scene asks for comes out whole. The public build has none and
+ * checks only that. */
+static void test_pack_trees_shape(void)
+{
+    const Content *pack = content_get();
+    if (pack->tree_count == 0) {
+        CHECK(pack->trees == NULL);
+        return;
+    }
+    bool leaf[TREE_TIERS] = {false}, bare[TREE_TIERS] = {false};
+    for (int i = 0; i < pack->tree_count; i++) {
+        const TreeArt *a = &pack->trees[i];
+        CHECK(a->name != NULL && a->tier < TREE_TIERS);
+        CHECK(!(a->bare && a->fruit));
+        check_art_picture(&a->size16, a->bare);
+        check_art_picture(&a->size8, a->bare);
+        CHECK(a->size8.w <= a->size16.w && a->size8.h <= a->size16.h);
+        if (a->tier < TREE_TIERS) {
+            leaf[a->tier] |= !a->bare;
+            bare[a->tier] |= a->bare;
+        }
+    }
+    for (int k = 0; k < TREE_TIERS; k++) {
+        CHECK(leaf[k] && bare[k]);
+    }
+    for (int size = 8; size <= 16; size += 8) {
+        for (int d = 1; d <= VEG_MAX; d++) {
+            for (int flags = 0; flags < 8; flags++) {
+                bool big = flags & 1, is_bare = flags & 2, fruit = flags & 4;
+                for (int v = 0; v < TILE_VARIANTS; v++) {
+                    for (int sway = -1; sway <= 1; sway++) {
+                        TreePicture t;
+                        CHECK(tiles_build_art_tree(&t, pack->trees, pack->tree_count, d,
+                                                   big, is_bare, fruit, v, sway, size));
+                        bool ring_clear = true;
+                        for (int i = 0; i < TREE_W * TREE_H; i++) {
+                            int x = i % TREE_W, y = i / TREE_W;
+                            bool ring = x == 0 || y == 0 || x == TREE_W - 1 ||
+                                        y == TREE_H - 1;
+                            ring_clear &= !ring || t.ink[i] == TREE_NONE;
+                        }
+                        CHECK(ring_clear);
+                        CHECK(t.ink[t.foot_y * TREE_W + t.foot_x] == TREE_TRUNK_LIGHT);
+                        CHECK(is_bare ? crown_pixels(&t) == 0
+                                      : ink_pixels(&t, TREE_FRUIT) >= 3);
                     }
                 }
             }
@@ -755,6 +926,9 @@ int main(void)
     test_bare_tree_has_no_crown();
     test_sway_moves_only_the_crown_top();
     test_tree_inside_its_picture();
+    test_art_tree_picked_by_plant();
+    test_art_tree_placed_and_leans();
+    test_pack_trees_shape();
     test_same_key_same_tile();
     test_tiles_assemble_like_one_picture();
     test_one_cell_lake_and_island();

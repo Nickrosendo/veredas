@@ -18,6 +18,8 @@
  * type) is enough to hold pointers to it, so this core header does not pull
  * in the drawing side's headers. */
 struct ArtSet;
+/* tiles.h's drawn tree, the same way. */
+struct TreeArt;
 
 typedef struct {
     /* The pack's name, as a world that needs it records it: "" for none. */
@@ -26,6 +28,10 @@ typedef struct {
      * (art.c looks here first): art_set_count of them, or NULL and 0. */
     const struct ArtSet *art_sets;
     int art_set_count;
+    /* Drawn trees that take the place of the built ones (tiles.h,
+     * tiles_build_plant_tree): tree_count of them, or NULL and 0. */
+    const struct TreeArt *trees;
+    int tree_count;
 } Content;
 
 /* The pack this program was built with. Never NULL. */
