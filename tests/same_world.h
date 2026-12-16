@@ -51,7 +51,9 @@
 /* This machine's re-pinned for stillness hides and the surprise strike
  * (rules 20, 2026-12-15) from its own test run; GitHub's two read from run
  * 49632226126's log (Linux gcc and clang alike, Windows MSYS2's gcc). */
-#define SAME_WORLD_MATHS 0x28f2b8bc299634b5ULL
+/* This machine's re-pinned for the quarry (rules 21, 2026-12-15) from its own
+ * test run; GitHub's two stay rules 20's until a run's log gives them. */
+#define SAME_WORLD_MATHS 0x852668814a116edbULL
 #define SAME_WORLD_MATHS_CI 0x34c4c1f8df137305ULL
 #define SAME_WORLD_MATHS_WINDOWS 0x43ca1a204839d4d3ULL
 
@@ -88,7 +90,10 @@
 /* This machine's re-pinned for stillness hides and the surprise strike
  * (rules 20, 2026-12-15): 92 animals falling to 90; rules 19's was
  * 0x7523c60a17b7afb2. GitHub's two read from run 49632226126's log. */
-#define SEED_4_96X54 0x341095b87f05320aULL
+/* This machine's re-pinned for the quarry (rules 21, 2026-12-15): 83 animals
+ * growing to 101; rules 20's was 0x341095b87f05320a. GitHub's two stay rules
+ * 20's until a run's log gives them. */
+#define SEED_4_96X54 0x1b4026acc999bdbdULL
 #define SEED_4_96X54_CI 0x965839075506d3dbULL
 #define SEED_4_96X54_WINDOWS 0x3bd1a7a532be2e77ULL
 

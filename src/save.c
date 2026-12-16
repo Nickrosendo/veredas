@@ -114,7 +114,10 @@ _Static_assert(sizeof(SAVE_MAGIC_OLD) == SAVE_MAGIC_LEN + 1, "old save marker le
 /* 51: stillness hides and the surprise strike (rules 20): the stealth gene, so
  * longer genomes; each creature's pace; five settings; the tactic watch's
  * stalk counts and its eleventh tactic. */
-#define SAVE_VERSION 51u
+/* 52: the quarry (rules 21): one more hidden value and output, so longer
+ * genomes; each goal's quarry, whether shared, and its flank; three
+ * settings. */
+#define SAVE_VERSION 52u
 
 /* No value in a healthy world comes near this. Bounding them keeps sums
  * from reaching infinity, and float-to-int conversions defined. */
@@ -453,6 +456,13 @@ static void put_creature(Writer *w, const Creature *c)
     put_u16(w, c->aim.edge_cells);
     put_u32(w, (uint32_t)c->aim.edge_x);
     put_u32(w, (uint32_t)c->aim.edge_y);
+    put_u32(w, c->aim.quarry_id);
+    put_u32(w, (uint32_t)c->aim.quarry_slot);
+    put_bytes(w, &c->aim.shared, 1);
+    put_bytes(w, &c->aim.flank_x, 1);
+    put_bytes(w, &c->aim.flank_y, 1);
+    put_u16(w, c->aim.quarry_best);
+    put_u32(w, c->aim.quarry_gain_at);
     for (int k = 0; k < SEASON_COUNT; k++) {
         put_place(w, &c->season_place[k]);
     }
@@ -1200,6 +1210,19 @@ static void get_creature(Reader *r, Creature *c, const Settings *set,
     c->aim.edge_cells = get_u16(r);
     uint32_t edge_x = get_u32(r);
     uint32_t edge_y = get_u32(r);
+    c->aim.quarry_id = get_u32(r);
+    c->aim.quarry_slot = get_i32(r);
+    c->aim.shared = get_byte(r);
+    /* A byte read as unsigned, then taken as the signed number it holds:
+     * the conversion of 128..255 to int8_t gives -128..-1 on every machine
+     * we build for (C23 makes it exact; before, implementation-defined). */
+    c->aim.flank_x = (int8_t)get_byte(r);
+    c->aim.flank_y = (int8_t)get_byte(r);
+    c->aim.quarry_best = get_u16(r);
+    c->aim.quarry_gain_at = get_u32(r);
+    bool quarry_ok = c->aim.quarry_slot >= -1 && c->aim.shared <= 1 &&
+                     c->aim.flank_x >= -8 && c->aim.flank_x <= 8 &&
+                     c->aim.flank_y >= -8 && c->aim.flank_y <= 8;
     bool places_ok = true;
     for (int k = 0; k < SEASON_COUNT; k++) {
         places_ok = get_place(r, w, &c->season_place[k]) && places_ok;
@@ -1225,7 +1248,7 @@ static void get_creature(Reader *r, Creature *c, const Settings *set,
                      c->season_reached <= 1;
     if (meal_x >= (uint32_t)w->w || meal_y >= (uint32_t)w->h || c->meal_known > 1 ||
         c->fish_fed > 1 || c->aim.kind >= AIM_KINDS || aim_x >= (uint32_t)w->w ||
-        aim_y >= (uint32_t)w->h || !way_ok || !season_ok) {
+        aim_y >= (uint32_t)w->h || !way_ok || !season_ok || !quarry_ok) {
         fail(r, "a creature in the file is impossible");
         return;
     }

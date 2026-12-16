@@ -115,7 +115,9 @@ typedef struct Sim {
  * so worlds from it carry 17). 19: the season routes (route.h). */
 /* 20: stillness hides (the stealth gene and pace) and the surprise strike
  * (the hunters that think plan, first slice). */
-#define VEREDAS_RULES 20
+/* 21: the quarry: a hunter's goal of one animal, shared by relatives, with
+ * a flank (the hunters that think plan, second slice). */
+#define VEREDAS_RULES 21
 
 /* Allocates a w by h world and a creature pool, opens the brain named in
  * set and builds the world from seed. False if the size or the pool

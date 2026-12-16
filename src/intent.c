@@ -141,6 +141,7 @@ Goal intent_classify(const Sim *s, const Creature *c, const IntentStep *st,
     case AIM_HOME: return GOAL_TO_HOME;
     case AIM_HERD: return GOAL_TO_HERD;
     case AIM_SEASON: return GOAL_TO_SEASON;
+    case AIM_QUARRY: return GOAL_TO_QUARRY;
     default: break;
     }
     if (count_flag(st, n, 6, IN_ATE) > 0 &&

@@ -202,6 +202,15 @@ static const InstinctWeight INSTINCT[] = {
      * 1 at 24 or more, well under 0 with no place to go to. */
     {true, 13, SENSE_SEASON_FAR, 4.0f},
     {true, 13, NET_IN, -2.0f},
+    /* hidden 14 (the quarry, rules 21): hungry with prey smelled near, the
+     * want to single one animal out. 4 * hunger + 4 * near - 4: a hunter half
+     * hungry with prey a few cells off is above 0; fed, or with nothing
+     * smelled, it is not. Only a hunter smells prey (SENSE_PREY_NEAR), so a
+     * plant-eater's is always below 0. Nothing here says how to close in:
+     * creeping, flanking and waiting are left to learning and selection. */
+    {true, 14, SENSE_HUNGER, 4.0f},
+    {true, 14, SENSE_PREY_NEAR, 4.0f},
+    {true, 14, NET_IN, -4.0f},
     /* hidden 7: afraid of an attack, wherever it lies. */
     {true, 7, SENSE_DANGER_NEAR, 4.0f},
     {true, 7, NET_IN, -4.0f},
@@ -272,6 +281,8 @@ static const InstinctWeight INSTINCT[] = {
     {false, WANT_OUT + AIM_HERD - 1, 10, 3.0f},
     /* This season's place: 3 * hidden 13. */
     {false, WANT_OUT + AIM_SEASON - 1, 13, 3.0f},
+    /* A quarry: 3 * hidden 14. */
+    {false, WANT_OUT + AIM_QUARRY - 1, 14, 3.0f},
 };
 
 /* sizeof an array divided by the size of one element: how many it holds. It

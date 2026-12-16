@@ -403,7 +403,7 @@ Settings settings_default(void)
         .herd_space = 2,
         .keep_leftover_step = 1,
         .held_goal = 1,
-        .goal_kinds = 15,
+        .goal_kinds = 31,
         .clean_goal_hidden = 1,
         .sleep_with_herd = 2,
         .goal_take = 0.0f,
@@ -431,6 +431,14 @@ Settings settings_default(void)
         .stealth_upkeep = 0.005f,
         .founder_stealth_high = 1.0f,
         .surprise_bonus = 1.0f,
+        .quarry_goal = 1,
+        .quarry_max_cells = 12,
+        .pack_flank = 0,
+        .quarry_patience = 6,
+        .quarry_patience_span = 12,
+        .pack_bonus = 0.5f,
+        .pack_hold = 1.0f,
+        .pack_cells = 3,
     };
     return s;
 }
@@ -784,8 +792,8 @@ static const SettingInfo TABLE[] = {
             "up to a step plus a tick's earning; 0: at most 1 in hand"),
     INT_ROW(held_goal, 0, 1, "1: a creature takes up a goal its brain wants (food it "
             "remembers, home, its herd) and holds it; 0: none"),
-    INT_ROW(goal_kinds, 0, 15, "which goal kinds may be taken up: 1 food it remembers, 2 home, "
-            "4 its herd, 8 this season's place, added together"),
+    INT_ROW(goal_kinds, 0, 31, "which goal kinds may be taken up: 1 food it remembers, 2 home, "
+            "4 its herd, 8 this season's place, 16 a hunter's quarry, added together"),
     INT_ROW(clean_goal_hidden, 0, 1, "1: founders' goal hidden values start with only the "
             "instinct's weights, no random ones"),
     INT_ROW(sleep_with_herd, 0, 2, "where going to sleep leads: 0 home, 1 its herd when in "
@@ -834,6 +842,21 @@ static const SettingInfo TABLE[] = {
     FLOAT_ROW(founder_stealth_high, 0, 1, "the highest stealth gene a founder is born with"),
     FLOAT_ROW(surprise_bonus, 0, BIG, "better odds for a strike at an animal that is not "
               "afraid, like gang_bonus"),
+    INT_ROW(quarry_goal, 0, 1, "1: a hunter can take up one animal as its goal, its own or a "
+            "relative's; 0: no quarry"),
+    INT_ROW(quarry_max_cells, 2, 1000, "a quarry is taken up at most this many cells away, "
+            "and lost beyond it"),
+    INT_ROW(pack_flank, 0, 8, "a hunter joining a relative's quarry aims this many cells beyond "
+            "it, on the far side; 0: straight at it"),
+    INT_ROW(quarry_patience, 1, 10000, "ticks a chase may go without coming nearer the quarry, "
+            "with no resolve"),
+    INT_ROW(quarry_patience_span, 0, 10000, "ticks the resolve gene adds at its top to a "
+            "chase's patience"),
+    FLOAT_ROW(pack_bonus, 0, BIG, "better odds against a quarry for each relative on it, most "
+              "from straight across"),
+    FLOAT_ROW(pack_hold, 0, BIG, "share of a quarry's chance to break away from a fight that "
+              "each relative of its attacker on the far side takes"),
+    INT_ROW(pack_cells, 1, 8, "how near its quarry a relative must be to help, in cells"),
 };
 
 int settings_count(void)

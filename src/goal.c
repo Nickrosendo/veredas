@@ -1,5 +1,7 @@
 #include "goal.h"
 
+#include <limits.h> /* INT_MAX */
+
 #include "genome.h"
 #include "route.h"
 
@@ -31,10 +33,93 @@ static bool meal_fresh(const Pool *p, const Creature *c, const Settings *s)
     return c->meal_known && span > 0 && p->now - c->meal_at < (uint32_t)span;
 }
 
+/* The animal a quarry goal of c's points at: its slot if the slot still holds
+ * that animal (the same id), alive and unhurt to death; else NULL. */
+static const Creature *quarry_of(const Pool *p, const Creature *c)
+{
+    int slot = c->aim.quarry_slot;
+    if (slot < 0 || slot >= p->capacity) {
+        return NULL;
+    }
+    const Creature *q = &p->items[slot];
+    return q->alive && q->id == c->aim.quarry_id && q->health > 0.0f ? q : NULL;
+}
+
+/* The quarry hunter c would take up now, into *slot, and the relative it
+ * shares it with into *partner (-1 for its own); false for none. First a
+ * relative's quarry (kinship kin_sense or more), the nearest relative holding
+ * one that it sees (within its herd reach) or hears calling (within
+ * call_reach): pack-mates converge on one animal rather than on the herd's
+ * middle. Else the animal it sees most clearly (Senses.quarry). Draws no
+ * random numbers; ties keep the first found, row by row. */
+static bool quarry_pick(const World *w, const Pool *p, const Creature *c,
+                        const Senses *in, const Settings *s, int *slot,
+                        int *partner)
+{
+    *slot = -1;
+    *partner = -1;
+    if (!s->quarry_goal || !creature_is_hunter(c)) {
+        return false;
+    }
+    int seen_reach = creature_herd_reach(c, p->light, s);
+    int reach = seen_reach > s->call_reach ? seen_reach : s->call_reach;
+    const int32_t *grid = creature_grid(w, c);
+    int best = INT_MAX;
+    for (int dy = -reach; dy <= reach; dy++) {
+        for (int dx = -reach; dx <= reach; dx++) {
+            int o_slot = grid[world_idx(w, c->x + dx, c->y + dy)];
+            if (o_slot < 0) {
+                continue;
+            }
+            const Creature *o = &p->items[o_slot];
+            if (o == c || !o->alive || o->aim.kind != AIM_QUARRY) {
+                continue;
+            }
+            int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+            int d = ax > ay ? ax : ay;
+            bool seen = d <= seen_reach;
+            bool heard = o->calling && d <= s->call_reach;
+            if (d >= best || !(seen || heard)) {
+                continue;
+            }
+            const Creature *q = quarry_of(p, o);
+            /* The kinship last: it is the costly test. */
+            if (q == NULL || q == c || pool_kinship(p, c, q) >= s->family_peace ||
+                pool_kinship(p, c, o) < s->kin_sense) {
+                continue;
+            }
+            best = d;
+            *slot = o->aim.quarry_slot;
+            *partner = o_slot;
+        }
+    }
+    if (*slot >= 0) {
+        return true;
+    }
+    if (in->quarry > 0 && in->quarry <= p->capacity) {
+        *slot = in->quarry - 1;
+        return true;
+    }
+    return false;
+}
+
+/* The cell a quarry goal aims at: the quarry's, or while more than 2 cells
+ * from it, the flank cell beyond it (Aim.flank_x, flank_y). */
+static void quarry_aim(const World *w, const Creature *c, const Creature *q,
+                       int *x, int *y)
+{
+    *x = q->x;
+    *y = q->y;
+    if ((c->aim.flank_x != 0 || c->aim.flank_y != 0) &&
+        goal_cells(w, c, q->x, q->y) > 2) {
+        *x = world_wrap(q->x + c->aim.flank_x, w->w);
+        *y = world_wrap(q->y + c->aim.flank_y, w->h);
+    }
+}
+
 bool goal_target(const World *w, const Pool *p, const Creature *c,
                  const Senses *in, int kind, const Settings *s, int *x, int *y)
 {
-    (void)w;
     switch (kind) {
     case AIM_FOOD:
         if (!meal_fresh(p, c, s)) {
@@ -69,6 +154,15 @@ bool goal_target(const World *w, const Pool *p, const Creature *c,
             return false;
         }
         return route_place(c, p->season, x, y);
+    case AIM_QUARRY: {
+        int slot, partner;
+        if (!quarry_pick(w, p, c, in, s, &slot, &partner)) {
+            return false;
+        }
+        *x = p->items[slot].x;
+        *y = p->items[slot].y;
+        return true;
+    }
     default:
         return false;
     }
@@ -77,7 +171,16 @@ bool goal_target(const World *w, const Pool *p, const Creature *c,
 /* The farthest target a goal of this kind is taken up for. */
 static int max_cells(int kind, const Settings *s)
 {
-    return kind == AIM_SEASON ? s->season_max_cells : s->goal_max_cells;
+    return kind == AIM_SEASON   ? s->season_max_cells
+           : kind == AIM_QUARRY ? s->quarry_max_cells
+                                : s->goal_max_cells;
+}
+
+/* The nearest target a goal of this kind is taken up for is one more than
+ * this. A quarry two cells off is worth chasing; one beside it is struck. */
+static int min_cells(int kind, const Settings *s)
+{
+    return kind == AIM_QUARRY ? 1 : s->goal_min_cells;
 }
 
 void goal_end(Pool *p, Creature *c, int how)
@@ -92,8 +195,46 @@ void goal_end(Pool *p, Creature *c, int how)
     c->aim.kind = AIM_NONE;
 }
 
+/* Sets up c's quarry: which animal, and for a shared one, the flank side:
+ * pack_flank cells beyond the quarry, on the far side from the relative that
+ * holds it, so the two close in from two sides. */
+static void take_quarry(const World *w, Pool *p, Creature *c, const Senses *in,
+                        const Settings *s)
+{
+    int slot, partner;
+    c->aim.quarry_slot = -1;
+    c->aim.quarry_id = 0;
+    c->aim.shared = 0;
+    c->aim.flank_x = 0;
+    c->aim.flank_y = 0;
+    if (!quarry_pick(w, p, c, in, s, &slot, &partner)) {
+        return;
+    }
+    const Creature *q = &p->items[slot];
+    c->aim.quarry_slot = slot;
+    c->aim.quarry_id = q->id;
+    int d = goal_cells(w, c, q->x, q->y);
+    c->aim.quarry_best = (uint16_t)(d < UINT16_MAX ? d : UINT16_MAX);
+    c->aim.quarry_gain_at = p->now;
+    p->quarry_taken++;
+    if (partner < 0) {
+        return;
+    }
+    c->aim.shared = 1;
+    p->quarry_shared++;
+    /* The way from the relative to the quarry, each axis -1, 0 or 1: the
+     * flank cell lies on along it, past the quarry. */
+    const Creature *o = &p->items[partner];
+    int dx = wrapped_delta(o->x, q->x, w->w);
+    int dy = wrapped_delta(o->y, q->y, w->h);
+    int sx = (dx > 0) - (dx < 0), sy = (dy > 0) - (dy < 0);
+    c->aim.flank_x = (int8_t)(sx * s->pack_flank);
+    c->aim.flank_y = (int8_t)(sy * s->pack_flank);
+}
+
 /* Takes up a goal of this kind at (x, y), d steps away. */
-static void take(Pool *p, Creature *c, int kind, int x, int y, int d)
+static void take(const World *w, Pool *p, Creature *c, const Senses *in,
+                 const Settings *s, int kind, int x, int y, int d)
 {
     c->aim.kind = (uint8_t)kind;
     c->aim.to = (Place){.x = x, .y = y, .at = p->now};
@@ -102,6 +243,9 @@ static void take(Pool *p, Creature *c, int kind, int x, int y, int d)
     c->aim.paused = 0;
     if (d >= GOAL_FAR_CELLS) {
         p->aim_far_taken++;
+    }
+    if (kind == AIM_QUARRY) {
+        take_quarry(w, p, c, in, s);
     }
 }
 
@@ -153,7 +297,7 @@ static int best_want(const World *w, const Pool *p, const Creature *c,
             continue;
         }
         int cells = goal_cells(w, c, tx, ty);
-        if (cells <= s->goal_min_cells || cells > max_cells(k, s)) {
+        if (cells <= min_cells(k, s) || cells > max_cells(k, s)) {
             continue;
         }
         best = k;
@@ -171,6 +315,9 @@ static int best_want(const World *w, const Pool *p, const Creature *c,
 static bool arrived(const World *w, Pool *p, Creature *c, const Senses *in,
                     const Settings *s)
 {
+    if (c->aim.kind == AIM_QUARRY) {
+        return false; /* a chase ends with the quarry dead, lost or given up */
+    }
     int d = goal_cells(w, c, c->aim.to.x, c->aim.to.y);
     /* With a relative beside it, it has reached its herd, wherever their
      * middle lies (the herd sense leaves those beside it out of the middle). */
@@ -196,8 +343,16 @@ static bool arrived(const World *w, Pool *p, Creature *c, const Senses *in,
     return true;
 }
 
+/* How long c's chase may go without coming nearer: quarry_patience plus its
+ * resolve gene times quarry_patience_span, rounded down. */
+static int quarry_patience(const Creature *c, const Settings *s)
+{
+    return s->quarry_patience +
+           (int)(c->genome.g[GENE_RESOLVE] * (float)s->quarry_patience_span);
+}
+
 /* Moves the target with what the creature knows now. False when it is gone. */
-static bool refresh(const World *w, const Pool *p, Creature *c,
+static bool refresh(const World *w, Pool *p, Creature *c,
                     const Senses *in, const Settings *s)
 {
     int x, y;
@@ -240,6 +395,31 @@ static bool refresh(const World *w, const Pool *p, Creature *c,
         c->aim.to.x = x;
         c->aim.to.y = y;
         return true;
+    case AIM_QUARRY: {
+        /* Dead, or gone from its slot: the chase is over. Out of reach (it
+         * outran the hunter): lost too. */
+        const Creature *q = quarry_of(p, c);
+        if (q == NULL) {
+            return false;
+        }
+        int d = goal_cells(w, c, q->x, q->y);
+        if (d > s->quarry_max_cells) {
+            return false;
+        }
+        /* Gaining keeps the chase going; not gaining for its patience ends
+         * it: a losing chase is given up, and the hunter is free again. */
+        if (d < c->aim.quarry_best) {
+            c->aim.quarry_best = (uint16_t)d;
+            c->aim.quarry_gain_at = p->now;
+        } else if (p->now - c->aim.quarry_gain_at > (uint32_t)quarry_patience(c, s)) {
+            p->quarry_dropped++;
+            return false;
+        }
+        quarry_aim(w, c, q, &x, &y);
+        c->aim.to.x = x;
+        c->aim.to.y = y;
+        return true;
+    }
     default:
         return false;
     }
@@ -266,8 +446,9 @@ void goal_update(const World *w, Pool *p, int idx, const Senses *in, const Actio
         return;
     }
     bool calm = !urgent(c, in, s);
+    /* Striking its quarry is the chase, not a change of mind. */
     bool busy = a->kind == ACT_SLEEP || a->kind == ACT_MATE ||
-                a->kind == ACT_ATTACK;
+                (a->kind == ACT_ATTACK && c->aim.kind != AIM_QUARRY);
     /* With goal_meal_pause, starving only pauses a goal held: fear still
      * ends it. */
     bool pause = s->goal_meal_pause && !afraid(c, in, s) && starving(in, s);
@@ -276,6 +457,13 @@ void goal_update(const World *w, Pool *p, int idx, const Senses *in, const Actio
         if (!calm && !pause) {
             goal_end(p, c, AIM_END_URGENT);
         } else if (!refresh(w, p, c, in, s)) {
+            /* A quarry that died while chased: counted apart, by no rule. */
+            if (c->aim.kind == AIM_QUARRY && c->aim.quarry_slot >= 0 &&
+                c->aim.quarry_slot < p->capacity) {
+                const Creature *q = &p->items[c->aim.quarry_slot];
+                p->quarry_dead += q->id == c->aim.quarry_id &&
+                                  (!q->alive || q->health <= 0.0f);
+            }
             goal_end(p, c, AIM_END_LOST);
         } else if (arrived(w, p, c, in, s)) {
             /* ended there */
@@ -293,7 +481,7 @@ void goal_update(const World *w, Pool *p, int idx, const Senses *in, const Actio
                                   &y, &d);
             if (other != AIM_NONE) {
                 goal_end(p, c, AIM_END_OTHER);
-                take(p, c, other, x, y, d);
+                take(w, p, c, in, s, other, x, y, d);
             } else if (!(held >= s->goal_take)) {
                 goal_end(p, c, AIM_END_GAVE_UP);
             }
@@ -302,7 +490,14 @@ void goal_update(const World *w, Pool *p, int idx, const Senses *in, const Actio
         int x = 0, y = 0, d = 0;
         int kind = best_want(w, p, c, in, a, s, AIM_NONE, s->goal_take, &x, &y, &d);
         if (kind != AIM_NONE) {
-            take(p, c, kind, x, y, d);
+            take(w, p, c, in, s, kind, x, y, d);
+            if (kind == AIM_QUARRY) {
+                /* Aim at the flank cell from the first tick. */
+                const Creature *q = quarry_of(p, c);
+                if (q != NULL) {
+                    quarry_aim(w, c, q, &c->aim.to.x, &c->aim.to.y);
+                }
+            }
         }
     }
     keep_way(w, c, s);

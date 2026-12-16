@@ -70,6 +70,7 @@ typedef enum {
     GOAL_TO_HOME, /* holding AIM_HOME: going home to sleep */
     GOAL_TO_HERD, /* holding AIM_HERD: going to its herd */
     GOAL_TO_SEASON, /* holding AIM_SEASON: going to this season's place */
+    GOAL_TO_QUARRY, /* holding AIM_QUARRY: chasing one animal */
     GOAL_COUNT
 } Goal;
 

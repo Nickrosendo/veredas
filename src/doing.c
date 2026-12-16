@@ -310,6 +310,20 @@ void doing_text(const Sim *s, const Creature *c, char *out, size_t size)
                                           : "heading to its %s grounds",
                  years_season(s->tick, s->set.ticks_per_year));
         return;
+    case GOAL_TO_QUARRY: {
+        /* Its quarry by name, while its slot still holds it (the id tells). */
+        int q = c->aim.quarry_slot;
+        if (q >= 0 && q < s->pool.capacity && s->pool.items[q].alive &&
+            s->pool.items[q].id == c->aim.quarry_id) {
+            char name[16];
+            name_from_id(s->pool.items[q].id, name, sizeof(name));
+            snprintf(out, size, c->aim.shared ? "hunting %s with its family" : "hunting %s",
+                     name);
+            return;
+        }
+        text = "hunting";
+        break;
+    }
     case GOAL_SEARCH:
         text = "searching for food";
         break;
