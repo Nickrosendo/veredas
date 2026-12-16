@@ -1017,6 +1017,13 @@ static uint64_t hash_creature(uint64_t hash, const Creature *c)
     hash = fnv1a(hash, &c->aim.edge_cells, sizeof(c->aim.edge_cells));
     hash = fnv1a(hash, &c->aim.edge_x, sizeof(c->aim.edge_x));
     hash = fnv1a(hash, &c->aim.edge_y, sizeof(c->aim.edge_y));
+    hash = fnv1a(hash, &c->aim.quarry_id, sizeof(c->aim.quarry_id));
+    hash = fnv1a(hash, &c->aim.quarry_slot, sizeof(c->aim.quarry_slot));
+    hash = fnv1a(hash, &c->aim.shared, sizeof(c->aim.shared));
+    hash = fnv1a(hash, &c->aim.flank_x, sizeof(c->aim.flank_x));
+    hash = fnv1a(hash, &c->aim.flank_y, sizeof(c->aim.flank_y));
+    hash = fnv1a(hash, &c->aim.quarry_best, sizeof(c->aim.quarry_best));
+    hash = fnv1a(hash, &c->aim.quarry_gain_at, sizeof(c->aim.quarry_gain_at));
     /* Place has no padding (three 4-byte numbers), but field by field all
      * the same, so a change to it cannot slip garbage into the hash. */
     for (int k = 0; k < SEASON_COUNT; k++) {

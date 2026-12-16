@@ -51,9 +51,15 @@
 /* This machine's re-pinned for stillness hides and the surprise strike
  * (rules 20, 2026-12-15) from its own test run; GitHub's two read from run
  * 49632226126's log (Linux gcc and clang alike, Windows MSYS2's gcc). */
-#define SAME_WORLD_MATHS 0x28f2b8bc299634b5ULL
-#define SAME_WORLD_MATHS_CI 0x34c4c1f8df137305ULL
-#define SAME_WORLD_MATHS_WINDOWS 0x43ca1a204839d4d3ULL
+/* All three re-pinned for the quarry (rules 21, 2026-12-16): this machine's
+ * from its own test run, GitHub's two read from run 49897781123's log
+ * (Linux gcc and clang alike, Windows MSYS2's gcc). */
+/* This machine's re-pinned for season_inherit_body on (rules 22, 2026-12-16)
+ * from its own test run; GitHub's two stay rules 21's until a run's log gives
+ * them. */
+#define SAME_WORLD_MATHS 0x97384fd83459cf31ULL
+#define SAME_WORLD_MATHS_CI 0xfe91d70c83dd9ee2ULL
+#define SAME_WORLD_MATHS_WINDOWS 0x99ff84f206e2f185ULL
 
 /* Seed 4 at 96 by 54, grown 600 ticks, then 300 ticks compared: rules 7's
  * world, 120 animals growing to 161. The number the machine the numbers were
@@ -88,9 +94,15 @@
 /* This machine's re-pinned for stillness hides and the surprise strike
  * (rules 20, 2026-12-15): 92 animals falling to 90; rules 19's was
  * 0x7523c60a17b7afb2. GitHub's two read from run 49632226126's log. */
-#define SEED_4_96X54 0x341095b87f05320aULL
-#define SEED_4_96X54_CI 0x965839075506d3dbULL
-#define SEED_4_96X54_WINDOWS 0x3bd1a7a532be2e77ULL
+/* This machine's re-pinned for the quarry (rules 21, 2026-12-15): 83 animals
+ * growing to 101; rules 20's was 0x341095b87f05320a. GitHub's two read from
+ * run 49897781123's log. */
+/* This machine's re-pinned for season_inherit_body on (rules 22, 2026-12-16):
+ * 83 animals growing to 101; rules 21's was 0x1b4026acc999bdbd. GitHub's two
+ * stay rules 21's until a run's log gives them. */
+#define SEED_4_96X54 0x5302058010e7501bULL
+#define SEED_4_96X54_CI 0x1aecb43504f59115ULL
+#define SEED_4_96X54_WINDOWS 0x6bb854d31e0a8a1eULL
 
 /* Re-pinned for rules 15 (hunters that smell prey and about 1,000 animals,
  * 2026-12-08): 73 animals growing to 100 on every machine. This machine's

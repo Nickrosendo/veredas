@@ -127,10 +127,16 @@ static const char *GOAL_NAME[GOAL_COUNT] = {"rest", "sleep", "fight", "hit",
 #if VEREDAS_RULES >= 19
                                             "to_season",
 #endif
+#if VEREDAS_RULES >= 21
+                                            "to_quarry",
+#endif
 };
 static const char *AIM_NAME[AIM_KINDS] = {"none", "food", "home", "herd",
 #if VEREDAS_RULES >= 19
                                           "season",
+#endif
+#if VEREDAS_RULES >= 21
+                                          "quarry",
 #endif
 };
 static const char *END_NAME[AIM_END_COUNT] = {"arrived", "gave_up", "other", "time",

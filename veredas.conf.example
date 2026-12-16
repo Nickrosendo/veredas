@@ -749,8 +749,8 @@ keep_leftover_step = 1
 # 1: a creature takes up a goal its brain wants (food it remembers, home, its herd) and holds it; 0: none (0 to 1)
 held_goal = 1
 
-# which goal kinds may be taken up: 1 food it remembers, 2 home, 4 its herd, 8 this season's place, added together (0 to 15)
-goal_kinds = 15
+# which goal kinds may be taken up: 1 food it remembers, 2 home, 4 its herd, 8 this season's place, 16 a hunter's quarry, added together (0 to 31)
+goal_kinds = 31
 
 # 1: founders' goal hidden values start with only the instinct's weights, no random ones (0 to 1)
 clean_goal_hidden = 1
@@ -839,3 +839,27 @@ founder_stealth_high = 1
 
 # better odds for a strike at an animal that is not afraid, like gang_bonus (0 to 1e+06)
 surprise_bonus = 1
+
+# 1: a hunter can take up one animal as its goal, its own or a relative's; 0: no quarry (0 to 1)
+quarry_goal = 1
+
+# a quarry is taken up at most this many cells away, and lost beyond it (2 to 1000)
+quarry_max_cells = 12
+
+# a hunter joining a relative's quarry aims this many cells beyond it, on the far side; 0: straight at it (0 to 8)
+pack_flank = 0
+
+# ticks a chase may go without coming nearer the quarry, with no resolve (1 to 10000)
+quarry_patience = 6
+
+# ticks the resolve gene adds at its top to a chase's patience (0 to 10000)
+quarry_patience_span = 12
+
+# better odds against a quarry for each relative on it, most from straight across (0 to 1e+06)
+pack_bonus = 0.5
+
+# share of a quarry's chance to break away from a fight that each relative of its attacker on the far side takes (0 to 1e+06)
+pack_hold = 1
+
+# how near its quarry a relative must be to help, in cells (1 to 8)
+pack_cells = 3

@@ -124,12 +124,16 @@
  * (rules 19, 2026-12-13); then stillness hides and the surprise strike:
  * the stealth gene, each animal's pace, a strike at an unaware animal
  * landing more often (rules 20, 2026-12-15; this machine's value from its
- * own test run, GitHub's read from run 49632226126's log). Rules 21
- * (season_inherit_body on, 2026-12-16) leaves it and every other pin as they
- * were: in these short test worlds no sea young of a land mother grows up,
- * which is all the rule acts on.
+ * own test run, GitHub's read from run 49632226126's log).
  */
-#define SEED_7_AFTER_500 0x28f2b8bc299634b5ULL
+/* Then the quarry: a hunter's goal of one animal, shared by relatives (rules
+ * 21, 2026-12-15; this machine's value from its own test run, GitHub's read
+ * from run 49897781123's log). Then season_inherit_body on (rules 22,
+ * 2026-12-16): on rules 20 it left every pin as it was, but with the quarry a
+ * sea young of a land mother grows up within these 500 steps (this machine's
+ * value from its own test run, GitHub's still rules 21's until a run's log
+ * gives it; rules 21's was 0x852668814a116edb). */
+#define SEED_7_AFTER_500 0x97384fd83459cf31ULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
  * (found 2026-11-19: the runner image changed, and the old code's pin failed
@@ -161,8 +165,9 @@
  * 49075821707's log (gcc). For rules 19 (the season routes, 2026-12-15) read
  * from GitHub run 49528200174's log (gcc and clang alike). For rules 20
  * (stillness hides and the surprise strike, 2026-12-15) read from GitHub run
- * 49632226126's log (gcc and clang alike). */
-#define SEED_7_AFTER_500_CI 0x34c4c1f8df137305ULL
+ * 49632226126's log (gcc and clang alike). For rules 21 (the quarry,
+ * 2026-12-16) read from GitHub run 49897781123's log (gcc and clang alike). */
+#define SEED_7_AFTER_500_CI 0xfe91d70c83dd9ee2ULL
 
 /* One creature in a bare 16x16 world with the scripted brain, resting for a
  * tick, calling or not. Returns the energy it has left. */
@@ -234,7 +239,7 @@ static void test_same_seed_same_checksum(void)
      * value above changes how worlds unfold, so old world codes would replay
      * wrong: raise VEREDAS_RULES (sim.h) in the same commit, and this number with
      * it. Checked on every platform, since it is the rule, not the maths. */
-    CHECK(VEREDAS_RULES == 21);
+    CHECK(VEREDAS_RULES == 22);
     sim_free(&a);
     sim_free(&b);
 }

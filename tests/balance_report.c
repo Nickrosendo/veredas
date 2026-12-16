@@ -1382,6 +1382,12 @@ static void print_tactics(const Sim *s, const Report *rep)
            alive[0] ? gene[0] / alive[0] : 0.0, alive[0] ? pace[0] / alive[0] : 0.0,
            alive[1] ? gene[1] / alive[1] : 0.0, alive[1] ? pace[1] / alive[1] : 0.0,
            opens, stalks);
+    /* QUARRY (rules 21): quarries taken up over the whole run, how many of
+     * them shared from a relative, and how many died while chased. */
+    printf("QUARRY taken %u shared %u dead %u dropped %u pack_strikes %u pack_help %.1f pack_holds %u\n",
+           s->pool.quarry_taken, s->pool.quarry_shared, s->pool.quarry_dead,
+           s->pool.quarry_dropped, s->pool.pack_strikes, s->pool.pack_help,
+           s->pool.pack_holds);
     /* FAMILIES: for each tactic, how many families held it at some check. */
     printf("FAMILIES %llu", (unsigned long long)s->seed);
     for (int k = 0; k < TACTIC_COUNT; k++) {

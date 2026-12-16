@@ -755,7 +755,7 @@ typedef struct {
      * own places at sea instead of being drawn to her pastures, which it cannot
      * reach. Flyers count with walkers: they feed and land on the same ground
      * (2026-12-16). 0: it takes them whatever its body (the rule before,
-     * 2026-12-15). On by default since rules 21 (2026-12-16). */
+     * 2026-12-15). On by default since rules 22 (2026-12-16). */
     int season_inherit_body;
     int feed_window;
     int season_max_cells;
@@ -796,6 +796,40 @@ typedef struct {
      * unaware the target is: 1 - its fear or its remembered attack,
      * whichever is higher. 0: no surprise. */
     float surprise_bonus;
+    /* The quarry (the hunters that think plan, designs S3, P2 and P3; rules
+     * 21; goal.c). quarry_goal 1: a hunter can take up one animal as its goal
+     * (AIM_QUARRY), the one it sees most clearly, or the quarry of a relative
+     * it sees or hears calling, from 2 to quarry_max_cells cells away, and
+     * loses it beyond that; 0: no quarry. A hunter joining a relative's quarry
+     * aims first at the cell pack_flank cells beyond it, on the far side from
+     * that relative, until within 2 cells of the quarry (0: straight at it,
+     * the default: on seeds 1-5 the flank at 2 gave fewer pack kills, 0.2 %
+     * of hunters' kills against 1.1 % straight, and less hunting).
+     * Whether to want a quarry is a brain's want like any goal's: founders
+     * get an instinct for it (hungry, prey smelled near), and nothing about
+     * how to close in. */
+    int quarry_goal;
+    int quarry_max_cells;
+    int pack_flank;
+    /* Giving up a losing chase (rules 21): a hunter that has not come nearer
+     * its quarry for quarry_patience ticks, plus its resolve gene times
+     * quarry_patience_span, gives it up. */
+    int quarry_patience;
+    int quarry_patience_span;
+    /* The quarry's notice split (rules 21): a strike at an animal gets
+     * pack_bonus times the pack's help (creature_pack_help) added to the
+     * attacker's side of the odds, as gang_bonus is for each other attacker:
+     * most from a relative on the quarry straight across, none from one on
+     * the same side. Whether hunters come at a quarry from two sides is left
+     * to their brains: this only makes it pay. */
+    float pack_bonus;
+    /* The escape cut (rules 21): a quarry in a fight trying to break away
+     * keeps 1 - pack_hold * help of its chance (help as for pack_bonus), so a
+     * relative of its attacker on the far side stops it getting away and
+     * gives the pack time to close. */
+    float pack_hold;
+    /* How near the target a relative on it must be to help: cells. */
+    int pack_cells;
 } Settings;
 
 Settings settings_default(void);

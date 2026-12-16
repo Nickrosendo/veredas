@@ -115,10 +115,12 @@ typedef struct Sim {
  * so worlds from it carry 17). 19: the season routes (route.h). */
 /* 20: stillness hides (the stealth gene and pace) and the surprise strike
  * (the hunters that think plan, first slice). */
-/* 21: a sea young of a land mother, or a land young of a sea mother, does not
+/* 21: the quarry: a hunter's goal of one animal, shared by relatives, with
+ * a flank (the hunters that think plan, second slice). */
+/* 22: a sea young of a land mother, or a land young of a sea mother, does not
  * take her season places (season_inherit_body on by default, the sea founders
  * study, 2026-12-15/16). */
-#define VEREDAS_RULES 21
+#define VEREDAS_RULES 22
 
 /* Allocates a w by h world and a creature pool, opens the brain named in
  * set and builds the world from seed. False if the size or the pool

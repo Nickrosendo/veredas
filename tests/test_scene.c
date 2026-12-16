@@ -39,8 +39,11 @@ static void test_drawing_changes_nothing(void)
 {
     Settings set = day_settings();
     Sim plain, drawn;
-    CHECK(sim_init(&plain, &set, 3, 64, 32));
-    CHECK(sim_init(&drawn, &set, 3, 64, 32));
+    /* Seed 7: a small world with fights in its first 2,000 ticks (rules 21,
+     * 2026-12-15: seed 3's had 2 slot-ticks in a fight with the quarry off
+     * and none with it on; seed 7's 117). */
+    CHECK(sim_init(&plain, &set, 7, 64, 32));
+    CHECK(sim_init(&drawn, &set, 7, 64, 32));
     Scene sc;
     CHECK(scene_init(&sc, &drawn));
     Canvas c;
@@ -612,10 +615,11 @@ static void test_known_world_pixels(void)
          * routes (rules 19, 2026-12-13), and fear passed on only by a
          * relative seen running: another world; no drawing file changed.
          * Stillness hides and the surprise strike (rules 20, 2026-12-15):
-         * another world; no drawing file changed. */
+         * another world; no drawing file changed. The quarry (rules 21,
+         * 2026-12-15): another world; no drawing file changed. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0x3769efd45717e2deu, 0x51576797babfb504u,
-            0xc9f3cec2066a65e2u, 0x5aa7f1c8d421c1du,
+            0x1801fa3566a33c3u, 0xcdf323a1c6a49b38u,
+            0xccc6c13bc06fd4ebu, 0xa8b3c6c4b5b0cf35u,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1705,9 +1709,9 @@ static void test_underwater_pixels(void)
      * drawing file changed. The season routes (rules 19, 2026-12-13):
      * another world; no drawing file changed. Stillness hides and the
      * surprise strike (rules 20, 2026-12-15): another world; no drawing file
-     * changed. */
+     * changed. The quarry (rules 21): another world; no drawing file changed. */
     static const uint64_t EXPECTED[3] = {
-        0xadfc585ed74a7ab4u, 0x634d830bc0a90b2du, 0xef2e3c102c8160du,
+        0x268f94a80866d6cdu, 0x523f0294e60bfac3u, 0xa5952058890bda11u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -3034,9 +3038,10 @@ static void test_sky_pixels(void)
      * (rules 18, 2026-12-13): another world; no drawing file changed. The
      * season routes (rules 19, 2026-12-13): another world; no drawing file
      * changed. Stillness hides and the surprise strike (rules 20,
-     * 2026-12-15): another world; no drawing file changed. */
+     * 2026-12-15): another world; no drawing file changed. The quarry (rules
+     * 21): another world; no drawing file changed. */
     static const uint64_t EXPECTED[3] = {
-        0x50f20e23d2bd3491u, 0x2b068d2179a363c5u, 0x92014fa4c6404a16u,
+        0x15715d850248a936u, 0xb3fdb94093a9be3du, 0x10839a1ca6b2c3d3u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
