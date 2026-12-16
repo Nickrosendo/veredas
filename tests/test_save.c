@@ -808,7 +808,7 @@ static void test_layout_is_as_documented(void)
         return;
     }
     CHECK(memcmp(t.bytes, "VEREDASV", 8) == 0);
-    CHECK(get_le32(t.bytes + OFF_VERSION) == 51);
+    CHECK(get_le32(t.bytes + OFF_VERSION) == 52);
     CHECK(get_le32(t.bytes + OFF_CONTENT) == 0);
     CHECK(get_le32(t.bytes + OFF_WIDTH) == 8);
     CHECK(get_le32(t.bytes + OFF_HEIGHT) == 8);
@@ -1396,7 +1396,7 @@ static void test_older_versions_refused(void)
             char named[32];
             snprintf(named, sizeof(named), "save version %u", (unsigned)version);
             CHECK(strstr(err, named) != NULL);
-            CHECK(strstr(err, "reads only version 51") != NULL);
+            CHECK(strstr(err, "reads only version 52") != NULL);
         }
         free(mem);
     }

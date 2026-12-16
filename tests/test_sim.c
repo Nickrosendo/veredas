@@ -124,7 +124,10 @@
  * (rules 19, 2026-12-13); then stillness hides and the surprise strike:
  * the stealth gene, each animal's pace, a strike at an unaware animal
  * landing more often (rules 20, 2026-12-15; this machine's value from its
- * own test run, GitHub's read from run 49632226126's log).
+ * own test run, GitHub's read from run 49632226126's log). Rules 21
+ * (season_inherit_body on, 2026-12-16) leaves it and every other pin as they
+ * were: in these short test worlds no sea young of a land mother grows up,
+ * which is all the rule acts on.
  */
 #define SEED_7_AFTER_500 0x28f2b8bc299634b5ULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
@@ -231,7 +234,7 @@ static void test_same_seed_same_checksum(void)
      * value above changes how worlds unfold, so old world codes would replay
      * wrong: raise VEREDAS_RULES (sim.h) in the same commit, and this number with
      * it. Checked on every platform, since it is the rule, not the maths. */
-    CHECK(VEREDAS_RULES == 20);
+    CHECK(VEREDAS_RULES == 21);
     sim_free(&a);
     sim_free(&b);
 }

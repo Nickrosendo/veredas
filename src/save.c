@@ -114,7 +114,8 @@ _Static_assert(sizeof(SAVE_MAGIC_OLD) == SAVE_MAGIC_LEN + 1, "old save marker le
 /* 51: stillness hides and the surprise strike (rules 20): the stealth gene, so
  * longer genomes; each creature's pace; five settings; the tactic watch's
  * stalk counts and its eleventh tactic. */
-#define SAVE_VERSION 51u
+/* 52: season_inherit_body, one setting (rules 21). */
+#define SAVE_VERSION 52u
 
 /* No value in a healthy world comes near this. Bounding them keeps sums
  * from reaching infinity, and float-to-int conversions defined. */

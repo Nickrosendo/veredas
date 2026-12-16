@@ -802,7 +802,7 @@ season_routes = 1
 season_inherit = 1
 
 # 1: a sea-bodied young one of a land mother, or a land one of a sea mother, does not take her season places; 0: any young one (0 to 1)
-season_inherit_body = 0
+season_inherit_body = 1
 
 # ticks the feeding rate that picks a season's place is averaged over (1 to 10000)
 feed_window = 20

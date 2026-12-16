@@ -314,13 +314,6 @@ goal:
 $(OUT)/goal_report$(EXE): tests/goal_report.c $(LIB_OBJ)
 	$(CC) $(CFLAGS) -MMD -MP $< $(LIB_OBJ) -o $@ $(LDLIBS)
 
-# Throwaway: why lone sea-line founders do not breed (2026-12-15).
-founder:
-	$(MAKE) MODE=release $(RELEASE_OUT)/founder_probe
-
-$(OUT)/founder_probe$(EXE): tests/founder_probe.c $(LIB_OBJ)
-	$(CC) $(CFLAGS) -MMD -MP $< $(LIB_OBJ) -o $@ $(LDLIBS)
-
 # Where make install puts things: PREFIX is the usual setting, and DESTDIR
 # (empty unless a packager sets it) goes in front of it, to build a package
 # without touching the real system.

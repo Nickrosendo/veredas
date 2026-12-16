@@ -755,7 +755,7 @@ typedef struct {
      * own places at sea instead of being drawn to her pastures, which it cannot
      * reach. Flyers count with walkers: they feed and land on the same ground
      * (2026-12-16). 0: it takes them whatever its body (the rule before,
-     * 2026-12-15). */
+     * 2026-12-15). On by default since rules 21 (2026-12-16). */
     int season_inherit_body;
     int feed_window;
     int season_max_cells;

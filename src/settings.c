@@ -419,7 +419,7 @@ Settings settings_default(void)
         .founder_resolve_high = 1.0f,
         .season_routes = 1,
         .season_inherit = 1,
-        .season_inherit_body = 0,
+        .season_inherit_body = 1,
         .feed_window = 20,
         .season_max_cells = 48,
         .season_near = 5,
