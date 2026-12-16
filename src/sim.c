@@ -133,6 +133,11 @@ static void founder_genome(Sim *s, Genome *g)
          * children's resolve drifts from there like any trait. */
         g->g[GENE_RESOLVE] = founder_resolve(&s->set, g->g[GENE_RESOLVE]);
     }
+    /* Founders' stealth spread from 0 to founder_stealth_high (rules 20): its
+     * random 0..1 scaled, so no extra number is drawn. With or without the
+     * instinct: nothing tells a founder to creep, only how much stillness
+     * would hide it. */
+    g->g[GENE_STEALTH] *= s->set.founder_stealth_high;
 }
 
 /* Places one random creature wherever its body can live (the floor's top-up).
@@ -504,6 +509,7 @@ static void take_turn(Sim *s, int idx)
     }
     int child = creature_act(&s->world, &s->pool, idx, c->current, &s->set,
                              &s->rng);
+    creature_note_pace(c, &s->set); /* after the act: what it did this tick */
     if (child >= 0) {
         const Creature *born = &s->pool.items[child];
         s->brain.on_birth(&s->brain, born->id, &born->genome);
@@ -1026,6 +1032,7 @@ static uint64_t hash_creature(uint64_t hash, const Creature *c)
     hash = fnv1a(hash, &c->season_best.at, sizeof(c->season_best.at));
     hash = fnv1a(hash, &c->season_best_rate, sizeof(c->season_best_rate));
     hash = fnv1a(hash, &c->feed_rate, sizeof(c->feed_rate));
+    hash = fnv1a(hash, &c->pace, sizeof(c->pace));
     hash = fnv1a(hash, &c->fish_meal_at, sizeof(c->fish_meal_at));
     hash = fnv1a(hash, &c->fish_fed, sizeof(c->fish_fed));
     hash = fnv1a(hash, &c->sleep_ticks, sizeof(c->sleep_ticks));

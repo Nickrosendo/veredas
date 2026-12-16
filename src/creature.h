@@ -304,6 +304,12 @@ typedef struct {
     Place season_best;
     float season_best_rate;
     float feed_rate;
+    /* How much it has been walking lately (rules 20): moves 1/pace_rate of
+     * the way towards 1 on a tick it chose to walk (ACT_MOVE) and towards 0
+     * on any other, so about the share of its last eight ticks spent walking.
+     * With stillness_hides, a low pace hides it by its stealth gene
+     * (sight_reach). Saved and hashed. */
+    float pace;
     /* The low 32 bits of the tick of its last fish meal, meaningful once
      * fish_fed is 1. For a while after it (fish_fear_ticks) the fish around it
      * slide away (fish.h). Saved and hashed. */
@@ -774,6 +780,20 @@ float sight_reach(const Creature *seen, int seen_cell, const World *w,
 /* How far c senses its relatives now (SENSE_HERD_, brain.h): as far as its
  * views see at this light, herd_cells at most; 0 with the herd sense off. */
 int creature_herd_reach(const Creature *c, float light, const Settings *s);
+/* Whether any of c's herd (of its family line or looking like it, on its side
+ * of the shoreline) is within its herd reach now: the herd sense's own test.
+ * The tactic watch's "alone" (tactics.h) is the answer false. */
+bool creature_has_herd_mate(const World *w, const Pool *p, const Creature *c,
+                            const Settings *s);
+/* How much keeping still hides c now (stillness_hides): the share of the
+ * clarity it is seen with, 1 - stealth * (1 - pace); 1 with the setting off. */
+float creature_stillness(const Creature *c, const Settings *s);
+/* After c's tick: its pace moves pace_rate of the way towards 1 if the action
+ * it is doing is a walk, towards 0 otherwise. */
+void creature_note_pace(Creature *c, const Settings *s);
+/* How unaware c is of danger: 1 - its fear or its remembered attack,
+ * whichever is higher. 1 for an animal with neither (the surprise strike). */
+float creature_unaware(const Creature *c);
 
 /* How many ticks c remembers a good meal's place: its place-memory gene times
  * place_memory_max, rounded. 0 means no memory at all. */
@@ -795,6 +815,9 @@ float attack_chance(float a, float t, float k);
  * sizes are enormously far apart. Asks nothing about who is related to whom. */
 float attack_odds(float a, float t, float k, int others_recently,
                   float gang_bonus);
+/* The same odds with a weight already summed for the attacker's side: 1 for a
+ * lone strike, 1 + others * gang_bonus with others, plus any surprise. */
+float attack_odds_weighted(float a, float t, float k, float weight);
 /* How many different creatures other than attacker have hit target within the
  * last window ticks. A hit exactly window ticks ago still counts. */
 int creature_others_recently(const Creature *target, uint32_t attacker,

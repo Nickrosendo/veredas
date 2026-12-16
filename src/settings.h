@@ -496,6 +496,17 @@ typedef struct {
     float tactic_lift;
     int tactic_min;
     float tactic_useful;
+    /* The hunter tactics' own minimum (night, pack, strays, stalk): kills of
+     * the last year or so. tactic_min's 10 was set for worlds of about 2,000
+     * animals; at about 1,000 a hunter family makes 1 to 9 kills a year, so
+     * no family could reach it (the hunters that think plan, section 1.7).
+     * 3 since 2026-12-15, fixed before any run that judges it. */
+    int tactic_min_kills;
+    /* What "alone" means for the strays tactic and its chance level. 1: no
+     * herd-mate within the victim's herd sense (creature_has_herd_mate), since
+     * 2026-12-15; 0: no relative within KIN_NEAR (3) cells, as before, which
+     * nine in ten plant-eaters were once herds held together over 5 to 16. */
+    int tactic_alone_herd;
     /* The body size from which a creature counts as a giant: crossing it is an
      * event in its story. 6 is where it is drawn three tiles wide. Only the story
      * reads it. */
@@ -765,6 +776,26 @@ typedef struct {
      * open; its goal senses point along the edge. 0: they point straight at
      * the target, as before. */
     int goal_way;
+    /* Stillness hides (the hunters that think plan, design S1; rules 20).
+     * 1: a creature is seen 1 - stealth * (1 - pace) as clearly as its
+     * distance, the light and its colour allow (sight_reach), so one that
+     * keeps still is seen less, hunter or prey; its stealth gene costs
+     * stealth_upkeep at its top. 0: stealth hides nothing and costs nothing.
+     * pace_rate: how far a creature's pace moves each tick towards 1 (it
+     * chose to walk) or 0 (anything else): 1/8, so pace is about the share of
+     * its last eight ticks spent walking. Founders are born with a stealth
+     * gene spread evenly from 0 to founder_stealth_high; nothing tells them
+     * to creep, so creeping is learned or selected. */
+    int stillness_hides;
+    float pace_rate;
+    float stealth_upkeep;
+    float founder_stealth_high;
+    /* The surprise strike (design S2; rules 20): a strike at an animal that
+     * is not afraid gets surprise_bonus added to the attacker's side of the
+     * odds, as gang_bonus is for each other recent attacker, times how
+     * unaware the target is: 1 - its fear or its remembered attack,
+     * whichever is higher. 0: no surprise. */
+    float surprise_bonus;
 } Settings;
 
 Settings settings_default(void);

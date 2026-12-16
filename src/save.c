@@ -109,7 +109,12 @@ _Static_assert(sizeof(SAVE_MAGIC_OLD) == SAVE_MAGIC_LEN + 1, "old save marker le
  * more sense, hidden value and output, so longer genomes; each creature's
  * season places, its best place this season, its feeding rate and its goal's
  * way round water and rock; nine settings. */
-#define SAVE_VERSION 49u
+/* 50: two settings for the tactic watch (the hunters that think plan): the
+ * hunter tactics' own kill minimum and what "alone" means. No world changes. */
+/* 51: stillness hides and the surprise strike (rules 20): the stealth gene, so
+ * longer genomes; each creature's pace; five settings; the tactic watch's
+ * stalk counts and its eleventh tactic. */
+#define SAVE_VERSION 51u
 
 /* No value in a healthy world comes near this. Bounding them keeps sums
  * from reaching infinity, and float-to-int conversions defined. */
@@ -459,6 +464,7 @@ static void put_creature(Writer *w, const Creature *c)
     put_place(w, &c->season_best);
     put_float(w, c->season_best_rate);
     put_float(w, c->feed_rate);
+    put_float(w, c->pace);
     put_u32(w, c->fish_meal_at);
     put_bytes(w, &c->fish_fed, 1);
     put_u16(w, c->sleep_ticks);
@@ -555,6 +561,8 @@ static const size_t FAMILY_COUNTS[] = {
     offsetof(TacticFamily, other_decisions),
     offsetof(TacticFamily, other_kin),
     offsetof(TacticFamily, young),
+    offsetof(TacticFamily, opens),
+    offsetof(TacticFamily, opens_stalk),
 };
 enum { FAMILY_COUNT_N = sizeof(FAMILY_COUNTS) / sizeof(FAMILY_COUNTS[0]) };
 
@@ -1204,6 +1212,7 @@ static void get_creature(Reader *r, Creature *c, const Settings *set,
     places_ok = get_place(r, w, &c->season_best) && places_ok;
     c->season_best_rate = get_float(r, 0.0f, FLOAT_LIMIT);
     c->feed_rate = get_float(r, 0.0f, FLOAT_LIMIT);
+    c->pace = get_float(r, 0.0f, 1.0f);
     c->fish_meal_at = get_u32(r);
     c->fish_fed = get_byte(r);
     /* A goal is one of the kinds, at a place on the map, its way along an

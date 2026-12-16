@@ -409,7 +409,8 @@ float creature_upkeep_cost(const Creature *c, const Settings *s)
            s->night_eye_upkeep * c->genome.g[GENE_NIGHT_EYES] +
            s->learn_upkeep * c->genome.g[GENE_LEARN] +
            s->place_memory_upkeep * c->genome.g[GENE_PLACE_MEMORY] +
-           s->wings_upkeep * c->genome.g[GENE_WINGS];
+           s->wings_upkeep * c->genome.g[GENE_WINGS] +
+           (s->stillness_hides ? s->stealth_upkeep * c->genome.g[GENE_STEALTH] : 0.0f);
 }
 
 int creature_place_span(const Creature *c, const Settings *s)
@@ -495,13 +496,36 @@ float sight_reach(const Creature *seen, int seen_cell, const World *w,
 {
     int region = climate_region(w, seen_cell, s);
     /* REGION_NONE is -1: used as an array index it would read outside the
-     * table of colours, with nothing to stop it. */
+     * table of colours, with nothing to stop it. Keeping still hides on any
+     * ground, so it is worked out first. */
+    float still = creature_stillness(seen, s);
     if (region == REGION_NONE) {
-        return 1.0f;
+        return still;
     }
     float apart = hue_distance(seen->genome.g[GENE_HUE], climate_region_hue(region));
     float match = 1.0f - apart / s->camouflage_width;
-    return match > 0.0f ? 1.0f - s->camouflage * match : 1.0f;
+    return still * (match > 0.0f ? 1.0f - s->camouflage * match : 1.0f);
+}
+
+float creature_stillness(const Creature *c, const Settings *s)
+{
+    if (!s->stillness_hides) {
+        return 1.0f;
+    }
+    return 1.0f - c->genome.g[GENE_STEALTH] * (1.0f - c->pace);
+}
+
+void creature_note_pace(Creature *c, const Settings *s)
+{
+    /* A bool used as a number is 0 or 1: the walk is 1, anything else 0. */
+    float walking = (float)(c->current.kind == ACT_MOVE);
+    c->pace += s->pace_rate * (walking - c->pace);
+}
+
+float creature_unaware(const Creature *c)
+{
+    float worst = c->fear > c->danger ? c->fear : c->danger;
+    return clamp01(1.0f - worst);
 }
 
 int creature_crowd(const World *w, const Creature *c, int radius)
@@ -546,6 +570,11 @@ float attack_chance(float a, float t, float k)
 float attack_odds(float a, float t, float k, int others_recently,
                   float gang_bonus)
 {
+    return attack_odds_weighted(a, t, k, 1.0f + (float)others_recently * gang_bonus);
+}
+
+float attack_odds_weighted(float a, float t, float k, float weight)
+{
     /* a^k / (a^k + t^k), divided through by a^k. Raising the ratio instead of
      * each size keeps this a real number for sizes far apart: 1000000^16
      * overflows a float to infinity, and infinity / infinity is NaN, which a
@@ -554,7 +583,6 @@ float attack_odds(float a, float t, float k, int others_recently,
     if (a > 0.0f || t > 0.0f) { /* both 0 would divide 0 by 0: then, even odds */
         t_over_a = powf(t / a, k);
     }
-    float weight = 1.0f + (float)others_recently * gang_bonus;
     return weight / (weight + t_over_a);
 }
 
@@ -1311,6 +1339,35 @@ int creature_herd_reach(const Creature *c, float light, const Settings *s)
     return reach < s->herd_cells ? reach : s->herd_cells;
 }
 
+/* Whether o is one of c's herd: alive, on the same side of the shoreline (wet:
+ * whether c stands in water), and of its family line or looking like it. The
+ * cheap test first: a few body genes against the whole genome; || skips the
+ * kinship when the body already says yes. */
+static bool is_herd_mate(const World *w, const Pool *p, const Creature *c,
+                         const Creature *o, bool wet, const Settings *s)
+{
+    return o != c && o->alive && in_water(w, o->x, o->y) == wet &&
+           (genome_body_likeness(&c->genome, &o->genome) >= s->herd_alike ||
+            pool_kinship(p, c, o) >= s->herd_kin);
+}
+
+bool creature_has_herd_mate(const World *w, const Pool *p, const Creature *c,
+                            const Settings *s)
+{
+    int reach = creature_herd_reach(c, p->light, s);
+    const int32_t *grid = creature_grid(w, c);
+    bool wet = in_water(w, c->x, c->y);
+    for (int dy = -reach; dy <= reach; dy++) {
+        for (int dx = -reach; dx <= reach; dx++) {
+            int slot = grid[world_idx(w, c->x + dx, c->y + dy)];
+            if (slot >= 0 && is_herd_mate(w, p, c, &p->items[slot], wet, s)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 /* The SENSE_HERD_ senses (brain.h), and the fear of a relative seen running
  * (herd_fear_share): one look over the square around c on its own grid. */
 static void sense_herd(const World *w, const Pool *p, const Creature *c,
@@ -1342,12 +1399,8 @@ static void sense_herd(const World *w, const Pool *p, const Creature *c,
                 continue;
             }
             const Creature *o = &p->items[slot];
-            /* o == c only on a map smaller than the square, wrapped round.
-             * One of its herd: of its family line, or looking like it (the
-             * cheap test first: a few body genes against the whole genome). */
-            if (o == c || !o->alive || in_water(w, o->x, o->y) != wet ||
-                (genome_body_likeness(&c->genome, &o->genome) < s->herd_alike &&
-                 pool_kinship(p, c, o) < s->herd_kin)) {
+            /* o == c only on a map smaller than the square, wrapped round. */
+            if (!is_herd_mate(w, p, c, o, wet, s)) {
                 continue;
             }
             seen++;
@@ -1965,8 +2018,13 @@ static int strike(const World *w, Pool *p, int idx, int slot, const Settings *s,
     p->dive_aimed_land += dive_at_walker;
     float a = creature_size(c, s);
     int others = creature_others_recently(target, c->id, p->now, s->gang_window);
-    float chance = attack_odds(a, creature_size(target, s), s->attack_steepness,
-                               others, s->gang_bonus) * share;
+    /* The surprise strike (rules 20): an animal that is not afraid, of a
+     * hunter it sees or of an attack it noticed, is caught off guard. Read
+     * before the hit, which frightens it. */
+    float unaware = creature_unaware(target);
+    float weight = 1.0f + (float)others * s->gang_bonus + s->surprise_bonus * unaware;
+    float chance = attack_odds_weighted(a, creature_size(target, s), s->attack_steepness,
+                                        weight) * share;
     /* The confusion effect (2026-12-13): relatives close round the target
      * (kin_share_around, what a hunter sees as VIEW_ALONE) make it harder to
      * single out and strike; one alone, a straggler or one at the edge of
@@ -2029,7 +2087,7 @@ static int strike(const World *w, Pool *p, int idx, int slot, const Settings *s,
         }
         if (chosen) {
             tactics_note_hit(p->tactics, w, p, c, target, target->health <= 0.0f,
-                             s);
+                             unaware, s);
         }
         note_hit(target, c->id, p->now);
         creature_wake(target);

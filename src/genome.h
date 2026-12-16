@@ -55,6 +55,12 @@ enum {
      * grows with it. No upkeep, like GENE_STEADY: a resolute animal walks past
      * food and into trouble, a fickle one never gets anywhere. */
     GENE_RESOLVE,
+    /* How much keeping still hides it (the hunters that think plan, design
+     * S1; stillness_hides): anyone looking sees it 1 - stealth * (1 - pace)
+     * as clearly as they otherwise would, where pace is the share of its last
+     * few ticks it chose to walk (Creature.pace). For hunters that creep and
+     * prey that freeze alike. Costs upkeep (stealth_upkeep). */
+    GENE_STEALTH,
     GENE_TRAITS
 };
 

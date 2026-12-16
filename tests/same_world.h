@@ -48,9 +48,12 @@
  * re-pinned for the season routes (rules 19, 2026-12-13) from its own test
  * run; GitHub's two read from run 49528200174's log (Linux gcc and clang
  * alike, Windows MSYS2's gcc). */
-#define SAME_WORLD_MATHS 0x87b3dbe7a27e3ab5ULL
-#define SAME_WORLD_MATHS_CI 0xcb7ea3c49c11f1c8ULL
-#define SAME_WORLD_MATHS_WINDOWS 0xb1868eb8bea86372ULL
+/* This machine's re-pinned for stillness hides and the surprise strike
+ * (rules 20, 2026-12-15) from its own test run; GitHub's two read from run
+ * 49632226126's log (Linux gcc and clang alike, Windows MSYS2's gcc). */
+#define SAME_WORLD_MATHS 0x28f2b8bc299634b5ULL
+#define SAME_WORLD_MATHS_CI 0x34c4c1f8df137305ULL
+#define SAME_WORLD_MATHS_WINDOWS 0x43ca1a204839d4d3ULL
 
 /* Seed 4 at 96 by 54, grown 600 ticks, then 300 ticks compared: rules 7's
  * world, 120 animals growing to 161. The number the machine the numbers were
@@ -82,9 +85,12 @@
  * 78 growing to 113);
  * rules 18's was 0xa6ebdd685b61f4da. GitHub's two read from run
  * 49528200174's log. */
-#define SEED_4_96X54 0x7523c60a17b7afb2ULL
-#define SEED_4_96X54_CI 0x7e33b750428e5266ULL
-#define SEED_4_96X54_WINDOWS 0xa97a2e2d7d50be13ULL
+/* This machine's re-pinned for stillness hides and the surprise strike
+ * (rules 20, 2026-12-15): 92 animals falling to 90; rules 19's was
+ * 0x7523c60a17b7afb2. GitHub's two read from run 49632226126's log. */
+#define SEED_4_96X54 0x341095b87f05320aULL
+#define SEED_4_96X54_CI 0x965839075506d3dbULL
+#define SEED_4_96X54_WINDOWS 0x3bd1a7a532be2e77ULL
 
 /* Re-pinned for rules 15 (hunters that smell prey and about 1,000 animals,
  * 2026-12-08): 73 animals growing to 100 on every machine. This machine's
