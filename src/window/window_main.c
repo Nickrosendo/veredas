@@ -42,7 +42,6 @@
 #include "keyhelp.h"
 #include "playlog.h"
 #include "worldcode.h"
-#include "save.h"
 #include "scene.h"
 #include "fight.h" /* fight_grip_at, GRIP_ values: the --until fights */
 #include "goal.h"  /* goal_cells: the --until route */
@@ -228,8 +227,8 @@ static const char WINDOW_KEYS[] =
     "      graze, bite, sleep), and p puts every painted part (plates, a\n"
     "      horn, a fin) on its species.\n"
     "      a switches the animals between their drawn frames and the skeleton.\n"
-    "      d loads the newest save: the --save file, or else the newest in\n"
-    "      your saves folder, where s saves without --save.\n"
+    "      Continue latest save (d) works on the ancestors screen or from\n"
+    "      World. It opens --save if given, or the newest in your saves folder.\n"
     "      f switches the camera that looks a season ahead and, when nobody is\n"
     "      followed for 10 seconds or the one followed dies, follows whoever\n"
     "      has the most coming (on in Documentary, off in Sandbox).\n"
@@ -344,6 +343,7 @@ typedef struct {
     bool record_failed;
     int notice_frames;
     char notice[256];
+    bool save_available; /* checked on startup and when opening World */
     uint64_t body_ms;  /* a clock that stops while paused */
     uint64_t last_ms;
     /* A new world's ancestors evolving, shown fast-forwarded (app.h), and how
@@ -722,6 +722,7 @@ static void forget_old_world(App *a)
     a->ticks_due = 0;
     /* A menu or a summary was about the old world. */
     a->sandbox.menu = SANDBOX_MENU_NONE;
+    a->world_menu_open = false;
     skip_free(&a->sandbox.skip);
     /* r replaces the world on screen; its other branch goes with it. */
     branch_free(&a->branches);
@@ -1022,11 +1023,15 @@ static bool adopt_world(App *a, Sim *fresh)
 static void load_newest(App *a)
 {
     Sim fresh;
+    AppSavePath loaded;
     char line[256];
-    if (!app_load_now(&fresh, a->opt->save_path, line, sizeof(line))) {
+    if (!app_load_now_resolved(&fresh, a->opt->save_path, line, sizeof(line),
+                               &loaded)) {
+        a->save_available = app_continue_available(a->opt->save_path);
         say(a, line, 2 * NOTICE_FRAMES);
         return;
     }
+    a->save_available = true;
     if (!adopt_world(a, &fresh)) {
         return;
     }
@@ -1034,6 +1039,17 @@ static void load_newest(App *a)
     world_changed(a, true);
     say(a, line, NOTICE_FRAMES);
     a->redraw = true;
+}
+
+/* Both S and the explicit --save on exit write through this path. */
+static bool save_current_world(App *a, char *notice, size_t size)
+{
+    AppSavePath saved;
+    if (!app_save_now_resolved(&a->sim, a->opt->save_path, notice, size, &saved)) {
+        return false;
+    }
+    a->save_available = true;
+    return true;
 }
 
 /*
@@ -1265,8 +1281,7 @@ static bool screen_key(const App *a, int key)
 
 static void handle_key(App *a, int key)
 {
-    /* While the ancestors evolve, any key but q ends that where it got to,
-     * and does nothing else: it was pressed to stop the waiting. */
+    bool resume = !PLATFORM_IS_PAGE && (key == UI_KEY_CONTINUE || key == 'D');
     bool in_setup = a->sandbox.menu == SANDBOX_MENU_SETUP;
     /* F3 first: it only shows or hides the counter, so it works on every
      * screen and must not also end the prelude or reach a menu. */
@@ -1294,7 +1309,10 @@ static void handle_key(App *a, int key)
         return;
     }
 #endif
-    if (a->prelude.active && key != 'q' && !in_setup) {
+    /* Ordinary desktop ancestors accept Continue. Other dismissal keys
+     * stop the wait where it got to, without also acting on the world. */
+    if (a->prelude.active && key != 'q' && !in_setup &&
+        (!resume || a->prelude.replay)) {
         app_prelude_stop(&a->prelude);
         a->notice[0] = '\0';
         a->redraw = true;
@@ -1337,6 +1355,10 @@ static void handle_key(App *a, int key)
             a->redraw = true;
             return;
         }
+    }
+    if (resume) {
+        load_newest(a);
+        return;
     }
     /* Any key but a second x takes back a first x's question. */
     if (key != 'x' && key != 'X') {
@@ -1402,14 +1424,8 @@ static void handle_key(App *a, int key)
         break;
     case 's':
         if (!PLATFORM_IS_PAGE) {
-            app_save_now(&a->sim, a->opt->save_path, a->notice,
-                         sizeof(a->notice));
+            (void)save_current_world(a, a->notice, sizeof(a->notice));
             a->notice_frames = NOTICE_FRAMES;
-        }
-        break;
-    case 'd':
-        if (!PLATFORM_IS_PAGE) { /* a page has no files to load from */
-            load_newest(a);
         }
         break;
     case ']':
@@ -1528,6 +1544,9 @@ static void press_button(App *a, int key)
     playlog_button(&a->playlog, key);
     if (key == UI_KEY_WORLD_MENU) {
         a->world_menu_open = !a->world_menu_open;
+        if (!PLATFORM_IS_PAGE && a->world_menu_open) {
+            a->save_available = app_continue_available(a->opt->save_path);
+        }
         return;
     }
     a->world_menu_open = false;
@@ -1693,9 +1712,11 @@ static void draw_bottom(App *a)
     st.world_menu_open = a->world_menu_open;
     st.menu_open = a->sandbox.menu != SANDBOX_MENU_NONE || sandbox_skipping(&a->sandbox);
     bar_bottom_draw(&a->ui, &a->canvas, a->layout.help_y, a->canvas.w, &st);
-    if (a->world_menu_open) {
+    if (a->world_menu_open && !st.menu_open) {
         bar_world_menu_draw(&a->ui, &a->canvas, a->canvas.w - 2,
-                            a->layout.help_y - 2, PLATFORM_IS_PAGE);
+                            a->layout.help_y - 2, PLATFORM_IS_PAGE,
+                            a->prelude.active && a->prelude.replay,
+                            a->save_available);
     }
 }
 
@@ -2524,14 +2545,29 @@ static void draw_prelude(App *a)
     int x = l->view_x, y = l->view_y, w = l->view_w, h = l->view_h;
     uint64_t ms = a->last_ms; /* the wall clock: the prelude runs paused or not */
     canvas_rect(&a->canvas, x, y, w, h, colour_pixel(PALETTE_TEXT_BACKGROUND));
+    bool resume = !PLATFORM_IS_PAGE && !a->prelude.replay &&
+                  !a->sandbox.before_start;
+    int button_space = resume ? UI_BUTTON_H + FONT_H / 2 : 0;
     int strip_h = lab_parade_height(w);
-    /* Title, working line, bar, year line, then the strip, as one block in
-     * the middle. Rows in FONT_H steps from its top. */
-    int block = 6 * FONT_H + strip_h;
+    /* Centre the progress, Continue button and parade as one block.
+     * At short heights the button stays visible. */
+    int block = 6 * FONT_H + strip_h + button_space;
+    if (resume && block > h) {
+        block -= strip_h;
+    }
+    bool compact = resume && block > h;
+    if (compact) {
+        block = FONT_H + button_space;
+    }
     int top = y + (h - block) / 2;
     const char *title = "Veredas";
     text_draw(&a->canvas, x + (w - text_width(title)) / 2, top, title,
               colour_pixel(PALETTE_TEXT));
+    if (compact) {
+        bar_continue_draw(&a->ui, &a->canvas, x, top + FONT_H + 4, w,
+                          a->save_available);
+        return;
+    }
 
     /* The working line. Its place is worked out with all three dots, so the
      * words stay still while the dots come and go. */
@@ -2581,8 +2617,14 @@ static void draw_prelude(App *a)
     text_draw(&a->canvas, x + (w - text_width(year)) / 2, top + 4 * FONT_H, year,
               colour_faded(PALETTE_TEXT, 170));
 
-    lab_draw_parade(&a->scene.sprites, &a->canvas, ms, x, top + 6 * FONT_H, w,
-                    y + h - (top + 6 * FONT_H));
+    int parade_y = top + 6 * FONT_H;
+    if (resume) {
+        bar_continue_draw(&a->ui, &a->canvas, x, parade_y - 4, w,
+                          a->save_available);
+        parade_y += button_space;
+    }
+    lab_draw_parade(&a->scene.sprites, &a->canvas, ms, x, parade_y, w,
+                    y + h - parade_y);
 }
 
 static void draw_frame(App *a, float fraction)
@@ -3224,13 +3266,14 @@ static void prelude_frame(App *a)
                          APP_PRELUDE_FRAME_MS);
         world_changed(a, false);
     }
-    if (a->prelude.active) {
-        WorldTop w = world_top(a);
-        app_prelude_line(&a->prelude, w.tick, w.ticks_per_year, a->notice,
-                         sizeof(a->notice));
-        a->notice_frames = 0; /* set again every frame */
-    } else {
-        a->notice[0] = '\0';
+    if (a->notice_frames == 0) {
+        if (a->prelude.active) {
+            WorldTop w = world_top(a);
+            app_prelude_line(&a->prelude, w.tick, w.ticks_per_year, a->notice,
+                             sizeof(a->notice));
+        } else {
+            a->notice[0] = '\0';
+        }
     }
     a->redraw = true;
 }
@@ -3363,10 +3406,12 @@ static void app_frame(void *arg)
          * does not replace this one at once. Apart from the chain below, so
          * this frame's ticks run as in any other. */
         a->hints |= HINT_START;
-        say(a, a->sandbox.on ? "brown buttons change the world; hover one to see its key"
-                             : "buttons along the bottom; hover one for its key; "
-                               "Sandbox changes the world",
-            3 * NOTICE_FRAMES);
+        if (a->notice_frames == 0) {
+            say(a, a->sandbox.on ? "brown buttons change the world; hover one to see its key"
+                                 : "buttons along the bottom; hover one for its key; "
+                                   "Sandbox changes the world",
+                3 * NOTICE_FRAMES);
+        }
         a->idle_frames = LOOK_IDLE_FRAMES - 5 * FRAMES_PER_SECOND;
     }
     sync_follow(a);
@@ -3603,7 +3648,7 @@ static int app_leave(App *a)
         }
     }
     if (!a->failed && a->opt->save_path != NULL &&
-        !save_write(&a->sim, a->opt->save_path, err, sizeof(err))) {
+        !save_current_world(a, err, sizeof(err))) {
         platform_error(err);
         result = EXIT_FAILED;
     }
@@ -3704,6 +3749,9 @@ int main(int argc, char **argv)
      * stack, and starts as all zeros. */
     static App app;
     app.opt = &opt;
+    if (!PLATFORM_IS_PAGE && opt.frames == 0) {
+        app.save_available = app_continue_available(opt.save_path);
+    }
     app.follow_sent = FOLLOW_UNSENT;
     ui_init(&app.ui);
     app.paused = opt.paused;

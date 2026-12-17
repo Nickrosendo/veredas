@@ -105,7 +105,7 @@ page is open (`l`) have their names under them; nobody else is named.
 | `r` | a new world from a new seed |
 | `n` | a new world, after game over |
 | `s` | save: to the `--save` file, or else to a new file in your saves folder (Linux: `~/.local/share/veredas/saves`, or `$XDG_DATA_HOME/veredas/saves`; Windows: `%APPDATA%\veredas\saves`); the top line says where. Open it again with `d` or `--load` |
-| `d` | load the newest save: the `--save` file, or else the newest in your saves folder; the top line says which, or why it could not |
+| `d` | Continue latest save from the ancestors screen, the World menu or the map. Opens the `--save` file when given, otherwise the newest in your saves folder. The top line shows the result |
 | `q`, the window's X | quit (and save, if started with `--save`) |
 
 ### Sandbox

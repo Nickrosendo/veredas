@@ -239,28 +239,49 @@ void bar_bottom_draw(Ui *u, Canvas *c, int y, int w, const BottomState *st)
     }
 }
 
-void bar_world_menu_draw(Ui *u, Canvas *c, int right_x, int bottom_y, bool page)
+static UiButton continue_button(int room, bool save_available)
+{
+    UiButton b = {-1, "Continue latest save (D)",
+                  save_available ? "Continue latest save (D)"
+                                 : "No save found. In the world, press S",
+                  UI_KEY_CONTINUE, !save_available, false, false};
+    if (ui_button_width(&b) > room) {
+        b.word = "Continue (D)";
+    }
+    return b;
+}
+
+void bar_continue_draw(Ui *u, Canvas *c, int x, int y, int w,
+                       bool save_available)
+{
+    UiButton b = continue_button(w, save_available);
+    ui_button(u, c, x + (w - ui_button_width(&b)) / 2, y, &b);
+}
+
+void bar_world_menu_draw(Ui *u, Canvas *c, int right_x, int bottom_y, bool page,
+                         bool replay, bool save_available)
 {
     /* A struct array initialised in place; page has the first three only. */
-    static const struct {
-        const char *word, *tip;
-        int key;
-    } ROWS[] = {
-        {"new world", "a new world (r)", 'r'},
-        {"copy code", "copy this world's code (c)", 'c'},
-        {"open code", "open a world's code (o)", 'o'},
-        {"save", "save (s)", 's'},
-        {"quit", "quit (q)", 'q'},
+    UiButton rows[] = {
+        {-1, "new world", "a new world (r)", 'r', false, false, false},
+        {-1, "copy code", "copy this world's code (c)", 'c', false, false, false},
+        {-1, "open code", "open a world's code (o)", 'o', false, false, false},
+        {-1, "save", "save (s)", 's', false, false, false},
+        {-1, "quit", "quit (q)", 'q', false, false, false},
     };
     int n = page ? 3 : 5;
+    bool show_continue = !page && !replay;
+    UiButton resume = continue_button(right_x - 8, save_available);
     int widest = 0;
     for (int i = 0; i < n; i++) {
-        UiButton b = {-1, ROWS[i].word, ROWS[i].tip, ROWS[i].key, false, false, false};
-        int bw = ui_button_width(&b);
+        int bw = ui_button_width(&rows[i]);
         widest = bw > widest ? bw : widest;
     }
+    if (show_continue && ui_button_width(&resume) > widest) {
+        widest = ui_button_width(&resume);
+    }
     int box_w = widest + 8;
-    int box_h = n * (UI_BUTTON_H + 2) + 6;
+    int box_h = (n + (int)show_continue) * (UI_BUTTON_H + 2) + 6;
     int x = right_x - box_w, y = bottom_y - box_h;
     /* A window shorter than the menu: it keeps its top on screen and runs
      * down over the bar, drawn after the bar so its rows win; what is still
@@ -278,9 +299,14 @@ void bar_world_menu_draw(Ui *u, Canvas *c, int right_x, int bottom_y, bool page)
                       PALETTE_TEXT_BACKGROUND.b),
            canvas_rgb(PALETTE_BUTTON_EDGE.r, PALETTE_BUTTON_EDGE.g,
                       PALETTE_BUTTON_EDGE.b));
+    int row_y = y + 4;
     for (int i = 0; i < n; i++) {
-        UiButton b = {-1, ROWS[i].word, ROWS[i].tip, ROWS[i].key, false, false, false};
-        ui_button_sized(u, c, x + 4, y + 4 + i * (UI_BUTTON_H + 2), widest, &b);
+        if (i == 3 && show_continue) {
+            ui_button_sized(u, c, x + 4, row_y, widest, &resume);
+            row_y += UI_BUTTON_H + 2;
+        }
+        ui_button_sized(u, c, x + 4, row_y, widest, &rows[i]);
+        row_y += UI_BUTTON_H + 2;
     }
 }
 
