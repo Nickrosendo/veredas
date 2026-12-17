@@ -157,6 +157,58 @@ void tiles_build_tree(TreePicture *out, int density, bool big, bool bare,
  * crown. So fruit needs no picture of its own. */
 
 /*
+ * Drawn trees (the trees pilot, 2026-12-16): a content pack may hold trees
+ * drawn in PixelLab, converted by tools/art/trees_to_c.py into the same TREE_
+ * inks, so the scene still colours them per plant. One picture of a tree: its
+ * inks w by h, row after row, cut to the inked box; (foot_x, foot_y) is the
+ * bottom pixel of its trunk, on the box's last row; shadow_rx the shadow's
+ * reach either side of the foot.
+ */
+typedef struct {
+    uint8_t w, h, foot_x, foot_y, shadow_rx;
+    const uint8_t *ink;
+} TreeArtPicture;
+
+/* The tier of a drawn tree: TREE_TIER_DENSITY1 + density - 1 for a plant of
+ * that density, TREE_TIER_BIG for a leaf tree that gives shade. */
+enum { TREE_TIER_DENSITY1 = 0, TREE_TIER_BIG = VEG_MAX, TREE_TIERS };
+
+/* One drawn tree: which plants it may stand for (its tier, bare or in leaf,
+ * for a plant offering fruit or not) and its pictures at the 16- and 8-pixel
+ * sizes. The struct is named, not only typedef'd, so content.h can point at
+ * it without including this header. */
+typedef struct TreeArt {
+    const char *name;
+    uint8_t tier;
+    bool bare, fruit;
+    TreeArtPicture size16, size8;
+} TreeArt;
+
+/* The most inked pixels across from the foot either way, and above it, that a
+ * drawn tree may have: with the sway's one pixel it still keeps off the
+ * picture's outer ring (the converter checks its trees against these). */
+#define TREE_ART_REACH_X (TREE_W / 2 - 3)
+#define TREE_ART_REACH_UP (TREE_H - 6)
+
+/*
+ * The tree from arts[0 .. count - 1] for a plant like this: those of its tier
+ * and bare or not, the fruit ones for a plant offering fruit when there are
+ * any (else the others), and among them the variant-th, round again. Its
+ * pixels go where tiles_build_tree's would, with the crown's top half leaning
+ * by sway, and a crown with fewer than 3 fruit pixels gets 3 to 5 as the
+ * built tree does. False, with *out left as it was, when no art fits: the
+ * caller then builds the tree.
+ */
+bool tiles_build_art_tree(TreePicture *out, const TreeArt *arts, int count,
+                          int density, bool big, bool bare, bool fruit, int variant,
+                          int sway, int size);
+
+/* The tree the scene draws for a plant: the content pack's drawn tree when it
+ * has one for it (content.h), else tiles_build_tree's. */
+void tiles_build_plant_tree(TreePicture *out, int density, bool big, bool bare,
+                            bool fruit, int variant, int sway, int size);
+
+/*
  * Carrion: bones on a dried stain. Fills ink[0 .. size * size - 1], row after
  * row (and sets the rest of the TILE_MAX * TILE_MAX to 0), each 0 for nothing,
  * 1 bone light, 2 bone dark, 3 stain. variant is 0..TILE_VARIANTS - 1.

@@ -11,6 +11,6 @@ const Content *content_get(void)
     /* static: one Content that lives as long as the program, so the pointer
      * returned stays good after this function returns. A plain local would
      * be gone by then. */
-    static const Content none = {"", NULL, 0};
+    static const Content none = {"", NULL, 0, NULL, 0, NULL, 0};
     return &none;
 }

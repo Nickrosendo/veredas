@@ -53,6 +53,45 @@ and `_south/`). Without `--facings` the output is what it was before, with
 the two new fields NULL; the public build has none, so its animals keep the
 side view. That folder's README has the method and every verdict.
 
+## Trees (the trees pilot, 2026-12-16)
+
+The map's trees can be drawn too. `trees_to_c.py` turns PixelLab pictures
+into a table of `TreeArt` (`src/gfx/tiles.h`): every pixel one of the tree
+inks (`TREE_TRUNK_LIGHT` ... `TREE_BRANCH`) by hue and lightness, so the scene
+still colours each tree from its plant, withers it and shows fruit only on a
+plant that holds some. A list file says which picture stands for which
+density (1 to 4, or big), kind (leaf, fruit or bare) and how much it is
+shrunk; `preview_trees.py` draws the table back as a sheet. The pictures, the
+list and the table live in the content pack (`veredas-content/art/trees/`,
+whose README has the commands and every verdict); `content_get()->trees`
+hands the table to `tiles_build_plant_tree`, and a build without it keeps the
+trees built from code.
+
+| Path | What it is |
+|---|---|
+| `trees_to_c.py` | Writes a tree table: `trees_to_c.py LIST --out FILE.c --table NAME` |
+| `preview_trees.py` | Draws a tree table as a picture: `preview_trees.py TABLE.c OUT.png [ZOOM]` |
+
+## Map props (the map props batch, 2026-12-16)
+
+Small things lying on the map, drawn and nothing more: rocks, bones, nests,
+burrows, reeds, termite mounds, logs and stumps, flowers and tufts, shells
+and driftwood. `props_to_c.py` turns PixelLab pictures into a table of
+`PropArt` (`src/gfx/props.h`): every pixel one of the prop inks
+(`PROP_STONE_LIGHT` ... `PROP_OUTLINE`) by its colour family and the prop's
+kind, so the scene colours each prop from the ground it lies on and the
+season. A list file gives each prop's kind and how much it is shrunk;
+`preview_props.py` draws the table back on four grounds. The pictures, the
+list and the table live in the content pack (`veredas-content/art/props/`,
+whose README has the commands, the placement shares and every verdict);
+`content_get()->props` hands the table to the scene, and a build without it
+has no props.
+
+| Path | What it is |
+|---|---|
+| `props_to_c.py` | Writes a prop table: `props_to_c.py LIST --out FILE.c --table NAME` |
+| `preview_props.py` | Draws a prop table as a picture: `preview_props.py TABLE.c OUT.png [ZOOM]` |
+
 ## The wolf (2026-11-11)
 
 PixelLab character "veredas wolf standard", id `b69dadb3-b263-4380-b335-50514eb90b5b`:

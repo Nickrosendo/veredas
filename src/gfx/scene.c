@@ -15,6 +15,8 @@
 #include "levels.h"  /* LEVEL_UNDERWATER */
 #include "text.h"    /* text_draw, text_width, text_cut */
 #include "pose.h"    /* pose_frame, pose_cycle_seconds, pose_eyes */
+#include "props.h"   /* props_pick, props_place, props_colours */
+#include "content.h" /* content_get: the pack's props */
 #include "palette.h"
 #include "plankton.h" /* PLANKTON_STEP */
 #include "fish.h"     /* FISH_SHOWN */
@@ -68,12 +70,13 @@ static void forget_cell_colours(Scene *sc)
 
 /* Which of the SCENE_TREES pictures a tree uses. size_level 0 is the 16-pixel
  * size, 1 the 8-pixel one; density 1..VEG_MAX; sway -1..1. */
-static int tree_at(int size_level, int density, bool big, bool bare, int variant,
-                   int sway)
+static int tree_at(int size_level, int density, bool big, bool bare, bool fruit,
+                   int variant, int sway)
 {
     int k = size_level * VEG_MAX + (density - 1);
     k = k * 2 + (big ? 1 : 0);
     k = k * 2 + (bare ? 1 : 0);
+    k = k * 2 + (fruit ? 1 : 0);
     k = k * TILE_VARIANTS + variant;
     return k * 3 + (sway + 1);
 }
@@ -90,11 +93,15 @@ static bool build_trees(Scene *sc)
         for (int d = 1; d <= VEG_MAX; d++) {
             for (int big = 0; big <= 1; big++) {
                 for (int bare = 0; bare <= 1; bare++) {
-                    for (int v = 0; v < TILE_VARIANTS; v++) {
-                        for (int sway = -1; sway <= 1; sway++) {
-                            int k = tree_at(z, d, big == 1, bare == 1, v, sway);
-                            tiles_build_tree(&sc->trees[k], d, big == 1, bare == 1,
-                                             v, sway, z == 0 ? 16 : 8);
+                    for (int fruit = 0; fruit <= 1; fruit++) {
+                        for (int v = 0; v < TILE_VARIANTS; v++) {
+                            for (int sway = -1; sway <= 1; sway++) {
+                                int k = tree_at(z, d, big == 1, bare == 1, fruit == 1,
+                                                v, sway);
+                                tiles_build_plant_tree(&sc->trees[k], d, big == 1,
+                                                       bare == 1, fruit == 1, v, sway,
+                                                       z == 0 ? 16 : 8);
+                            }
                         }
                     }
                 }
@@ -206,6 +213,10 @@ bool scene_init(Scene *sc, const Sim *s)
     sc->keys_terrain = NULL;
     sc->keys_capacity = 0;
     sc->keys_valid = false;
+    sc->prop_art = content_get()->props;
+    sc->prop_count = content_get()->prop_count;
+    sc->cell_props = NULL;
+    sc->ground_season = -1;
     sc->items = NULL;
     sc->items_spare = NULL;
     sc->items_capacity = 0;
@@ -240,6 +251,7 @@ void scene_free(Scene *sc)
     free(sc->cell_dirty);
     free(sc->keys);
     free(sc->keys_terrain);
+    free(sc->cell_props);
     free(sc->trees);
     free(sc->items);
     free(sc->items_spare);
@@ -251,6 +263,7 @@ void scene_free(Scene *sc)
     sc->cell_ramps_capacity = 0;
     sc->keys = NULL;
     sc->keys_terrain = NULL;
+    sc->cell_props = NULL;
     sc->keys_capacity = 0;
     sc->keys_valid = false;
     sc->trees = NULL;
@@ -521,6 +534,7 @@ typedef struct {
     /* The water's three waves, in steps of the sine table per 16th of a
      * cell (water_waves): across, down, and the slow drift down. */
     float wave_x, wave_y, drift_y;
+    int season; /* the season (years.h), for the props' colours */
 } GroundCell;
 
 /*
@@ -815,6 +829,13 @@ static bool refresh_keys(Scene *sc, const World *w)
             return false;
         }
         sc->keys_terrain = terrain;
+        if (sc->prop_count > 0) {
+            int16_t *props = realloc(sc->cell_props, (size_t)n * sizeof(int16_t));
+            if (props == NULL) {
+                return false;
+            }
+            sc->cell_props = props;
+        }
         sc->keys_capacity = n;
         sc->keys_valid = false;
     }
@@ -825,6 +846,10 @@ static bool refresh_keys(Scene *sc, const World *w)
     for (int y = 0; y < w->h; y++) {
         for (int x = 0; x < w->w; x++) {
             sc->keys[y * w->w + x] = tiles_key(w, x, y);
+            if (sc->cell_props != NULL) {
+                sc->cell_props[y * w->w + x] =
+                    (int16_t)props_pick(w, x, y, sc->prop_art, sc->prop_count);
+            }
         }
     }
     memcpy(sc->keys_terrain, w->terrain, (size_t)n);
@@ -851,9 +876,10 @@ static void draw_flat_cells(Canvas *c, const Camera *cam, const Sim *s,
 
 /* The drawing of the view's cells, set up once: draw_terrain and
  * redraw_fall_cells each fill in the cell. */
-static GroundCell ground_cells_start(const Camera *cam, const World *w,
+static GroundCell ground_cells_start(const Camera *cam, const Sim *s,
                                      const CameraCells *v, uint64_t water_ms)
 {
+    const World *w = &s->world;
     GroundCell g = {
         .size = camera_sprite_size(cam),
         .scale = camera_sprite_scale(cam),
@@ -861,23 +887,58 @@ static GroundCell ground_cells_start(const Camera *cam, const World *w,
         /* The time of the water's drift step, not of the frame: the layer is
          * redrawn once a step, so a redraw for a tick shows the same water. */
         .time = (float)(water_ms / SCENE_DRIFT_MS * SCENE_DRIFT_MS) / 1000.0f,
+        .season = years_season_of(s->tick, s->set.ticks_per_year),
     };
     water_waves(&g, w);
     return g;
 }
 
-/* One cell drawn again: its tile, then its bones when it has a cover, and
- * what it now shows noted, so the next look can tell a change. */
+/*
+ * A prop lying on a cell (props.h), drawn into the ground layer: it is
+ * coloured from the cell's ground colours and the season, which redraw the
+ * cell when they change, so it costs nothing on the frames between. Only at
+ * the 16-pixel size: at Far a prop would be a speck of noise.
+ */
+static void draw_prop(Scene *sc, Canvas *c, const GroundCell *g, int prop)
+{
+    if (prop == PROP_NONE || g->size != 16) {
+        return;
+    }
+    const PropArt *a = &sc->prop_art[prop];
+    if (!props_shows(&sc->cell_ramps[g->ring_at], a)) {
+        return;
+    }
+    Colour colours[PROP_INKS];
+    props_colours(&sc->cell_ramps[g->ring_at], a, g->season, colours);
+    uint32_t pixels[PROP_INKS];
+    for (int k = 0; k < PROP_INKS; k++) {
+        pixels[k] = to_pixel(colours[k]);
+    }
+    int lx, ly;
+    props_place(a, g->x, g->y, &lx, &ly);
+    canvas_picture(c, a->ink, a->w, a->w, a->h, g->sx + lx * g->scale,
+                   g->sy + ly * g->scale, g->scale, false, pixels, whole(c));
+}
+
+/* One cell drawn again: its tile, its prop, then its bones when it has a
+ * cover, and what it now shows noted, so the next look can tell a change. */
 static void draw_cell(Scene *sc, Canvas *c, const GroundCell *g, const TileEntry *tile,
-                      uint32_t cover)
+                      int prop, uint32_t cover)
 {
     if (tile != NULL) {
         draw_ground_tile(sc, c, g, tile);
     }
+    draw_prop(sc, c, g, prop);
     if (cover != 0) {
         draw_bones(sc, c, g, cover);
     }
     sc->cell_cover[g->ring_at] = cover;
+}
+
+/* The prop lying on cell i, PROP_NONE when there is none or no props. */
+static int prop_of(const Scene *sc, int i)
+{
+    return sc->cell_props != NULL ? sc->cell_props[i] : PROP_NONE;
 }
 
 /* How much of the ground layer a redraw draws again. */
@@ -912,7 +973,7 @@ static bool draw_terrain(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
      * drawing, measured 2026-11-23); the cache's own oldest-first eviction
      * makes room when a zoom needs more. */
     int ppc = camera_ppc(cam);
-    GroundCell g = ground_cells_start(cam, w, &v, water_ms);
+    GroundCell g = ground_cells_start(cam, s, &v, water_ms);
     for (int r = 0; r < v.rows; r++) {
         g.y = (v.first_y + r) % w->h;
         g.sy = view_y + v.screen_y + r * ppc;
@@ -926,7 +987,7 @@ static bool draw_terrain(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
                 !(drifted && tile != NULL && tile->has_wet)) {
                 continue; /* what was drawn is still right */
             }
-            draw_cell(sc, c, &g, tile, cover_of(sc, s, i, g.ring_at));
+            draw_cell(sc, c, &g, tile, prop_of(sc, i), cover_of(sc, s, i, g.ring_at));
         }
     }
     return true;
@@ -954,7 +1015,7 @@ static void redraw_fall_cells(Scene *sc, Canvas *c, const Camera *cam, const Sim
     CameraCells v;
     camera_cells(cam, &v);
     int ppc = camera_ppc(cam);
-    GroundCell g = ground_cells_start(cam, w, &v, water_ms);
+    GroundCell g = ground_cells_start(cam, s, &v, water_ms);
     int written = p->falls_total < FALLS_KEPT ? (int)p->falls_total : FALLS_KEPT;
     for (int f = 0; f < written; f++) {
         const Creature *body = &p->falls[f].body;
@@ -974,7 +1035,7 @@ static void redraw_fall_cells(Scene *sc, Canvas *c, const Camera *cam, const Sim
                 uint32_t cover = cover_of(sc, s, i, g.ring_at);
                 if (cover != sc->cell_cover[g.ring_at]) {
                     draw_cell(sc, c, &g, tiles_cache_get(&sc->tiles, sc->keys[i], g.size),
-                              cover);
+                              prop_of(sc, i), cover);
                 }
             }
         }
@@ -1134,7 +1195,11 @@ static bool place_ground(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
      * is a new clock, and refreshes too. */
     bool due = water_ms < sc->ground_colour_ms ||
                water_ms - sc->ground_colour_ms >= SCENE_COLOUR_MS;
-    if (ground_same_view(sc, cam) && sc->ground_tiled) {
+    /* A new season recolours every prop's green and flowers: the whole layer
+     * is drawn again, four times a year. Without props, never. */
+    int season = years_season_of(s->tick, s->set.ticks_per_year);
+    bool season_turned = sc->prop_count > 0 && season != sc->ground_season;
+    if (ground_same_view(sc, cam) && sc->ground_tiled && !season_turned) {
         /* A tick inside the second leaves its colour change for later; it is
          * remembered, so it still shows if no tick follows (paused, or the
          * world over). */
@@ -1186,6 +1251,7 @@ static bool place_ground(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
     sc->ground_colours_pending = false;
     sc->ground_zoom = cam->zoom;
     sc->ground_level = cam->level;
+    sc->ground_season = season;
     camera_cells(cam, &sc->ground_cells);
     canvas_copy_darkened(c, &sc->ground, view_x, view_y, keep);
     return true;
@@ -2183,7 +2249,8 @@ static TreeDraw tree_draw(const Scene *sc, const Sim *s, int i, int sx, int sy,
     /* The sway (v9:566): round(sin(t * 1.3 + x) * 0.9), x the trunk's pixel. */
     int foot_px = x * size + size / 2 - 1;
     int sway = round_to_int(sine_of(sc, t * 1.3f + (float)foot_px) * 0.9f);
-    int k = tree_at(size == 16 ? 0 : 1, density, big, bare, tiles_variant(x, y), sway);
+    int k = tree_at(size == 16 ? 0 : 1, density, big, bare, plant_offers_fruit(p),
+                    tiles_variant(x, y), sway);
     TreeDraw d;
     d.picture = &sc->trees[k];
     d.box = sc->tree_box[k];

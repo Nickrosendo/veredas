@@ -60,6 +60,13 @@ jobs:
           mkdir veredas-window
           cp build/release/veredas-window.exe veredas-window/
           ldd build/release/veredas-window.exe | awk '/mingw64/ {print $3}' | xargs -I{} cp {} veredas-window/
+          # Since 2026-12 MSYS2's SDL2 is sdl2-compat, which loads SDL3.dll
+          # when the program starts: ldd cannot see it, so it is copied by
+          # name, with the DLLs it needs itself.
+          if [ -f /mingw64/bin/SDL3.dll ]; then
+            cp /mingw64/bin/SDL3.dll veredas-window/
+            ldd /mingw64/bin/SDL3.dll | awk '/mingw64/ {print $3}' | xargs -I{} cp -n {} veredas-window/
+          fi
           ls veredas-window
           test -f veredas-window/SDL2.dll
           zip -r veredas-window-windows.zip veredas-window
@@ -67,6 +74,19 @@ jobs:
         run: |
           cd veredas-window
           SDL_VIDEODRIVER=dummy ./veredas-window.exe --seed 3 --size 64x32 --frames 50 --checksum
+      # Again from PowerShell, where MSYS2's folders are not on the PATH: as a
+      # player starts it, so a DLL missing from the zip fails here (the MSYS2
+      # shell would find it in /mingw64/bin and hide it).
+      - name: The packaged program runs outside MSYS2
+        shell: pwsh
+        working-directory: veredas-window
+        run: |
+          $env:SDL_VIDEODRIVER = "dummy"
+          # A window program (-mwindows): & would not wait for it, so
+          # Start-Process does, and hands back its exit code.
+          $p = Start-Process -FilePath .\veredas-window.exe -Wait -PassThru `
+              -ArgumentList '--seed', '3', '--size', '64x32', '--frames', '50'
+          if ($p.ExitCode -ne 0) { throw "exit code $($p.ExitCode): a DLL missing from the zip?" }
       - uses: actions/upload-artifact@v4
         with:
           name: veredas-window-windows
