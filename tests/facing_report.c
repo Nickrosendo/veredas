@@ -41,12 +41,16 @@
  *          turn% zig%
  *          aimzig% diag% freezig%
  * Then:
- *   CAUSES species turnfl/m off>1% off>1.5% | glance% turn% step% quarter% headings
+ *   CAUSES species turnfl/m off>1% off>1.5% noart% | glance% turn% step% quarter% headings
  *          per_walk_s wobble% | side_runs len1% len2% len3+% forced% aim%
  *   turnfl/m the flashes that were a turn right round's quarter turn, per
  *            minute of walking (in flash/m too);
  *   off>1%, off>1.5%  frames drawn more than 1 or 1.5 cells from its cell,
  *            per 100 walking frames;
+ *   noart%   of the vertical frames, those facing up or down whose body has
+ *            no back or front pictures (a painted part, or no such clip), so
+ *            drawn side-on all the same (vside% does not count them; with no
+ *            content pack every body is drawn from its skeleton instead);
  * and the causes of vside%, as shares of the vertical frames:
  *   turn%    side-on with its heading across though its last move was up or
  *            down (a turn on the spot, mostly one it takes back);
@@ -128,6 +132,10 @@ typedef struct {
     /* Flashes that were the quarter turn of a turn right round (counted in
      * flashes too), and frames drawn more than 1 and 1.5 cells from the cell. */
     double turn_flashes, off1, off15;
+    /* Vertical frames facing up or down whose body has no back or front
+     * pictures (art_clip_facing NULL: a painted part such as a horn, or no
+     * such clip), so they are drawn from the side all the same. */
+    double vnoart;
     float max_off;
 } Tally;
 
@@ -350,6 +358,10 @@ static void note_frame(const Sim *s, const Anim *a, Track *tr, Tally *tally,
         float dy = wrapped_f(t->ty[0], p.y, (float)w->h);
         if (fabsf(dy) >= 2.0f && fabsf(dy) >= 3.0f * fabsf(dx)) {
             k->vframes++;
+            if (p.facing != ART_FACING_SIDE) {
+                SpriteBody b = sprite_body(c, &s->set, SPRITE_BASE_NORMAL);
+                k->vnoart += art_clip_facing(b.species, p.action, &b.traits, p.facing) == NULL;
+            }
             /* The wiggle: the farthest the trail strays across from the
              * straight line between its two ends. */
             float most = 0.0f;
@@ -398,10 +410,11 @@ static void print_causes(const char *name, const Tally *k)
     double secs = k->walk_frames / FPS;
     double runs = k->side_runs[0] + k->side_runs[1] + k->side_runs[2];
     double frames = k->walk_frames > 0 ? k->walk_frames : 1;
-    printf("CAUSES %-8s %6.2f %6.3f %6.3f | %5.1f %5.1f %5.1f %5.1f %6.0f %6.2f %5.1f | %5.0f %5.1f "
+    printf("CAUSES %-8s %6.2f %6.3f %6.3f %5.1f | %5.1f %5.1f %5.1f %5.1f %6.0f %6.2f %5.1f | %5.0f %5.1f "
            "%5.1f %5.1f %5.1f %5.1f\n",
            name, share(k->turn_flashes, secs / 60.0), 100 * k->off1 / frames,
-           100 * k->off15 / frames, 100 * share(k->vside_glance, k->vframes),
+           100 * k->off15 / frames, 100 * share(k->vnoart, k->vframes),
+           100 * share(k->vside_glance, k->vframes),
            100 * share(k->vside_turned, k->vframes),
            100 * share(k->vside_stepped, k->vframes), 100 * share(k->vside_quarter, k->vframes),
            k->heading_changes, share(k->heading_changes, secs),
@@ -480,7 +493,7 @@ int main(int argc, char **argv)
         print_tally(SPECIES[SHOWN[k]].name, &tally[SHOWN[k]]);
     }
     print_tally("ALL", &all);
-    printf("#      species turnfl/m off>1%% off>1.5%% | glance%% turn%% step%% quarter%% headings "
+    printf("#      species turnfl/m off>1%% off>1.5%% noart%% | glance%% turn%% step%% quarter%% headings "
            "per_walk_s wobble%% | side_runs len1%% len2%% len3+%% forced%% aim%%\n");
     for (size_t k = 0; k < sizeof SHOWN / sizeof SHOWN[0]; k++) {
         print_causes(SPECIES[SHOWN[k]].name, &tally[SHOWN[k]]);
