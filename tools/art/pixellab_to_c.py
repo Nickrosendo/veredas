@@ -678,6 +678,27 @@ def generated_parts(inks, fw, fh, bx0, by0, name, stand):
     return out
 
 
+# The back and front clips that get generated layers (gen_parts.facing_shell
+# and facing_horn, 2026-12-17): the standing and travelling ones, where the
+# head is at the top. With the head lowered to graze, bite or strike the
+# rule cannot find it, so a body showing a part keeps the side view there.
+FACING_LAYER_CLIPS = {"idle", "walk", "run"}
+
+
+def facing_parts(inks, fw, fh, bx0, by0, name, way):
+    """The parts gen_parts.py makes for this back (way "north") or front
+    ("south") frame, {(part, size): {(x, y): ink}} on the canvas, both sizes."""
+    out = {}
+    for part in GENERATED.get(name, ()):
+        for size in gen_parts.SIZES:
+            if part == "armour":
+                px = gen_parts.facing_shell(inks, fw, fh, name, way, size)
+            else:
+                px = gen_parts.facing_horn(inks, fw, fh, name, way, size)
+            out[(part, size)] = {(x + bx0, y + by0): ink for (x, y), ink in px.items()}
+    return out
+
+
 def layer_table(found):
     """The ArtSet's layer initializer, by ART_PART_ and ART_SIZE_ slot."""
     parts = []
@@ -697,7 +718,7 @@ def frames_of(folder, span, green=False):
 
 
 def write_clips(w, folder, name, cname, spans, sources, anchor_x, anchor_y, offset, made,
-                stand, fight=None):
+                stand, fight=None, way=None):
     """Writes the frames of every clip found in folder (one folder per clip),
     named after cname, and returns ([(ACTION_ value, C name or None, frame
     count)], each clip's fur level). name is the species, for its colour
@@ -705,7 +726,10 @@ def write_clips(w, folder, name, cname, spans, sources, anchor_x, anchor_y, offs
     the eye's offset from the nose come from the standing frame. made, when
     not empty, collects the generated parts' layers, by (part, size). fight,
     when given, is the folder holding this set's fight clips; their fur
-    levels are not returned, as no painted layer is cut from them."""
+    levels are not returned, as no painted layer is cut from them. way, when
+    given ("north" or "south"), says the clips are seen from behind or the
+    front: made then collects facing_parts' layers, for FACING_LAYER_CLIPS
+    only."""
     clips = []
     levels = []
     todo = [(action, clip, os.path.join(folder, sources.get(clip, clip)), made)
@@ -753,8 +777,13 @@ def write_clips(w, folder, name, cname, spans, sources, anchor_x, anchor_y, offs
             inks, plain, ex, ey = placed[i]
             if not eyes:
                 inks, ex, ey = plain, -1, -1
-            if made:
-                parts = generated_parts(plain, fw, fh, bx0, by0, name, stand)
+            if made and way is not None and clip not in FACING_LAYER_CLIPS:
+                pass
+            elif made:
+                if way is None:
+                    parts = generated_parts(plain, fw, fh, bx0, by0, name, stand)
+                else:
+                    parts = facing_parts(plain, fw, fh, bx0, by0, name, way)
                 for key, px in parts.items():
                     if i == 0:
                         made[key].append((action, clip, []))
@@ -788,17 +817,20 @@ def write_clip_table(w, cname, clips):
 def facing_tables(w, root, name, air):
     """Writes the north and south clips of species name (air "" on the ground,
     "_air" up in the air) found under root, and returns the ArtSet's
-    initializer for them: {north, south}, NULL where none was made. Each
-    facing has its own anchor, the middle of its first standing frame at its
-    lowest row, since a body seen from behind is narrower than from the side;
-    no eye (the frames draw their own, or show the back of the head) and no
-    painted layer."""
+    initializers for them: ({north, south}, NULL where none was made, and
+    the generated layers over them, {north, south} of layer_table's, only on
+    the ground). Each facing has its own anchor, the middle of its first
+    standing frame at its lowest row, since a body seen from behind is
+    narrower than from the side; no eye (the frames draw their own, or show
+    the back of the head) and no painted layer."""
     tables = []
+    layers = []
     for way in FACINGS:
         cname = "%s%s_%s" % (name, air, way)
         folder = None if root is None else os.path.join(root, cname)
         if folder is None or not os.path.isdir(folder):
             tables.append("NULL")
+            layers.append(layer_table({}))
             continue
         first = next((c for c in ("idle", "walk", "run") if os.path.isdir(os.path.join(folder, c))),
                      None)
@@ -810,11 +842,20 @@ def facing_tables(w, root, name, air):
         if air:
             # the glide keeps its first three frames, wings up, as the side's
             spans = dict(spans, idle=(0, 2))
+        made = {} if air else {(part, size): [] for part in GENERATED.get(name, ())
+                               for size in gen_parts.SIZES}
         clips, _ = write_clips(w, folder, name, cname, spans, FACING_FROM.get(name, {}),
-                               (x0 + x1) / 2.0, y1 - 1, None, {}, None, folder)
+                               (x0 + x1) / 2.0, y1 - 1, None, made, None, folder, way)
         write_clip_table(w, cname, clips)
         tables.append("%s_clips" % cname)
-    return "{%s}" % ", ".join(tables)
+        found = {}
+        for (part, size), actions in made.items():
+            if actions:
+                lname = "%s_%s_%s" % (cname, part, size)
+                write_layer(w, lname, actions, (x0 + x1) / 2.0, y1 - 1)
+                found[(part, size)] = "%s_clips" % lname
+        layers.append(layer_table(found))
+    return "{%s}" % ", ".join(tables), "{%s}" % ", ".join(layers)
 
 
 def main():
@@ -923,13 +964,14 @@ def main():
                                        else None)
             write_clip_table(w, air_name, air_clips)
             aloft = "%s_clips" % air_name
-        facing = facing_tables(w, args.facings, name, "")
-        aloft_facing = facing_tables(w, args.facings, name, "_air")
+        facing, facing_layers = facing_tables(w, args.facings, name, "")
+        aloft_facing, _ = facing_tables(w, args.facings, name, "_air")
         w("")
         value, covers = SPECIES[name]
         layers = layer_table(found)
-        sets.append("    {%s, %s, %d, %d, %s_clips, %s, %s, %s, %s}," % (
-            value, covers, x1 - x0, y1 - y0, name, layers, aloft, facing, aloft_facing))
+        sets.append("    {%s, %s, %d, %d, %s_clips, %s, %s, %s, %s, %s}," % (
+            value, covers, x1 - x0, y1 - y0, name, layers, aloft, facing, aloft_facing,
+            facing_layers))
     if table != "ART_SETS":
         # The engine declares only the built-in table (art.h); a pack's table
         # is declared here, so the file compiles warning-free on its own.

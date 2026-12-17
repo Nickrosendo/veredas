@@ -86,16 +86,19 @@ int art_action(int species, int action, const BodyTraits *traits)
 
 /* One part's layer clip for this action, or NULL: the size the gene asks
  * for, or the full one when that size was not painted. gene is the rounded
- * one, so 1 means full and anything from PART_FROM below it medium. */
-static const ArtClip *layer_for(const ArtSet *set, int part, float gene, int action)
+ * one, so 1 means full and anything from PART_FROM below it medium. table is
+ * the set's layer, or one of its layer_facing, for this part: its
+ * ART_SIZE_COUNT pointers. */
+static const ArtClip *layer_for(const ArtClip *const table[ART_SIZE_COUNT], float gene,
+                                int action)
 {
     if (gene < PART_FROM) {
         return NULL;
     }
     int size = gene >= 1.0f ? ART_SIZE_FULL : ART_SIZE_MEDIUM;
-    const ArtClip *clips = set->layer[part][size];
+    const ArtClip *clips = table[size];
     if (clips == NULL) {
-        clips = set->layer[part][ART_SIZE_FULL];
+        clips = table[ART_SIZE_FULL];
     }
     if (clips == NULL || clips[action].frames <= 0) {
         return NULL;
@@ -108,29 +111,59 @@ static const ArtClip *layer_for(const ArtSet *set, int part, float gene, int act
 int art_layers(int species, int action, const BodyTraits *traits,
                const ArtClip *out[ART_PART_COUNT])
 {
+    return art_layers_facing(species, action, traits, ART_FACING_SIDE, out, NULL);
+}
+
+int art_layers_facing(int species, int action, const BodyTraits *traits, int facing,
+                      const ArtClip *out[ART_PART_COUNT], int *missing)
+{
+    return art_layers_facing_in(art_set(species), action, traits, facing, out, missing);
+}
+
+int art_layers_facing_in(const ArtSet *set, int action, const BodyTraits *traits, int facing,
+                         const ArtClip *out[ART_PART_COUNT], int *missing)
+{
     for (int p = 0; p < ART_PART_COUNT; p++) {
         out[p] = NULL;
     }
-    const ArtSet *set = art_set(species);
-    if (set == NULL || action < 0 || action >= ACTION_COUNT) {
+    if (missing != NULL) {
+        *missing = 0;
+    }
+    if (set == NULL || action < 0 || action >= ACTION_COUNT ||
+        facing < ART_FACING_SIDE || facing >= ART_FACINGS) {
         return 0;
     }
     /* A layer is cut frame for frame from a ground clip: none over an air one. */
     if (aloft_clip(set, action, traits) != NULL) {
         return 0;
     }
-    /* A covered part is in the frames already: no layer over it. */
-    if (!(set->covers & ART_COVERS_ARMOUR)) {
-        out[ART_PART_ARMOUR] = layer_for(set, ART_PART_ARMOUR, traits->armour, action);
-    }
-    if (!(set->covers & ART_COVERS_SWIM)) {
-        out[ART_PART_SWIM] = layer_for(set, ART_PART_SWIM, traits->swim, action);
-    }
-    if (!(set->covers & ART_COVERS_WEAPON)) {
-        out[ART_PART_WEAPON] = layer_for(set, ART_PART_WEAPON, traits->weapon, action);
-    }
+    /* Each part's gene, by ART_PART_ slot, and whether the frames cover it. */
+    const float gene[ART_PART_COUNT] = {
+        [ART_PART_ARMOUR] = traits->armour, [ART_PART_SWIM] = traits->swim,
+        [ART_PART_WEAPON] = traits->weapon,
+    };
+    const unsigned covered[ART_PART_COUNT] = {
+        [ART_PART_ARMOUR] = ART_COVERS_ARMOUR, [ART_PART_SWIM] = ART_COVERS_SWIM,
+        [ART_PART_WEAPON] = ART_COVERS_WEAPON,
+    };
     int filled = 0;
     for (int p = 0; p < ART_PART_COUNT; p++) {
+        /* A covered part is in the frames already: no layer over it. */
+        if (set->covers & covered[p]) {
+            continue;
+        }
+        const ArtClip *side = layer_for(set->layer[p], gene[p], action);
+        if (facing == ART_FACING_SIDE) {
+            out[p] = side;
+        } else {
+            /* set->layer_facing[facing - 1][p] is an array of ART_SIZE_COUNT
+             * pointers; passed to a function it becomes a pointer to its
+             * first one, the same type layer_for takes. */
+            out[p] = layer_for(set->layer_facing[facing - 1][p], gene[p], action);
+            if (side != NULL && out[p] == NULL && missing != NULL) {
+                (*missing)++;
+            }
+        }
         filled += out[p] != NULL;  /* a comparison is an int, 0 or 1, in C */
     }
     return filled;
@@ -470,10 +503,15 @@ void art_raster(SkeletonRaster *r, const ArtClip *clip, const ArtClip *const *la
 const ArtClip *art_clip_facing(int species, int action, const BodyTraits *traits,
                                int facing)
 {
+    return art_clip_facing_in(art_set(species), action, traits, facing);
+}
+
+const ArtClip *art_clip_facing_in(const ArtSet *set, int action, const BodyTraits *traits,
+                                  int facing)
+{
     if (facing == ART_FACING_SIDE) {
-        return art_clip(species, action, traits);
+        return art_clip_in(set, action, traits);
     }
-    const ArtSet *set = art_set(species);
     if (set == NULL || action < 0 || action >= ACTION_COUNT ||
         (facing != ART_FACING_NORTH && facing != ART_FACING_SOUTH)) {
         return NULL;
@@ -484,13 +522,19 @@ const ArtClip *art_clip_facing(int species, int action, const BodyTraits *traits
     if (clips == NULL || clips[action].frames <= 0) {
         return NULL;
     }
-    /* A painted part (a horn, plates) has no layer seen from behind or from
-     * the front: such a body keeps the side view, part and all. The fight's
+    /* A painted part (a horn, plates) with no layer seen from behind or
+     * from the front for this action (a lowered head's graze, bite or
+     * strike): such a body keeps the side view, part and all. The fight's
      * clips have no layers of their own, so the clip they stand in for is
-     * asked, as art_action does. */
+     * asked, as art_action does; a body showing a part never gets here with
+     * one of them, as art_action gave it the clip it stands in for. */
     const ArtClip *layers[ART_PART_COUNT];
-    if (!up && art_layers(species, art_fallback(action), traits, layers) > 0) {
-        return NULL;
+    int missing = 0;
+    if (!up) {
+        art_layers_facing_in(set, art_fallback(action), traits, facing, layers, &missing);
+        if (missing > 0) {
+            return NULL;
+        }
     }
     return clips + action;
 }

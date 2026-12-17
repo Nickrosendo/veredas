@@ -73,10 +73,15 @@ typedef struct ArtSet {
      * (walking down), by ART_FACING_NORTH - 1 and ART_FACING_SOUTH - 1:
      * ACTION_COUNT clips each like clip, or NULL for none (the engaging
      * animals plan, step 1). An action with no frames there keeps the side
-     * view. clip_aloft_facing is the same up in the air. No layer is painted
-     * over them: a body showing a painted part keeps the side view. */
+     * view. clip_aloft_facing is the same up in the air. */
     const ArtClip *clip_facing[2];
     const ArtClip *clip_aloft_facing[2];
+    /* The parts over clip_facing, by facing - 1 like it, then by part and
+     * size like layer: made from the back and front frames' own pixels
+     * (tools/art/gen_parts.py, 2026-12-17), for the actions the head is up
+     * in. A body showing a part with no such layer for its action and facing
+     * keeps the side view, part and all. Up in the air none is painted. */
+    const ArtClip *layer_facing[2][ART_PART_COUNT][ART_SIZE_COUNT];
 } ArtSet;
 
 /* Which way a body is drawn: from the side (flipped for facing left), or
@@ -100,11 +105,15 @@ const ArtSet *art_set_in(const ArtSet *sets, int count, int species);
 const ArtClip *art_clip(int species, int action, const BodyTraits *traits);
 /* The clip for this species and action seen from that facing
  * (ART_FACING_NORTH or ART_FACING_SOUTH), or NULL when there are no such
- * frames, or the body shows a part painted as a layer (the facings have no
- * layers, so it would vanish): then the body keeps the side view. Up in the
- * air only the air's facing clips count. ART_FACING_SIDE gives art_clip. */
+ * frames, or the body shows a part painted as a layer that has no layer for
+ * this facing and action (art_layers_facing; it would vanish): then the body
+ * keeps the side view. Up in the air only the air's facing clips count.
+ * ART_FACING_SIDE gives art_clip. */
 const ArtClip *art_clip_facing(int species, int action, const BodyTraits *traits,
                                int facing);
+/* The same for one set (NULL gives NULL). */
+const ArtClip *art_clip_facing_in(const ArtSet *set, int action, const BodyTraits *traits,
+                                  int facing);
 /* The clip every body has that stands in for one of the fight's three when
  * there is no art for it (the longer fights plan, section 3): stance and
  * hurt, rest (the flash and the push show the hurt); fall, sleep. Any other
@@ -126,6 +135,15 @@ const ArtClip *art_clip_in(const ArtSet *set, int action, const BodyTraits *trai
  * drawn from an air clip shows none. */
 int art_layers(int species, int action, const BodyTraits *traits,
                const ArtClip *out[ART_PART_COUNT]);
+/* The same seen from a facing: ART_FACING_SIDE is art_layers; NORTH or
+ * SOUTH gives the layers made for the back or front frames (ArtSet's
+ * layer_facing), and sets *missing (when not NULL) to how many parts the
+ * body shows from the side that have no such layer for this action. */
+int art_layers_facing(int species, int action, const BodyTraits *traits, int facing,
+                      const ArtClip *out[ART_PART_COUNT], int *missing);
+/* The same for one set (NULL gives 0, every slot NULL). */
+int art_layers_facing_in(const ArtSet *set, int action, const BodyTraits *traits, int facing,
+                         const ArtClip *out[ART_PART_COUNT], int *missing);
 /* How many grid pixels one art pixel becomes so that the art's standing pose
  * covers as much as a standing body of w by h grid pixels: the square root of
  * the two areas' ratio, so a long low drawing next to a tall drawn body is

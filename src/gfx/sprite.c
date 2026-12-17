@@ -600,12 +600,11 @@ static void draw_drawn(SpriteCache *c, const SpriteBody *b, int action, int fram
     float anchor_x = (float)(r->x0 + r->x1 - 1) * 0.5f;
     float anchor_y = (float)(r->y1 - 1);
     /* The parts the body shows, painted over the frames: plates, a fin, a horn. */
-    /* Seen from behind or the front, no layer: only a body without one gets
-     * such frames (art_clip_facing). */
+    /* Seen from behind or the front, the layers made for those frames: a
+     * body showing a part that has none gets the side view instead
+     * (art_clip_facing). */
     const ArtClip *layers[ART_PART_COUNT] = {NULL};
-    if (b->facing == ART_FACING_SIDE) {
-        art_layers(b->species, action, &b->traits, layers);
-    }
+    art_layers_facing(b->species, action, &b->traits, b->facing, layers, NULL);
     art_raster(r, clip, layers, frame * clip->frames / SPRITE_FRAMES[action], scale,
                anchor_x, anchor_y);
     if (b->base == SPRITE_BASE_FAR) {
