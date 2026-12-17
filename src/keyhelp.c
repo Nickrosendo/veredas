@@ -45,7 +45,7 @@ static int watching(unsigned flags, const char **lines, int max)
     add(lines, max, &n, "  ? or h     this list (Esc closes it too)");
     /* A page cannot write files or close its own tab. */
     if ((flags & KEYHELP_PAGE) == 0) {
-        add(lines, max, &n, "  s  d  q    save, load the newest save, quit");
+        add(lines, max, &n, "  s  d  q    save, continue latest save, quit");
     }
     add(lines, max, &n, "  F3         frames a second, top right");
     return n;

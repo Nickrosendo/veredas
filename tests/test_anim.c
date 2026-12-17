@@ -876,7 +876,8 @@ static void test_search_sniffs(void)
 
 /* Heading north it is seen from behind, south from the front, east and
  * west from the side; a turn right round (east to west) shows the front for
- * ANIM_TURN_MS first, a short turn rather than a flip. */
+ * ANIM_TURN_MS first, a short turn rather than a flip, and at once; a quarter
+ * turn shows after ANIM_FACING_HOLD_MS. */
 static void test_four_facings(void)
 {
     Sim s;
@@ -906,7 +907,11 @@ static void test_four_facings(void)
     c->heading = HEADING_EAST;
     sim_tick(&s, slot, ACT_REST);
     anim_update(&a, &s, 2, 3000);
-    anim_pose(&a, &s, slot, 0.0f, 3000 + ANIM_TURN_MS + 10, &p);
+    /* A quarter turn waits for ANIM_FACING_HOLD_MS (the steadier facing). */
+    anim_pose(&a, &s, slot, 0.0f, 3000, &p);
+    CHECK(p.facing == ART_FACING_NORTH);
+    anim_update(&a, &s, 2, 3000 + ANIM_FACING_HOLD_MS);
+    anim_pose(&a, &s, slot, 0.0f, 3000 + ANIM_FACING_HOLD_MS + 10, &p);
     CHECK(p.facing == ART_FACING_SIDE && !p.flip);
     c->heading = HEADING_WEST;
     sim_tick(&s, slot, ACT_REST);
@@ -919,7 +924,8 @@ static void test_four_facings(void)
     sim_free(&s);
 }
 
-/* A turn shows as a glance the other way, for ANIM_GLANCE_MS. */
+/* A turn shows as a glance the other way, for ANIM_GLANCE_MS from the turn,
+ * once the new facing shows. */
 static void test_turn_glances(void)
 {
     Sim s;
@@ -938,7 +944,9 @@ static void test_turn_glances(void)
     c->heading = HEADING_NORTH;
     sim_tick(&s, slot, ACT_TURN_LEFT);
     anim_update(&a, &s, 2, 2000);
-    anim_pose(&a, &s, slot, 0.0f, 2100, &p);
+    /* The new facing shows after ANIM_FACING_HOLD_MS (the steadier facing). */
+    anim_update(&a, &s, 2, 2000 + ANIM_FACING_HOLD_MS);
+    anim_pose(&a, &s, slot, 0.0f, 2000 + ANIM_FACING_HOLD_MS + 10, &p);
     CHECK(p.action == ACTION_REST);
     /* Facing north now, its glance looks to its side (east, unflipped). */
     CHECK(p.facing == ART_FACING_SIDE && !p.flip);
@@ -1004,6 +1012,225 @@ static void test_rest_breathes(void)
     sim_free(&s);
 }
 
+/* ---- The steadier facing (2026-12-17) ---- */
+
+/* One tick of a walk at the window's 15 ticks a second (67 ms a tick): the
+ * creature steps one cell (dx, dy), its heading that way, unless both are 0
+ * (a tick with no step, the heading given). Returns the body time. */
+static uint64_t walk_tick(Sim *s, Anim *a, int slot, int dx, int dy, int heading,
+                          uint64_t *ms)
+{
+    Creature *c = &s->pool.items[slot];
+    c->heading = (uint8_t)heading;
+    s->tick++;
+    if (dx != 0 || dy != 0) {
+        move_to(s, slot, c->x + dx, c->y + dy);
+    }
+    *ms += 67;
+    anim_update(a, s, 15, *ms);
+    return *ms;
+}
+
+/* A walker for these tests: grown, fed, one move a tick, id 1 so its idle
+ * looks fall outside the moments checked. */
+static int walker(Sim *s, Anim *a, uint64_t *ms)
+{
+    int slot = pool_spawn(&s->pool, &s->world, 20, 20);
+    Creature *c = &s->pool.items[slot];
+    c->energy = 1000.0f;
+    c->age = 5000;
+    c->id = 1;
+    set_move_ticks(s, slot, 1.0f);
+    CHECK(anim_init(a, s->pool.capacity));
+    c->heading = HEADING_NORTH;
+    *ms = 1000;
+    anim_update(a, s, 15, *ms);
+    return slot;
+}
+
+/* Walking up the screen, one step aside and then up again shows the back
+ * all the way: never side-on for that step. The same for a turn on the spot
+ * it takes back the next tick. */
+static void test_step_aside_keeps_facing(void)
+{
+    Sim s;
+    empty_sim(&s, 64, 64);
+    Anim a;
+    uint64_t ms;
+    int slot = walker(&s, &a, &ms);
+    AnimPose p;
+    for (int i = 0; i < 4; i++) {
+        walk_tick(&s, &a, slot, 0, -1, HEADING_NORTH, &ms);
+    }
+    anim_pose(&a, &s, slot, 0.5f, ms, &p);
+    CHECK(p.facing == ART_FACING_NORTH);
+    /* The step aside, then up again; looked at every 10 ms of body time. */
+    int sequence[4][3] = {{1, 0, HEADING_EAST}, {0, -1, HEADING_NORTH},
+                          {0, 0, HEADING_EAST}, {0, 0, HEADING_NORTH}};
+    for (int k = 0; k < 4; k++) {
+        walk_tick(&s, &a, slot, sequence[k][0], sequence[k][1], sequence[k][2], &ms);
+        for (int f = 0; f < 6; f++) {
+            anim_pose(&a, &s, slot, (float)f / 6.0f, ms + (uint64_t)(f * 10), &p);
+            CHECK(p.facing == ART_FACING_NORTH);
+        }
+    }
+    anim_free(&a);
+    sim_free(&s);
+}
+
+/* A lasting change of way does show, but only after ANIM_FACING_HOLD_MS:
+ * walking up, then three steps east, it turns side-on once the new way has
+ * been wanted that long, not on the first step. */
+static void test_lasting_turn_waits_for_hold(void)
+{
+    Sim s;
+    empty_sim(&s, 64, 64);
+    Anim a;
+    uint64_t ms;
+    int slot = walker(&s, &a, &ms);
+    AnimPose p;
+    for (int i = 0; i < 4; i++) {
+        walk_tick(&s, &a, slot, 0, -1, HEADING_NORTH, &ms);
+    }
+    uint64_t wanted_from = 0;
+    bool side_seen = false;
+    for (int i = 0; i < 12; i++) {
+        walk_tick(&s, &a, slot, 1, 0, HEADING_EAST, &ms);
+        anim_pose(&a, &s, slot, 0.0f, ms, &p);
+        if (a.slots[slot].wanting && wanted_from == 0) {
+            wanted_from = ms;
+        }
+        if (p.facing == ART_FACING_SIDE && !side_seen) {
+            side_seen = true;
+            /* Three in four of its steps east, then the hold. */
+            CHECK(i >= 2);
+            CHECK(wanted_from != 0 && ms - wanted_from >= ANIM_FACING_HOLD_MS);
+            CHECK(!p.flip);
+        }
+    }
+    CHECK(side_seen);
+    anim_free(&a);
+    sim_free(&s);
+}
+
+/* Walking up, then two steps down: it turns right round at once, through
+ * the quarter turn, not after the hold, so it never walks backwards long. */
+static void test_turn_right_round_is_at_once(void)
+{
+    Sim s;
+    empty_sim(&s, 64, 64);
+    Anim a;
+    uint64_t ms;
+    int slot = walker(&s, &a, &ms);
+    AnimPose p;
+    for (int i = 0; i < 4; i++) {
+        walk_tick(&s, &a, slot, 0, -1, HEADING_NORTH, &ms);
+    }
+    walk_tick(&s, &a, slot, 0, 0, HEADING_EAST, &ms);
+    walk_tick(&s, &a, slot, 0, 0, HEADING_SOUTH, &ms);
+    walk_tick(&s, &a, slot, 0, 1, HEADING_SOUTH, &ms);
+    anim_pose(&a, &s, slot, 0.5f, ms, &p);
+    CHECK(p.facing == ART_FACING_NORTH); /* one step back is not a turn */
+    walk_tick(&s, &a, slot, 0, 1, HEADING_SOUTH, &ms);
+    anim_pose(&a, &s, slot, 0.0f, ms + ANIM_TURN_MS / 2, &p);
+    CHECK(p.facing == ART_FACING_SIDE); /* the quarter turn */
+    anim_pose(&a, &s, slot, 0.0f, ms + ANIM_TURN_MS + 10, &p);
+    CHECK(p.facing == ART_FACING_SOUTH);
+    anim_free(&a);
+    sim_free(&s);
+}
+
+/* Standing, a turn the simulation takes back within the hold never shows,
+ * and a turn it keeps shows once held. */
+static void test_standing_turn_needs_hold(void)
+{
+    Sim s;
+    empty_sim(&s, 64, 64);
+    Anim a;
+    uint64_t ms;
+    int slot = walker(&s, &a, &ms);
+    AnimPose p;
+    walk_tick(&s, &a, slot, 0, 0, HEADING_EAST, &ms);
+    anim_pose(&a, &s, slot, 0.0f, ms, &p);
+    CHECK(p.facing == ART_FACING_NORTH);
+    walk_tick(&s, &a, slot, 0, 0, HEADING_NORTH, &ms);
+    for (int i = 0; i < 8; i++) {
+        walk_tick(&s, &a, slot, 0, 0, HEADING_NORTH, &ms);
+        anim_pose(&a, &s, slot, 0.0f, ms, &p);
+        CHECK(p.facing == ART_FACING_NORTH);
+    }
+    uint64_t turned = walk_tick(&s, &a, slot, 0, 0, HEADING_WEST, &ms);
+    while (ms - turned < ANIM_FACING_HOLD_MS + 67) {
+        walk_tick(&s, &a, slot, 0, 0, HEADING_WEST, &ms);
+    }
+    /* Past the hold and the glance that follows a turn. */
+    walk_tick(&s, &a, slot, 0, 0, HEADING_WEST, &ms);
+    anim_pose(&a, &s, slot, 0.0f, ms + ANIM_GLANCE_MS, &p);
+    CHECK(p.facing == ART_FACING_SIDE && p.flip);
+    anim_free(&a);
+    sim_free(&s);
+}
+
+/* A corner on a walk is drawn as a curve: it sets off still going the old
+ * way, a little, and never leaves the square of the cell it turns in towards
+ * a cell it did not walk. */
+static void test_corner_is_a_curve(void)
+{
+    Sim s;
+    empty_sim(&s, 64, 64);
+    Anim a;
+    uint64_t ms;
+    int slot = walker(&s, &a, &ms);
+    AnimPose p;
+    for (int i = 0; i < 3; i++) {
+        walk_tick(&s, &a, slot, 0, -1, HEADING_NORTH, &ms);
+    }
+    /* At 20, 17 now; the corner turns east in cell (20, 17). */
+    walk_tick(&s, &a, slot, 1, 0, HEADING_EAST, &ms);
+    float most_north = 0.0f;
+    bool behind_line = false;
+    for (int f = 0; f <= 10; f++) {
+        anim_pose(&a, &s, slot, (float)f / 10.0f, ms, &p);
+        float north = 17.0f - p.y;
+        most_north = north > most_north ? north : most_north;
+        /* Within the cells walked: x from 20 to 21, y within cell 17's square. */
+        CHECK(p.x >= 20.0f - 0.001f && p.x <= 21.0f + 0.001f);
+        CHECK(p.y >= 16.5f && p.y <= 17.0f + 0.001f);
+        behind_line = behind_line || (f > 0 && f < 10 && north > 0.01f);
+    }
+    CHECK(behind_line);            /* it swings: not a sharp corner */
+    CHECK(most_north <= 4.0f / 27.0f + 0.01f);
+    /* Straight on, no curve: the plain glide. */
+    walk_tick(&s, &a, slot, 1, 0, HEADING_EAST, &ms);
+    anim_pose(&a, &s, slot, 0.5f, ms, &p);
+    CHECK(NEAR(p.x, 21.5f) && NEAR(p.y, 17.0f));
+    anim_free(&a);
+    sim_free(&s);
+}
+
+/* In a pause between two steps up the screen (a tick with a turn, no step)
+ * it does not glance side-on; standing, it still does. */
+static void test_no_glance_in_a_pause(void)
+{
+    Sim s;
+    empty_sim(&s, 64, 64);
+    Anim a;
+    uint64_t ms;
+    int slot = walker(&s, &a, &ms);
+    Creature *c = &s.pool.items[slot];
+    AnimPose p;
+    for (int i = 0; i < 4; i++) {
+        walk_tick(&s, &a, slot, 0, -1, HEADING_NORTH, &ms);
+    }
+    c->current.kind = ACT_TURN_RIGHT;
+    walk_tick(&s, &a, slot, 0, 0, HEADING_EAST, &ms);
+    anim_pose(&a, &s, slot, 0.0f, ms + 30, &p);
+    CHECK(p.action == ACTION_REST);
+    CHECK(p.facing == ART_FACING_NORTH);
+    anim_free(&a);
+    sim_free(&s);
+}
+
 int main(void)
 {
     test_glide_halfway();
@@ -1037,6 +1264,12 @@ int main(void)
     test_search_sniffs();
     test_turn_glances();
     test_four_facings();
+    test_step_aside_keeps_facing();
+    test_lasting_turn_waits_for_hold();
+    test_turn_right_round_is_at_once();
+    test_standing_turn_needs_hold();
+    test_corner_is_a_curve();
+    test_no_glance_in_a_pause();
     test_glide_from_standing_eases_in();
     test_rest_breathes();
     TEST_SUMMARY();

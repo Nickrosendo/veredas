@@ -1,5 +1,6 @@
 #include "test.h"
 
+#include <errno.h>
 #include <stdio.h>  /* fopen, remove */
 #include <string.h> /* strcmp, strncmp, strstr */
 
@@ -145,6 +146,7 @@ static void test_newest_save(void)
     CHECK(userdir_make_folder("userdir-test-list", err, sizeof(err)));
     CHECK(!userdir_newest_save(out, sizeof(out), USERDIR_UNIX,
                                "userdir-test-list"));
+    CHECK(errno == 0);
     const char *files[] = {
         "userdir-test-list/world-2026-01-01-000000.save",
         "userdir-test-list/world-2026-12-14-090000.save",
@@ -161,6 +163,7 @@ static void test_newest_save(void)
     CHECK(text_is(out, "userdir-test-list/world-2026-12-14-090000.save"));
     /* Too small for the path: refused, never cut. */
     CHECK(!userdir_newest_save(out, 20, USERDIR_UNIX, "userdir-test-list"));
+    CHECK(errno == ENAMETOOLONG);
     for (int i = 0; i < count; i++) {
         remove(files[i]);
     }

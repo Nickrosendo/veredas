@@ -4,6 +4,7 @@
 #include <inttypes.h> /* PRIx64 */
 #include <stdio.h>    /* snprintf */
 #include <string.h>   /* strncmp, strlen */
+#include <sys/stat.h>
 
 #include "panel.h" /* panel_format_count */
 #include "save.h"
@@ -160,19 +161,42 @@ int app_game_over_lines(const Sim *sim, char lines[][APP_OVER_COLS])
     return n;
 }
 
+static bool resolve_save_path(AppSavePath *chosen, const char *path,
+                              char *notice, size_t size)
+{
+    if (path == NULL) {
+        return userdir_new_save_path(chosen->path, sizeof(chosen->path), notice,
+                                     size);
+    }
+    if (strlen(path) >= sizeof(chosen->path)) {
+        snprintf(notice, size, "cannot save: the path is too long");
+        return false;
+    }
+    strcpy(chosen->path, path);
+    return true;
+}
+
+bool app_save_now_resolved(const Sim *sim, const char *path, char *notice,
+                           size_t size, AppSavePath *resolved)
+{
+    AppSavePath chosen;
+    bool ok = resolve_save_path(&chosen, path, notice, size) &&
+              save_write(sim, chosen.path, notice, size);
+    if (resolved != NULL) {
+        resolved->path[0] = '\0';
+        if (ok) {
+            strcpy(resolved->path, chosen.path);
+        }
+    }
+    if (ok) {
+        snprintf(notice, size, "saved to %s", chosen.path);
+    }
+    return ok;
+}
+
 void app_save_now(const Sim *sim, const char *path, char *notice, size_t size)
 {
-    char chosen[4096];
-    if (path == NULL) {
-        if (!userdir_new_save_path(chosen, sizeof(chosen), notice, size)) {
-            return; /* its reason is in notice */
-        }
-        path = chosen; /* a local pointer: the caller's own is untouched */
-    }
-    if (save_write(sim, path, notice, size)) {
-        snprintf(notice, size, "saved to %s", path);
-    }
-    /* On failure save_write has already put its message in notice. */
+    (void)app_save_now_resolved(sim, path, notice, size, NULL);
 }
 
 /* The file's own name, after its last separator: the top line has room for
@@ -181,62 +205,99 @@ static const char *file_name(const char *path)
 {
     const char *name = path;
     for (const char *c = path; *c != '\0'; c++) {
-        if (*c == '/' || *c == '\\') { /* '\\' is Windows' separator */
+        if (*c == '/'
+#ifdef _WIN32
+            || *c == '\\'
+#endif
+        ) {
             name = c + 1;
         }
     }
     return name;
 }
 
-bool app_load_now(Sim *fresh, const char *save_path, char *notice, size_t size)
+static bool resolve_load_path(AppSavePath *chosen, const char *save_path,
+                              char *notice, size_t size)
 {
-    char chosen[4096];
-    const char *path = save_path;
-    if (path == NULL) {
-        char folder[4096];
-        if (!userdir_saves_folder_here(folder, sizeof(folder))) {
-            snprintf(notice, size, "cannot load: no saves folder (HOME or "
-                                   "APPDATA is not set)");
+    if (save_path != NULL) {
+        if (strlen(save_path) >= sizeof(chosen->path)) {
+            snprintf(notice, size, "cannot load: the path is too long");
             return false;
         }
-        if (!userdir_newest_save(chosen, sizeof(chosen),
-#ifdef _WIN32
-                                 USERDIR_WINDOWS,
-#else
-                                 USERDIR_UNIX,
-#endif
-                                 folder)) {
-            snprintf(notice, size, "no saves yet: press s to save one");
-            return false;
-        }
-        path = chosen;
+        strcpy(chosen->path, save_path);
+        return true;
     }
-    /* The --save file before its first save: not there yet, which is not an
-     * error to explain, only nothing to load. */
-    FILE *probe = fopen(path, "rb");
-    if (probe == NULL && errno == ENOENT) {
-        snprintf(notice, size, "no saves yet: press s to save one");
+    char folder[sizeof(chosen->path)];
+    if (!userdir_saves_folder_here(folder, sizeof(folder))) {
+        snprintf(notice, size, "cannot load: no saves folder (HOME or "
+                               "APPDATA is not set)");
         return false;
     }
-    if (probe != NULL) {
-        fclose(probe);
+    if (!userdir_newest_save(chosen->path, sizeof(chosen->path),
+#ifdef _WIN32
+                             USERDIR_WINDOWS,
+#else
+                             USERDIR_UNIX,
+#endif
+                             folder)) {
+        int problem = errno;
+        if (problem == 0 || problem == ENOENT) {
+            snprintf(notice, size, "no saves yet: press s in the world to save one");
+        } else {
+            snprintf(notice, size, "cannot find the latest save: %s",
+                     strerror(problem));
+        }
+        return false;
     }
-    char err[512];
+    return true;
+}
+
+bool app_continue_available(const char *save_path)
+{
+    AppSavePath chosen;
+    struct stat info;
+    return resolve_load_path(&chosen, save_path, NULL, 0) &&
+           (save_path == NULL || stat(chosen.path, &info) == 0);
+}
+
+bool app_load_now_resolved(Sim *fresh, const char *save_path, char *notice,
+                           size_t size, AppSavePath *resolved)
+{
+    AppSavePath chosen;
+    bool found = resolve_load_path(&chosen, save_path, notice, size);
+    if (resolved != NULL) {
+        resolved->path[0] = '\0';
+    }
+    if (!found) {
+        return false;
+    }
+    const char *path = chosen.path;
+    /* An explicit --save file may not exist yet. A dated file that vanished
+     * after resolution instead gets its read error, like an unreadable save. */
+    struct stat info;
+    if (save_path != NULL && stat(path, &info) != 0 && errno == ENOENT) {
+        snprintf(notice, size, "no saves yet: press s in the world to save one");
+        return false;
+    }
+    char err[sizeof(chosen.path) + 512];
     if (!save_read(fresh, path, err, sizeof(err))) {
-        /* save_read starts its message with the whole path ("cannot load
-         * PATH: why"); the reason alone follows the file's name here. */
+        /* save_read prefixes the reason with "cannot load/open PATH: ". */
+        size_t at = strlen("cannot load ") + strlen(path);
         const char *why = err;
-        size_t len = strlen(path);
-        for (size_t at = 0; err[at] != '\0'; at++) {
-            if (strncmp(err + at, path, len) == 0 && err[at + len] == ':' &&
-                err[at + len + 1] == ' ') {
-                why = err + at + len + 2; /* past ": " */
-                break;
-            }
+        if (strlen(err) >= at + 2 && err[at] == ':' && err[at + 1] == ' ') {
+            why = err + at + 2;
         }
         snprintf(notice, size, "cannot load %s: %s", file_name(path), why);
         return false;
     }
+    if (resolved != NULL) {
+        strcpy(resolved->path, path);
+    }
     snprintf(notice, size, "loaded %s", file_name(path));
     return true;
+}
+
+bool app_load_now(Sim *fresh, const char *save_path, char *notice, size_t size)
+{
+    return app_load_now_resolved(fresh, save_path, notice, size, NULL);
 }

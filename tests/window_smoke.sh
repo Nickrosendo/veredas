@@ -347,20 +347,55 @@ if [ $HAVE_VEREDAS -eq 1 ]; then
     [ $? -eq 2 ] || fail "veredas accepted --hits"
 fi
 
-# 13. The load key, d: with no save yet it says so and the world goes on; after
-# s (no --save: the saves folder) it loads that save in place of the running
-# world, which then ticks on its own thread for a few more frames (+ and -
-# only change the speed). The saves folder is pointed into $TMP for both
-# systems' rules.
-data="$TMP/data"
-XDG_DATA_HOME="$data" APPDATA="$data" "$OUT/veredas-window" --seed 3 \
-    --size 64x32 --frames 20 --keys d >/dev/null ||
-    fail "d with no saves yet failed"
-XDG_DATA_HOME="$data" APPDATA="$data" "$OUT/veredas-window" --seed 3 \
-    --size 64x32 --frames 40 --keys "sd++--" >/dev/null ||
-    fail "s then d failed"
-saves=$(ls "$data/veredas/saves" 2>/dev/null | grep -c '^world-.*\.save$')
+# 13. Continue in the live map. Scripted frames finish the ancestors before
+# drawing, so the startup button and menu clicks are checked interactively.
+data="$TMP/continue profile"
+saves_dir="$data/veredas/saves"
+continue_window() {
+    XDG_DATA_HOME="$data" APPDATA="$data" "$OUT/veredas-window" \
+        --size 64x32 --frames 20 --checksum "$@"
+}
+control=$(continue_window --seed 3 --speed 30) || fail "Continue control failed"
+empty=$(continue_window --seed 3 --speed 30 --keys d) || fail "empty Continue failed"
+[ -n "$control" ] && [ "$empty" = "$control" ] ||
+    fail "Continue without a save changed the running world"
+continue_window --seed 3 --keys "sd++--" >/dev/null || fail "s then d failed"
+saves=$(ls "$saves_dir" 2>/dev/null | grep -c '^world-.*\.save$')
 [ "$saves" = 1 ] || fail "s made $saves saves in the saves folder, not 1"
+
+# Dated fixtures are isolated from the timestamped save above.
+data="$TMP/dated profile"
+saves_dir="$data/veredas/saves"
+mkdir -p "$saves_dir" || fail "could not create the isolated saves folder"
+older="$saves_dir/world-2026-01-01-000000.save"
+newer="$saves_dir/world-2026-12-15-160000.save"
+old_sum=$(continue_window --seed 4 --speed 30 --save "$older") || fail "older fixture failed"
+new_sum=$(continue_window --seed 5 --speed 30 --save "$newer") || fail "newer fixture failed"
+
+loaded=$(continue_window --seed 3 --paused --keys d) || fail "latest Continue failed"
+[ -n "$new_sum" ] && [ "$old_sum" != "$new_sum" ] && [ "$loaded" = "$new_sum" ] ||
+    fail "Continue did not load the newest dated file"
+explicit="$TMP/explicit save.save"
+cp "$older" "$explicit" || fail "could not copy the explicit fixture"
+loaded=$(continue_window --seed 3 --paused --save "$explicit" --keys D) ||
+    fail "explicit Continue failed"
+[ -n "$old_sum" ] && [ "$loaded" = "$old_sum" ] && same_file "$older" "$explicit" ||
+    fail "Continue did not use the explicit path without changing the saved world"
+
+loaded=$(continue_window --seed 3 --paused --sandbox --keys d) ||
+    fail "Continue with Sandbox setup open failed"
+initial=$(continue_window --seed 3 --paused) || fail "paused control failed"
+[ -n "$initial" ] && [ "$loaded" = "$initial" ] ||
+    fail "Continue loaded a world through the Sandbox setup"
+
+printf 'invalid save' > "$saves_dir/world-2027-01-01-000000.save"
+kept=$(continue_window --seed 3 --speed 30 --keys ld --hits) ||
+    fail "invalid Continue failed"
+loaded=$(printf '%s\n' "$kept" | grep '^checksum')
+[ -n "$control" ] && [ "$loaded" = "$control" ] ||
+    fail "Continue failed to preserve the running world when the newest save was invalid"
+printf '%s\n' "$kept" | grep -q '^hit .* 3020$' ||
+    fail "Continue closed the current Story on a failed read"
 
 [ $failed -eq 0 ] && echo "window_smoke: all passed"
 exit $failed
