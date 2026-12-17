@@ -54,6 +54,19 @@ and `_south/`). Without `--facings` the output is what it was before, with
 the two new fields NULL; the public build has none, so its animals keep the
 side view. That folder's README has the method and every verdict.
 
+The parts are made for those frames too (2026-12-17): `gen_parts.py`'s
+`facing_shell` and `facing_horn` work on each back or front frame's own
+pixels, as `shell` and `horn` do on the side ones, and the converter writes
+them into `ArtSet.layer_facing` for the rest, walk and run (`FACING_LAYER_CLIPS`:
+with the head lowered to graze, bite or strike the rule cannot find it). From
+behind the plates cross the back between `FACING_TRUNK`'s rows; from the front
+they sit on the two shoulders, the face and chest bare. A horn stands straight
+up from the middle of the skull (from the front two pixels lower, on the
+forehead); the goat and the gazelle, which have horns of their own, get two,
+each drawn along one of theirs. A body showing a part with no such layer for
+its action keeps the side view (`art_clip_facing`). No PixelLab generation was
+spent; the pack's `art/facings/layers/README.md` has the pictures and verdicts.
+
 ## Trees (the trees pilot, 2026-12-16)
 
 The map's trees can be drawn too. `trees_to_c.py` turns PixelLab pictures

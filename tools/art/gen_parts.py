@@ -334,3 +334,187 @@ def horn(inks, w, h, place, template, head, size="full"):
             out[(x + int(round(dy)), y - int(round(dx)))] = HORN0 + min(4, i * 4 // length)
     # the base sits on the head: only pixels off the body or on its top row
     return {p: ink for p, ink in out.items() if not body(inks, w, h, *p) or p[1] <= by}
+
+
+# ---- The same parts seen from behind (north) and from the front (south) ----
+#
+# The back and front frames (the engaging-animals plan, step 1) are drawn
+# from above at a slant: from behind the head is at the top and the back runs
+# down the middle to the rump; from the front the face is at the top, the
+# chest under it and the back hidden but for the shoulders either side of
+# the neck. The parts are made from these frames' own pixels as the side
+# ones are, so no PixelLab painting is needed (2026-12-17).
+
+# The rows the trunk takes in each species' standing back and front frames,
+# as shares of the frame's height from its top, set by hand after looking at
+# each one: from behind the back from the shoulders to the rump, from the
+# front the shoulders beside the neck. Each frame uses its own height, so a
+# walk's bob moves the shell with the body.
+FACING_TRUNK = {
+    "north": {"wolf": (0.30, 0.72), "fox": (0.28, 0.62), "goat": (0.30, 0.62),
+              "otter": (0.30, 0.75), "lion": (0.28, 0.70), "tiger": (0.28, 0.72),
+              "beaver": (0.32, 0.75), "hare": (0.42, 0.75), "lemur": (0.35, 0.65),
+              "fennec": (0.40, 0.65), "hippo": (0.15, 0.62), "gazelle": (0.38, 0.62),
+              "deer": (0.32, 0.60), "zebra": (0.30, 0.62)},
+    "south": {"wolf": (0.32, 0.55), "fox": (0.40, 0.62), "goat": (0.40, 0.62),
+              "otter": (0.38, 0.62), "lion": (0.38, 0.62), "tiger": (0.40, 0.62),
+              "beaver": (0.40, 0.65), "hare": (0.45, 0.70), "lemur": (0.40, 0.62),
+              "fennec": (0.45, 0.68), "hippo": (0.58, 0.85), "gazelle": (0.40, 0.62),
+              "deer": (0.38, 0.60), "zebra": (0.35, 0.58)},
+}
+FACING_TRUNK_DEFAULT = {"north": (0.30, 0.70), "south": (0.38, 0.60)}
+# Per size: the share of the back's width the shell covers from behind
+# (centred), and the share of each side's half width it covers from the
+# front (the shoulders; the neck and chest between them stay bare).
+FACING_SIZES = {
+    "full": {"across": 0.9, "side": 0.45},
+    "medium": {"across": 0.65, "side": 0.38},
+}
+FACING_HORN_SHOWN = 0.75  # the share of a horn's length that shows above the
+                          # head from behind or in front: it points forward
+
+
+def facing_head(inks, w, h):
+    """The head of a back or front frame: (x of its middle column, y of the
+    skull's top there). The middle is the median column of the body pixels in
+    the frame's top quarter, so ears or horns either side do not move it; the
+    skull's top is the first body pixel down that column, below any ears or
+    horns, which stand either side of it."""
+    top = next((y for y in range(h) if any(inks[y * w + x] != NONE for x in range(w))), 0)
+    rows = range(top, min(h, top + max(4, h // 4)))
+    xs = sorted(x for y in rows for x in range(w) if inks[y * w + x] != NONE)
+    cx = xs[len(xs) // 2] if xs else w // 2
+    skull = column_top(inks, w, h, cx)
+    return cx, top if skull is None else skull
+
+
+def row_run(inks, w, y, x):
+    """The body pixels touching one another along row y through column x, as
+    (first, last), or None when (x, y) is empty: the trunk at that row, a
+    tail or a leg off to one side left out."""
+    if not (0 <= x < w) or inks[y * w + x] == NONE:
+        return None
+    a = x
+    while a > 0 and inks[y * w + a - 1] != NONE:
+        a -= 1
+    b = x
+    while b + 1 < w and inks[y * w + b + 1] != NONE:
+        b += 1
+    return a, b
+
+
+def plate_ink(x, y, x0, x1, y0, y1, band):
+    """A shell pixel's ink within its box: the outline round the edge, a deep
+    line every BAND rows from the top (band), a light rim under the top, the
+    shadow shade elsewhere; the fur's own shades, as the side shell's."""
+    if y == y0 or y == y1 or x == x0 or x == x1:
+        return OUTLINE
+    if band:
+        return DEEP
+    if y == y0 + 1:
+        return LIGHT
+    return SHADOW
+
+
+def facing_shell(inks, w, h, species, way, size="full"):
+    """A shell seen from behind or from the front, over this frame's trunk
+    rows (FACING_TRUNK). From behind (north) plates across the back, centred
+    on the trunk and as wide as the size's share of it, a full one a pixel
+    wider than the body either side in its middle rows so the outline
+    changes; a deep line every BAND rows splits it into plates. From the
+    front (south) the same plates on the two shoulders only, each the size's
+    share of its half, so the face and chest stay bare."""
+    lo, hi = FACING_TRUNK[way].get(species, FACING_TRUNK_DEFAULT[way])
+    sz = FACING_SIZES[size]
+    cx, _ = facing_head(inks, w, h)
+    y0 = int(round(h * lo))
+    y1 = min(h - 1, int(round(h * hi)))
+    if size == "medium":  # the middle part of the band, as the side shell's
+        cut = (y1 - y0) // 8
+        y0, y1 = y0 + cut, y1 - cut
+    out = {}
+    if y1 - y0 < 2:
+        return out
+    # Each row's run cut to the band's middle width (half of it either side
+    # of the head's middle, and a pixel): a tail held out to the side, as the
+    # fox's from the front, touches the trunk in a few rows and would be
+    # plated with it.
+    runs = {y: row_run(inks, w, y, cx) for y in range(y0, y1 + 1)}
+    widths = sorted(r[1] - r[0] + 1 for r in runs.values() if r is not None)
+    if not widths:
+        return out
+    reach = widths[len(widths) // 2] // 2 + 1
+    for y in range(y0, y1 + 1):
+        if runs[y] is None:
+            continue
+        a, b = max(runs[y][0], cx - reach), min(runs[y][1], cx + reach)
+        band = (y - y0) % BAND == 0 and y0 < y < y1
+        if way == "north":
+            margin = int(round((b - a + 1) * (1.0 - sz["across"]) / 2))
+            s0, s1 = a + margin, b - margin
+            middle = y0 + 1 < y < y1 - 1
+            if size == "full" and middle:
+                s0, s1 = s0 - 1, s1 + 1
+            for x in range(s0, s1 + 1):
+                out[(x, y)] = plate_ink(x, y, s0, s1, y0, y1, band)
+        else:
+            half = max(2, int(round((b - a + 1) / 2 * sz["side"])))
+            for s0, s1 in ((a, a + half - 1), (b - half + 1, b)):
+                if size == "full":
+                    s0, s1 = (s0 - 1, s1) if s0 == a else (s0, s1 + 1)
+                for x in range(s0, s1 + 1):
+                    out[(x, y)] = plate_ink(x, y, s0, s1, y0, y1, band)
+    return out
+
+
+def horn_line(bx, by, tx, ty, length):
+    """A horn from (bx, by) towards (tx, ty), length pixels long: two pixels
+    thick for its first two thirds (the second pixel on the line's right as
+    it goes up) and one at the tip, dark at the base and light at the tip, as
+    the side horn is drawn."""
+    d = math.hypot(tx - bx, ty - by) or 1.0
+    ux, uy = (tx - bx) / d, (ty - by) / d
+    out = {}
+    for i in range(length + 1):
+        x = int(round(bx + ux * i))
+        y = int(round(by + uy * i))
+        out[(x, y)] = HORN0 + min(4, 1 + i * 4 // length)
+        if i < length * 2 // 3:
+            out[(x + int(round(-uy)), y + int(round(ux)))] = HORN0 + min(4, i * 4 // length)
+    return out
+
+
+def facing_horn(inks, w, h, species, way, size="full"):
+    """A horn seen from behind or from the front. A species with horns of its
+    own (a four-value HORN entry: the goat, the gazelle) gets two, each drawn
+    along one of its own, from beside the skull's top through the own horn's
+    tip and on to the size's share of the side horn's length, so the old one
+    sits inside the new, as on the side. Any other gets one, straight up from
+    the middle of the skull: from behind its base is the skull's top, from
+    the front two pixels lower, on the forehead between the eyes. Only
+    FACING_HORN_SHOWN of its length shows: it points forward."""
+    if species not in HORN:
+        return {}
+    entry = HORN[species]
+    full = entry[3] if len(entry) == 4 else HORN_LEN
+    length = max(3, int(round(full * SIZES[size]["horn"])))
+    cx, skull = facing_head(inks, w, h)
+    if len(entry) == 4:
+        out = {}
+        for side in (-1, 1):
+            # the own horn's tip: the highest body pixel above the skull on
+            # this side of the middle
+            tip = None
+            for y in range(0, skull):
+                xs = [x for x in range(w) if (x - cx) * side > 0 and inks[y * w + x] != NONE]
+                if xs:
+                    tip = (min(xs, key=lambda x: abs(x - cx)), y)
+                    break
+            if tip is None:
+                continue
+            bx = int(round(tip[0] + (cx - tip[0]) * 0.5))
+            out.update(horn_line(bx, skull, tip[0], tip[1], length))
+        return out
+    shown = max(3, int(round(length * FACING_HORN_SHOWN)))
+    by = skull if way == "north" else skull + 2
+    return horn_line(cx, by, cx, by - 1, shown + (by - skull))

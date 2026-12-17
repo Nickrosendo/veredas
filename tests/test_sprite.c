@@ -6,6 +6,7 @@
 
 #include "art.h"
 #include "canvas.h"
+#include "content.h" /* content_get */
 #include "palette.h"
 #include "ramp.h"
 #include "settings.h"
@@ -162,7 +163,9 @@ static void test_art_frames_share_pictures(void)
 }
 
 /* A body asked for seen from behind, with no such frames (the public
- * build), gets the side picture, marked as one, so the scene flips it. */
+ * build; with a pack, a body showing parts while grazing, whose parts were
+ * made from behind only for the rest, walk and run), gets the side picture,
+ * marked as one, so the scene flips it. */
 static void test_facing_falls_back_to_side(void)
 {
     SpriteCache c;
@@ -172,11 +175,45 @@ static void test_facing_falls_back_to_side(void)
     CHECK(side.facing == ART_FACING_SIDE);
     SpriteBody north = side;
     north.facing = ART_FACING_NORTH;
-    SpritePicture a = sprite_picture(&c, &side, ACTION_WALK, 0);
-    SpritePicture b = sprite_picture(&c, &north, ACTION_WALK, 0);
+    SpritePicture a = sprite_picture(&c, &side, ACTION_GRAZE, 0);
+    SpritePicture b = sprite_picture(&c, &north, ACTION_GRAZE, 0);
     CHECK(b.facing == ART_FACING_SIDE && a.facing == ART_FACING_SIDE);
     CHECK(a.ink == b.ink); /* one picture, not a second copy */
     CHECK(c.builds == 1);
+    sprite_cache_free(&c);
+}
+
+/* Whether a picture holds any horn ink. */
+static bool has_horn(const SpritePicture *p)
+{
+    for (int i = 0; i < p->w * p->h; i++) {
+        if (p->ink[i] >= INK_HORN0 && p->ink[i] <= INK_HORN0 + 4) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* With a pack, a wolf with plates and a horn walking up or down the screen
+ * is drawn from behind or the front, horn and all (the layers made for
+ * those frames, 2026-12-17); the public build has no such frames, so it
+ * stays side-on, horn and all, as before. */
+static void test_facing_shows_parts(void)
+{
+    SpriteCache c;
+    CHECK(sprite_cache_init(&c, 16, 4));
+    BodyTraits t = all_traits(0.0f);
+    t.armour = 1.0f;
+    t.weapon = 1.0f;
+    SpriteBody side = sprite_body_of(&t, SPECIES_WOLF, 1.0f, SPRITE_BASE_NORMAL);
+    bool pack = content_get()->art_set_count > 0;
+    for (int f = ART_FACING_NORTH; f <= ART_FACING_SOUTH; f++) {
+        SpriteBody b = side;
+        b.facing = (uint8_t)f;
+        SpritePicture p = sprite_picture(&c, &b, ACTION_WALK, 0);
+        CHECK(p.facing == (pack ? f : ART_FACING_SIDE));
+        CHECK(has_horn(&p));
+    }
     sprite_cache_free(&c);
 }
 
@@ -407,6 +444,7 @@ int main(void)
     test_cache_order_after_middle_uses_and_reset();
     test_art_frames_share_pictures();
     test_facing_falls_back_to_side();
+    test_facing_shows_parts();
     test_reset_forgets_bodies();
     test_family_shares_a_body();
     test_body_of_matches_body();

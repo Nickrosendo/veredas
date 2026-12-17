@@ -98,7 +98,8 @@ static void test_aloft_clip(void)
     }
     air[ACTION_WALK] = (ArtClip){1, frame};
     ArtSet set = {SPECIES_EAGLE, 0, 1, 1, ground, {{NULL, NULL}, {NULL, NULL}, {NULL, NULL}},
-                  air, {NULL, NULL}, {NULL, NULL}};
+                  air, {NULL, NULL}, {NULL, NULL},
+                  {{{NULL, NULL}, {NULL, NULL}, {NULL, NULL}}, {{NULL, NULL}, {NULL, NULL}, {NULL, NULL}}}};
     BodyTraits up = hunter(), down = hunter();
     up.aloft = 1.0f;
     down.aloft = 0.0f;
@@ -142,6 +143,131 @@ static void test_facing_clip(void)
     CHECK(art_clip_facing(SPECIES_WOLF, ACTION_WALK, &t, ART_FACING_SIDE) ==
           art_clip(SPECIES_WOLF, ACTION_WALK, &t));
     CHECK(art_clip_facing(SPECIES_WOLF, ACTION_WALK, &t, 7) == NULL);
+    /* Nor has it layers for them. */
+    for (int s = 0; s < ART_SET_COUNT; s++) {
+        for (int f = 0; f < 2; f++) {
+            for (int p = 0; p < ART_PART_COUNT; p++) {
+                CHECK(ART_SETS[s].layer_facing[f][p][ART_SIZE_MEDIUM] == NULL &&
+                      ART_SETS[s].layer_facing[f][p][ART_SIZE_FULL] == NULL);
+            }
+        }
+    }
+}
+
+/* A made-up set seen from behind: walk and graze frames there, plates over
+ * both from the side but only over the walk from behind. A plated body
+ * walking up the screen gets the back frames with the back plates; grazing,
+ * whose back plates were not made, it keeps the side view; from the front,
+ * with no frames at all, too. A body with no plates gets the back frames
+ * for both; a horn with no layer from any side changes nothing. */
+static void test_facing_layers(void)
+{
+    static const uint8_t ink[1] = {INK_BASE};
+    static const ArtFrame frame[1] = {{1, 1, 0, 0, -1, -1, ink}};
+    static ArtClip side[ACTION_COUNT], back[ACTION_COUNT];
+    static ArtClip plates[ACTION_COUNT], back_plates[ACTION_COUNT];
+    for (int a = 0; a < ACTION_COUNT; a++) {
+        side[a] = plates[a] = (ArtClip){(int16_t)(a < ACTION_DRAWN), frame};
+        back[a] = back_plates[a] = (ArtClip){0, NULL};
+    }
+    back[ACTION_WALK] = back[ACTION_GRAZE] = (ArtClip){1, frame};
+    back_plates[ACTION_WALK] = (ArtClip){1, frame};
+    ArtSet set = {SPECIES_GAZELLE, 0, 1, 1, side,
+                  {{NULL, plates}, {NULL, NULL}, {NULL, NULL}}, NULL, {back, NULL},
+                  {NULL, NULL}, {{{NULL, NULL}, {NULL, NULL}, {NULL, NULL}}, {{NULL, NULL}, {NULL, NULL}, {NULL, NULL}}}};
+    set.layer_facing[ART_FACING_NORTH - 1][ART_PART_ARMOUR][ART_SIZE_FULL] = back_plates;
+    BodyTraits plated = all_traits(0.0f);
+    plated.armour = 1.0f;
+    CHECK(art_clip_facing_in(&set, ACTION_WALK, &plated, ART_FACING_NORTH) ==
+          &back[ACTION_WALK]);
+    CHECK(art_clip_facing_in(&set, ACTION_GRAZE, &plated, ART_FACING_NORTH) == NULL);
+    CHECK(art_clip_facing_in(&set, ACTION_WALK, &plated, ART_FACING_SOUTH) == NULL);
+    /* The layers: the back plates from behind, the side ones from the side
+     * (the medium gene takes the full layer, as no medium one was made). */
+    const ArtClip *out[ART_PART_COUNT];
+    int missing = -1;
+    CHECK(art_layers_facing_in(&set, ACTION_WALK, &plated, ART_FACING_NORTH, out,
+                               &missing) == 1);
+    CHECK(out[ART_PART_ARMOUR] == &back_plates[ACTION_WALK] && missing == 0);
+    CHECK(art_layers_facing_in(&set, ACTION_GRAZE, &plated, ART_FACING_NORTH, out,
+                               &missing) == 0);
+    CHECK(out[ART_PART_ARMOUR] == NULL && missing == 1);
+    plated.armour = 2.0f / 3.0f;
+    CHECK(art_layers_facing_in(&set, ACTION_WALK, &plated, ART_FACING_SIDE, out,
+                               &missing) == 1);
+    CHECK(out[ART_PART_ARMOUR] == &plates[ACTION_WALK] && missing == 0);
+    BodyTraits bare = all_traits(0.0f);
+    CHECK(art_clip_facing_in(&set, ACTION_GRAZE, &bare, ART_FACING_NORTH) ==
+          &back[ACTION_GRAZE]);
+    BodyTraits horned = all_traits(0.0f);
+    horned.weapon = 1.0f;
+    CHECK(art_clip_facing_in(&set, ACTION_GRAZE, &horned, ART_FACING_NORTH) ==
+          &back[ACTION_GRAZE]);
+    /* A covered part asks for no layer, from any side. */
+    set.covers = ART_COVERS_ARMOUR;
+    plated.armour = 1.0f;
+    CHECK(art_clip_facing_in(&set, ACTION_GRAZE, &plated, ART_FACING_NORTH) ==
+          &back[ACTION_GRAZE]);
+    CHECK(art_clip_facing_in(NULL, ACTION_WALK, &plated, ART_FACING_NORTH) == NULL);
+    CHECK(art_layers_facing_in(NULL, ACTION_WALK, &plated, ART_FACING_NORTH, out,
+                               &missing) == 0);
+}
+
+/* With a pack (make CONTENT=...): every land species with back and front
+ * frames and a part painted from the side has that part from behind and in
+ * front too, for its rest, walk and run, in both sizes, frame for frame over
+ * the facing's clip; so a gazelle with a horn and plates walking or running
+ * up or down the screen is drawn from behind or the front, horn and plates
+ * and all. Grazing it keeps the side view. The public build has none. */
+static void test_facing_layers_in_pack(void)
+{
+    const int moving[3] = {ACTION_REST, ACTION_WALK, ACTION_RUN};
+    int checked = 0;
+    for (int species = 0; species < SPECIES_COUNT; species++) {
+        const ArtSet *set = art_set(species);
+        for (int f = 0; set != NULL && f < 2; f++) {
+            const ArtClip *clips = set->clip_facing[f];
+            if (clips == NULL) {
+                continue;
+            }
+            for (int p = 0; p < ART_PART_COUNT; p++) {
+                for (int z = 0; z < ART_SIZE_COUNT; z++) {
+                    const ArtClip *layer = set->layer_facing[f][p][z];
+                    CHECK((layer == NULL) == (set->layer[p][z] == NULL));
+                    for (int m = 0; layer != NULL && m < 3; m++) {
+                        int a = moving[m];
+                        CHECK(layer[a].frames == clips[a].frames);
+                        checked += layer[a].frames > 0;
+                    }
+                }
+            }
+        }
+    }
+    CHECK((checked > 0) == (content_get()->art_set_count > 0));
+    if (content_get()->art_set_count == 0) {
+        return;
+    }
+    BodyTraits t = all_traits(0.0f);
+    t.armour = 1.0f;
+    t.weapon = 1.0f;
+    const ArtSet *gazelle = art_set(SPECIES_GAZELLE);
+    CHECK(gazelle != NULL);
+    for (int f = ART_FACING_NORTH; gazelle != NULL && f <= ART_FACING_SOUTH; f++) {
+        for (int m = 0; m < 3; m++) {
+            int a = moving[m];
+            CHECK(art_clip_facing(SPECIES_GAZELLE, a, &t, f) ==
+                  &gazelle->clip_facing[f - 1][a]);
+            const ArtClip *out[ART_PART_COUNT];
+            int missing = -1;
+            CHECK(art_layers_facing(SPECIES_GAZELLE, a, &t, f, out, &missing) == 2);
+            CHECK(missing == 0);
+            CHECK(out[ART_PART_ARMOUR] == &gazelle->layer_facing[f - 1][ART_PART_ARMOUR]
+                                                               [ART_SIZE_FULL][a]);
+            CHECK(out[ART_PART_WEAPON] == &gazelle->layer_facing[f - 1][ART_PART_WEAPON]
+                                                               [ART_SIZE_FULL][a]);
+        }
+        CHECK(art_clip_facing(SPECIES_GAZELLE, ACTION_GRAZE, &t, f) == NULL);
+    }
 }
 
 /* Every frame of the generated data is in range: inks, sizes, eye. */
@@ -485,6 +611,8 @@ int main(void)
     test_parts_keep_frames();
     test_aloft_clip();
     test_facing_clip();
+    test_facing_layers();
+    test_facing_layers_in_pack();
     test_data_in_range();
     test_raster_scale();
     test_raster_outline_and_pure();
