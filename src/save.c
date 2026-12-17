@@ -117,7 +117,8 @@ _Static_assert(sizeof(SAVE_MAGIC_OLD) == SAVE_MAGIC_LEN + 1, "old save marker le
 /* 52: the quarry (rules 21): one more hidden value and output, so longer
  * genomes; each goal's quarry, whether shared, and its flank; three
  * settings. */
-#define SAVE_VERSION 52u
+/* 53: season_inherit_body, one setting (rules 22). */
+#define SAVE_VERSION 53u
 
 /* No value in a healthy world comes near this. Bounding them keeps sums
  * from reaching infinity, and float-to-int conversions defined. */

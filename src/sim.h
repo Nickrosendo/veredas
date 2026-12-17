@@ -117,7 +117,10 @@ typedef struct Sim {
  * (the hunters that think plan, first slice). */
 /* 21: the quarry: a hunter's goal of one animal, shared by relatives, with
  * a flank (the hunters that think plan, second slice). */
-#define VEREDAS_RULES 21
+/* 22: a sea young of a land mother, or a land young of a sea mother, does not
+ * take her season places (season_inherit_body on by default, the sea founders
+ * study, 2026-12-15/16). */
+#define VEREDAS_RULES 22
 
 /* Allocates a w by h world and a creature pool, opens the brain named in
  * set and builds the world from seed. False if the size or the pool
