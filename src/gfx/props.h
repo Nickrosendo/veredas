@@ -55,6 +55,10 @@ typedef struct PropArt {
     uint8_t w, h;
     uint8_t accent[3]; /* red, green, blue */
     const uint8_t *ink;
+    /* Drawn on green ground only: a spiky, twiggy prop (an antler, a stump's
+     * roots) that on bare soil or by rock reads as an insect or a small
+     * animal. Last, so a table written before it leaves it false. */
+    bool green_only;
 } PropArt;
 
 /* No prop on a cell. */
@@ -84,9 +88,11 @@ void props_colours(const GroundRamp *ground, const PropArt *a, int season,
                    Colour out[PROP_INKS]);
 
 /*
- * Whether a prop shows on ground of these colours: flowers and grass tufts
- * only where the ground is green (on bare dirt, sand or snow their withered
- * stalks read as specks, or as small animals); every other prop always.
+ * Whether a prop shows on ground of these colours: flowers, grass tufts and
+ * the props marked green_only only where the ground is green (on bare dirt,
+ * sand, rock or snow their stalks and spikes read as specks, or as small
+ * animals); every other prop always. Reeds lie only at the water's edge
+ * (props_pick), and show there on any ground.
  */
 bool props_shows(const GroundRamp *ground, const PropArt *a);
 

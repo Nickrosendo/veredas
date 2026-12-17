@@ -9,12 +9,15 @@ cut to its inked box, at most PROP_MAX_W by PROP_MAX_H.
 
 Input: a list file, one prop a line (blank lines and # comments skipped):
 
-    NAME  KIND  SCALE  FILE
+    NAME  KIND  SCALE  FILE  [green]
 
   KIND   rock, bones, nest, burrow, reeds, mound, log, flowers, grass or
          shore (shells and driftwood): which ground it lies on (props.c)
   SCALE  how much the picture is shrunk (1 keeps it)
   FILE   a PNG, beside the list file
+  green  shown on green ground only (a spiky, twiggy prop that reads as an
+         insect or a small animal on bare soil); flowers and grass tufts are
+         green-only whatever the list says (props_shows)
 
 Run:  python3 tools/art/props_to_c.py LIST --out FILE.c --table NAME
       (needs Pillow). The content pack's props:
@@ -155,7 +158,10 @@ def to_inks(img, kind):
         out[(x, y)] = SETS[s][-1]
     # a rim drawn in a dark colour rather than near black (a grass tuft's
     # dark green): its darkest-ink pixels beside a clear one are outline too
-    darkest = {inks[-1] for inks in SETS.values()}
+    # (a flower's dark petal edge stays a petal: on dark grass a dark rim
+    # round the petals hides them)
+    darkest = {inks[-1] for name, inks in SETS.items()
+               if not (kind == "flowers" and name == "accent")}
     for (x, y), k in list(out.items()):
         if k in darkest and any((x + dx, y + dy) not in fam
                                 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
@@ -168,10 +174,12 @@ def to_inks(img, kind):
     return out, accent
 
 
-def scaled(inks, w, h, scale):
+def scaled(inks, w, h, scale, petals=False):
     """The inks shrunk by scale: each new pixel the ink most of its block's
     pixels have, an outline (dark) ink winning a tie so edges stay closed,
-    left clear when fewer than a third of the block is inked."""
+    left clear when fewer than a third of the block is inked. With petals
+    (a flower), accent pixels count double and win ties, so the shrunk
+    flower keeps its petals rather than its leaves and rim."""
     if scale >= 0.999:
         return inks
     nw, nh = max(1, round(w * scale)), max(1, round(h * scale))
@@ -183,6 +191,10 @@ def scaled(inks, w, h, scale):
             block = [inks.get((sx, sy)) for sx in range(x0, x1) for sy in range(y0, y1)]
             got = [k for k in block if k is not None]
             if len(got) * 3 < len(block):
+                continue
+            if petals and any(k in (ACCENT, ACCENT_DARK) for k in got):
+                weight = lambda k: got.count(k) * (2 if k in (ACCENT, ACCENT_DARK) else 1)
+                out[(x, y)] = max(sorted(set(got)), key=lambda k: (weight(k), k == ACCENT, k))
                 continue
             # OUTLINE last: it wins every tie, so a shrunk prop keeps its rim
             out[(x, y)] = max(sorted(set(got)), key=lambda k: (got.count(k), k == OUTLINE, k))
@@ -205,27 +217,28 @@ def read_list(path):
         if not line:
             continue
         parts = line.split()
-        if len(parts) != 4 or parts[1] not in KINDS:
-            sys.exit("%s:%d: want NAME KIND SCALE FILE, KIND one of %s" % (
+        if len(parts) not in (4, 5) or parts[1] not in KINDS or parts[4:] not in ([], ["green"]):
+            sys.exit("%s:%d: want NAME KIND SCALE FILE [green], KIND one of %s" % (
                 path, n, ", ".join(KINDS)))
-        name, kind, scale, file = parts
-        props.append((name, kind, float(scale), os.path.join(os.path.dirname(path), file)))
+        name, kind, scale, file = parts[:4]
+        props.append((name, kind, float(scale), os.path.join(os.path.dirname(path), file),
+                      len(parts) == 5))
     return props
 
 
 def convert(props):
-    """[(name, kind, accent, (w, h, rows))] for the list's props."""
+    """[(name, kind, accent, (w, h, rows), green)] for the list's props."""
     out = []
-    for name, kind, scale, file in props:
+    for name, kind, scale, file, green in props:
         img = Image.open(file).convert("RGBA")
         inks, accent = to_inks(img, kind)
         while True:
-            pic = boxed(scaled(inks, img.size[0], img.size[1], scale))
+            pic = boxed(scaled(inks, img.size[0], img.size[1], scale, kind == "flowers"))
             if pic[0] <= MAX_W and pic[1] <= MAX_H:
                 break
             scale -= 0.05
             print("%s: shrunk to %.2f to fit" % (name, scale), file=sys.stderr)
-        out.append((name, kind, accent, pic))
+        out.append((name, kind, accent, pic, green))
     return out
 
 
@@ -237,13 +250,14 @@ def main():
     args = ap.parse_args()
     props = convert(read_list(args.list))
     decls, entries = [], []
-    for name, kind, accent, (w, h, rows) in props:
+    for name, kind, accent, (w, h, rows), green in props:
         flat = [k for row in rows for k in row]
         body = ",\n    ".join(", ".join(str(k) for k in flat[i:i + w])
                               for i in range(0, len(flat), w))
         decls.append("static const uint8_t %s_ink[%d] = {\n    %s\n};\n" % (name, len(flat), body))
-        entries.append('    {"%s", PROP_%s, %d, %d, {%d, %d, %d}, %s_ink},' % (
-            name, kind.upper(), w, h, accent[0], accent[1], accent[2], name))
+        entries.append('    {"%s", PROP_%s, %d, %d, {%d, %d, %d}, %s_ink, %s},' % (
+            name, kind.upper(), w, h, accent[0], accent[1], accent[2], name,
+            "true" if green else "false"))
     with open(args.out, "w") as f:
         f.write("/* Written by the engine's tools/art/props_to_c.py from %s:\n"
                 " * do not edit by hand. */\n" % os.path.relpath(args.list, os.path.dirname(args.out)))
@@ -252,8 +266,8 @@ def main():
         f.write("\nconst PropArt %s[] = {\n%s\n};\n" % (args.table, "\n".join(entries)))
         f.write("const int %s_COUNT = %d;\n" % (args.table, len(props)))
     by_kind = {}
-    for name, kind, _, (w, h, _) in props:
-        by_kind.setdefault(kind, []).append("%s %dx%d" % (name, w, h))
+    for name, kind, _, (w, h, _), green in props:
+        by_kind.setdefault(kind, []).append("%s %dx%d%s" % (name, w, h, " green" if green else ""))
     for kind in KINDS:
         print("%-8s %s" % (kind, ", ".join(by_kind.get(kind, ["(none)"]))), file=sys.stderr)
 

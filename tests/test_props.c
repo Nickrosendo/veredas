@@ -30,7 +30,7 @@ static PropArt tiny[PROP_KINDS];
 static void make_tiny_table(void)
 {
     for (int k = 0; k < PROP_KINDS; k++) {
-        tiny[k] = (PropArt){"tiny", (uint8_t)k, 3, 2, {200, 40, 40}, TINY_INK};
+        tiny[k] = (PropArt){"tiny", (uint8_t)k, 3, 2, {200, 40, 40}, TINY_INK, false};
     }
 }
 
@@ -156,7 +156,7 @@ static void test_no_table_no_props(void)
 /* A prop stays inside its cell, off the cell's outer ring, wherever it is. */
 static void test_placed_inside_the_cell(void)
 {
-    PropArt a = {"t", PROP_ROCK, 1, 1, {0, 0, 0}, TINY_INK};
+    PropArt a = {"t", PROP_ROCK, 1, 1, {0, 0, 0}, TINY_INK, false};
     for (int w = 1; w <= PROP_MAX_W; w++) {
         for (int h = 1; h <= PROP_MAX_H; h++) {
             a.w = (uint8_t)w;
@@ -182,8 +182,8 @@ static void test_colours_follow_ground_and_season(void)
 {
     CHECK(props_greenness(&RAMP_GRASS) > 0.9f);
     CHECK(props_greenness(&RAMP_DIRT) < 0.1f);
-    PropArt flower = {"f", PROP_FLOWERS, 1, 1, {200, 40, 40}, TINY_INK};
-    PropArt nest = {"n", PROP_NEST, 1, 1, {150, 200, 220}, TINY_INK};
+    PropArt flower = {"f", PROP_FLOWERS, 1, 1, {200, 40, 40}, TINY_INK, false};
+    PropArt nest = {"n", PROP_NEST, 1, 1, {150, 200, 220}, TINY_INK, false};
     Colour spring[PROP_INKS], winter[PROP_INKS], dirt[PROP_INKS];
     props_colours(&RAMP_GRASS, &flower, SEASON_SPRING, spring);
     props_colours(&RAMP_GRASS, &flower, SEASON_WINTER, winter);
@@ -198,10 +198,18 @@ static void test_colours_follow_ground_and_season(void)
     int winter_green = winter[PROP_GREEN].g - winter[PROP_GREEN].r;
     CHECK(winter_green < spring_green);
     /* Flowers and tufts show on green ground only; a rock anywhere. */
-    PropArt rock = {"r", PROP_ROCK, 1, 1, {0, 0, 0}, TINY_INK};
+    PropArt rock = {"r", PROP_ROCK, 1, 1, {0, 0, 0}, TINY_INK, false};
     CHECK(props_shows(&RAMP_GRASS, &flower));
     CHECK(!props_shows(&RAMP_DIRT, &flower));
     CHECK(props_shows(&RAMP_DIRT, &rock));
+    /* A spiky prop marked green-only: on grass, not on dirt or rock. */
+    PropArt antler = {"a", PROP_BONES, 1, 1, {0, 0, 0}, TINY_INK, true};
+    CHECK(props_shows(&RAMP_GRASS, &antler));
+    CHECK(!props_shows(&RAMP_DIRT, &antler));
+    CHECK(!props_shows(&RAMP_ROCK, &antler));
+    /* Reeds lie only at the water's edge and show there on any ground. */
+    PropArt reeds = {"d", PROP_REEDS, 1, 1, {0, 0, 0}, TINY_INK, false};
+    CHECK(props_shows(&RAMP_DIRT, &reeds));
     /* A nest keeps its eggs in winter. */
     Colour eggs[PROP_INKS];
     props_colours(&RAMP_GRASS, &nest, SEASON_WINTER, eggs);
@@ -256,6 +264,20 @@ static void test_pack_props_shape(void)
     }
     for (int kind = 0; kind < PROP_KINDS; kind++) {
         CHECK(per_kind[kind] > 0);
+    }
+    /* Flowers drawn large enough to read on dark grass: each at least 10
+     * pixels across or tall, with at least 8 petal pixels. */
+    for (int k = 0; k < pack->prop_count; k++) {
+        const PropArt *a = &pack->props[k];
+        if (a->kind != PROP_FLOWERS) {
+            continue;
+        }
+        int petals = 0;
+        for (int i = 0; i < a->w * a->h; i++) {
+            petals += a->ink[i] == PROP_ACCENT || a->ink[i] == PROP_ACCENT_DARK;
+        }
+        CHECK(a->w >= 10 || a->h >= 10);
+        CHECK(petals >= 8);
     }
 }
 

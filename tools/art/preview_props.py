@@ -62,6 +62,8 @@ def colours(g, kind, accent, season):
     blooms = season in (0, 1) and green > 0.3
     if kind == "FLOWERS" and not blooms:
         out[13], out[14] = out[10], out[11]
+    elif kind == "FLOWERS":
+        out[13], out[14] = shade(accent, .2), shade(accent, -.1)
     else:
         out[13] = mix(accent, mid, .1)
         out[14] = mix(shade(accent, -.35), dark, .1)
@@ -75,11 +77,12 @@ def main():
     inks = {m.group(1): [int(v) for v in re.findall(r"\d+", m.group(2))]
             for m in re.finditer(r"static const uint8_t (\w+)_ink\[\d+\] = \{(.*?)\};", text, re.S)}
     rows = {}
-    for m in re.finditer(r'\{"(\w+)", PROP_(\w+), (\d+), (\d+), \{(\d+), (\d+), (\d+)\}, (\w+)_ink\}',
+    for m in re.finditer(r'\{"(\w+)", PROP_(\w+), (\d+), (\d+), \{(\d+), (\d+), (\d+)\}, (\w+)_ink, (true|false)\}',
                          text):
         accent = tuple(int(v) for v in m.group(5, 6, 7))
         rows.setdefault(m.group(2), []).append(
-            (m.group(1), int(m.group(3)), int(m.group(4)), accent, inks[m.group(8)]))
+            (m.group(1), int(m.group(3)), int(m.group(4)), accent, inks[m.group(8)],
+             m.group(9) == "true"))
     cell, gap, label = 16, 6, 40
     most = max(len(v) for v in rows.values())
     group = len(GROUNDS) * cell + gap
@@ -91,11 +94,11 @@ def main():
     for r, kind in enumerate(kinds):
         y0 = 12 + r * (cell + 4) * zoom
         draw.text((4, y0 + 4), kind.lower(), fill=(230, 230, 230))
-        for i, (name, w, h, accent, ink) in enumerate(rows[kind]):
+        for i, (name, w, h, accent, ink, green_only) in enumerate(rows[kind]):
             for gi, (_, ground, season) in enumerate(GROUNDS):
                 x0 = (label + i * group + gi * cell) * zoom
                 draw.rectangle([x0, y0, x0 + cell * zoom - 1, y0 + cell * zoom - 1], fill=ground[1])
-                if kind in ("FLOWERS", "GRASS") and greenness(ground) < 0.25:
+                if (kind in ("FLOWERS", "GRASS") or green_only) and greenness(ground) < 0.25:
                     continue  # props_shows: not on ground that is not green
                 col = colours(ground, kind, accent, season)
                 ox = x0 + (16 - w) // 2 * zoom

@@ -137,12 +137,13 @@ float props_greenness(const GroundRamp *ground)
     return g < 0.0f ? 0.0f : (g > 1.0f ? 1.0f : g);
 }
 
-/* How green the ground must be for flowers and tufts to show. */
+/* How green the ground must be for flowers, tufts and green_only props to
+ * show. */
 #define PROP_GREEN_ENOUGH 0.25f
 
 bool props_shows(const GroundRamp *ground, const PropArt *a)
 {
-    if (a->kind != PROP_FLOWERS && a->kind != PROP_GRASS) {
+    if (a->kind != PROP_FLOWERS && a->kind != PROP_GRASS && !a->green_only) {
         return true;
     }
     return props_greenness(ground) >= PROP_GREEN_ENOUGH;
@@ -191,6 +192,11 @@ void props_colours(const GroundRamp *ground, const PropArt *a, int season,
     if (a->kind == PROP_FLOWERS && !blooms) {
         out[PROP_ACCENT] = out[PROP_GREEN_LIGHT];
         out[PROP_ACCENT_DARK] = out[PROP_GREEN];
+    } else if (a->kind == PROP_FLOWERS) {
+        /* Petals in bloom, lifted towards white and kept off the ground's
+         * colour, so they read on dark grass (the owner's look, 2026-12-16). */
+        out[PROP_ACCENT] = ramp_shade(accent, 0.2f);
+        out[PROP_ACCENT_DARK] = ramp_shade(accent, -0.1f);
     } else {
         out[PROP_ACCENT] = palette_mix(accent, *middle, 0.1f);
         out[PROP_ACCENT_DARK] = palette_mix(ramp_shade(accent, -0.35f), *dark, 0.1f);
