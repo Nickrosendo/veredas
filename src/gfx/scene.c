@@ -14,6 +14,7 @@
 #include "lab.h"     /* lab_draw_ground, LAB_GROUND_ROWS */
 #include "levels.h"  /* LEVEL_UNDERWATER */
 #include "text.h"    /* text_draw, text_width, text_cut */
+#include "content.h" /* content_get: the pack's effect pictures */
 #include "pose.h"    /* pose_frame, pose_cycle_seconds, pose_eyes */
 #include "props.h"   /* props_pick, props_place, props_colours */
 #include "content.h" /* content_get: the pack's props */
@@ -222,6 +223,13 @@ bool scene_init(Scene *sc, const Sim *s)
     sc->items_capacity = 0;
     sc->item_count = 0;
     particles_init(&sc->particles, PARTICLES_SEED);
+    vfx_init(&sc->vfx);
+    const Content *pack = content_get();
+    for (int k = 0; k < VFX_KINDS; k++) {
+        sc->vfx_art[k] = vfx_find(pack->vfx, pack->vfx_count, k);
+    }
+    sc->vfx_on = false;
+    sc->vfx_level = LEVEL_SURFACE;
     for (int i = 0; i < SCENE_SINE_STEPS; i++) {
         sc->sine[i] = sinf((float)i * TWO_PI / (float)SCENE_SINE_STEPS);
     }
@@ -282,6 +290,7 @@ void scene_reset(Scene *sc)
     anim_reset(&sc->anim);
     sc->falls_showing = sc->falls_showed = 0; /* no falls from the old world */
     particles_reset(&sc->particles); /* no blood from the old world's fights */
+    vfx_reset(&sc->vfx);
     tiles_cache_reset(&sc->tiles);
     sc->keys_valid = false;
     forget_cell_colours(sc); /* a new world's cell can match an old one's index */
@@ -2769,6 +2778,58 @@ static Particle particle_at(float x, float y, Colour colour, float life)
                       .kind = PARTICLE_DOT};
 }
 
+/* The effects' colours, dark to bright (the animated effects plan): a hot
+ * spark, blood, water, the grey of a body's last puff, a courting pink.
+ * Dust has none: it takes the ground's (dust_colours). Tuned by eye. */
+static const Colour VFX_HIT_COLOURS[4] = {
+    {150, 52, 14}, {240, 138, 36}, {255, 200, 70}, {255, 250, 228}};
+static const Colour VFX_BLOOD_COLOURS[4] = {
+    {92, 12, 26}, {150, 22, 36}, {204, 44, 44}, {238, 96, 80}};
+static const Colour VFX_WATER_COLOURS[4] = {
+    {52, 98, 160}, {104, 160, 214}, {176, 218, 242}, {240, 250, 255}};
+static const Colour VFX_DEATH_COLOURS[4] = {
+    {84, 80, 92}, {128, 124, 138}, {176, 172, 186}, {224, 222, 232}};
+static const Colour VFX_COURT_COLOURS[4] = {
+    {150, 40, 86}, {214, 76, 122}, {244, 132, 168}, {255, 214, 228}};
+
+/* Starts effect kind with its anchor at (x, y) in art pixels, in colours[4],
+ * mirrored when flip. False when it cannot show (no picture in this build,
+ * a zoom too far out for it, or a full pool): the caller sends up its
+ * particles instead. */
+static bool play_vfx(Scene *sc, int kind, float x, float y, bool flip,
+                     const Colour colours[4])
+{
+    if (!sc->vfx_on || sc->vfx_art[kind] == NULL) {
+        return false;
+    }
+    uint32_t ink[4];
+    for (int k = 0; k < 4; k++) {
+        ink[k] = to_pixel(colours[k]);
+    }
+    return vfx_start(&sc->vfx, sc->vfx_art[kind], x, y, flip, ink);
+}
+
+/* Dust in the colours of the cell it is kicked off: the ground's own three
+ * shades mixed toward the dust's sand, and a pale top. */
+static void dust_colours(const Scene *sc, const Sim *s, int cell, Colour out[4])
+{
+    GroundRamp g = cell_ramp(s, cell, sc->vfx_level);
+    out[0] = palette_dim(palette_mix(g.c[0], DUST, 0.4f), 0.8f);
+    out[1] = palette_mix(g.c[1], DUST, 0.5f);
+    out[2] = palette_mix(g.c[2], DUST, 0.6f);
+    out[3] = palette_mix(g.c[2], WHITE, 0.5f);
+}
+
+/* Dust kicked up at slot's feet (fx, fy): a run starting or a pounce landing.
+ * False when it cannot show. */
+static bool play_dust(Scene *sc, const Sim *s, int slot, float fx, float fy, bool flip)
+{
+    const Creature *cr = &s->pool.items[slot];
+    Colour colours[4];
+    dust_colours(sc, s, cr->y * s->world.w + cr->x, colours);
+    return play_vfx(sc, VFX_DUST, fx, fy, flip, colours);
+}
+
 /* Whether a slot's every-so-often particle is due, by its own timer; if so,
  * the timer is set to now. A timer ahead of the clock (a new world's clock
  * started again) counts as due. */
@@ -2842,7 +2903,12 @@ static void emit_blood(Scene *sc, const Sim *s, int victim, float fx, float fy,
     float x = fx + toward * a.body_len * 0.5f;
     float y = fy - (a.leg_len + a.chest_r);
     Particles *ps = &sc->particles;
-    for (int k = 0; k < 7; k++) {
+    /* The drawn spark and burst when they can show: the burst is drawn
+     * spraying right, so it is mirrored when the attacker stands east. Else
+     * the seven drops, as before. The fur flies either way. */
+    play_vfx(sc, VFX_HIT, x, y, toward > 0.0f, VFX_HIT_COLOURS);
+    bool drawn = play_vfx(sc, VFX_BLOOD, x, y, toward > 0.0f, VFX_BLOOD_COLOURS);
+    for (int k = 0; k < 7 && !drawn; k++) {
         Colour red = {(uint8_t)(176.0f + particles_random(ps) * 40.0f), 28, 40};
         Particle p = particle_at(x, y + particles_random(ps) * 3.0f, red,
                                  0.55f + particles_random(ps) * 0.2f);
@@ -2876,6 +2942,10 @@ static void emit_splash(Scene *sc, const Sim *s, int slot, float fx, float fy)
     int cell = cr->y * s->world.w + cr->x;
     int terrain = s->world.terrain[cell];
     bool wet = terrain == TERRAIN_WATER || terrain == TERRAIN_SHALLOW;
+    if (wet ? play_vfx(sc, VFX_SPLASH, fx, fy, false, VFX_WATER_COLOURS)
+            : play_dust(sc, s, slot, fx, fy, false)) {
+        return; /* drawn: no ring of drops */
+    }
     Particles *ps = &sc->particles;
     for (int k = 0; k < SCENE_SPLASH_DROPS; k++) {
         /* Evenly round a circle, each drop a little off its place. */
@@ -2888,6 +2958,21 @@ static void emit_splash(Scene *sc, const Sim *s, int slot, float fx, float fy)
         p.grav = wet ? 0.8f : 0.2f;
         particles_add(ps, &p);
     }
+}
+
+/* A falling body hits the ground SCENE_FALL_PUFF_MS into its fall: a puff of
+ * dust round it, once, when that moment is in (since, body_ms]. Drawn only:
+ * a build without the picture shows the fall as before. */
+static void emit_fall(Scene *sc, int k, uint64_t since, uint64_t body_ms)
+{
+    const AnimFall *f = &sc->anim.falls[k];
+    uint64_t at = f->start_ms + SCENE_FALL_PUFF_MS;
+    if (!f->on || at <= since || at > body_ms) {
+        return;
+    }
+    const AnimPose *p = &sc->fall_poses[k];
+    play_vfx(sc, VFX_DEATH, (p->x + 0.5f) * ART_CELL, p->y * ART_CELL + ART_FOOT, p->flip,
+             VFX_DEATH_COLOURS);
 }
 
 /* Whether a body item's feet are inside the view: only creatures that show
@@ -2917,6 +3002,23 @@ static void emit_for(Scene *sc, const Sim *s, int slot, uint64_t since, uint64_t
         p->rise < SCENE_SPLASH_AT && m->splash_tick != m->up_tick + 1) {
         m->splash_tick = m->up_tick + 1; /* + 1: 0 stays "none yet" */
         emit_splash(sc, s, slot, fx, fy);
+    }
+    /* The drawn effects' moments (none underwater but the bite's): a run
+     * starting kicks up dust, a wade into or out of the water splashes, and
+     * courting begins with a sparkle over the head. Each is a moment in this
+     * stretch of body time, (since, body_ms], so it plays once. */
+    bool on_ground = p->rise == 0.0f;
+    if (!under && on_ground && p->action == ACTION_RUN && m->clip == ACTION_RUN &&
+        m->prev_clip != ACTION_RUN && m->clip_ms > since && m->clip_ms <= body_ms) {
+        play_dust(sc, s, slot, fx, fy, p->flip);
+    }
+    if (!under && on_ground && m->wet_ms > since && m->wet_ms <= body_ms) {
+        play_vfx(sc, VFX_SPLASH, fx, fy, false, VFX_WATER_COLOURS);
+    }
+    if (!under && m->look == ANIM_LOOK_MATE && m->look_ms > since && m->look_ms <= body_ms) {
+        Anatomy a = art_anatomy(&s->pool.items[slot], s);
+        play_vfx(sc, VFX_COURT, fx, fy - 2.0f * a.chest_r - 6.0f, false,
+                 VFX_COURT_COLOURS);
     }
     /* Underwater no dust, leaves or z's (the surface's); blood still shows. */
     if (under) {
@@ -2950,6 +3052,17 @@ static void emit_for(Scene *sc, const Sim *s, int slot, uint64_t since, uint64_t
             dx = dx > w / 2 ? dx - w : (dx < -w / 2 ? dx + w : dx);
             float toward = dx > 0 ? 1.0f : (dx < 0 ? -1.0f : -(float)a->face);
             emit_blood(sc, s, slot, fx, fy, toward);
+            /* The pounce lands: dust at the attacker's feet, on the ground.
+             * Its cell is found from the victim's, dx and dy cells away the
+             * short way round: its pose may be an old one when it is out of
+             * view, the cells are this tick's. */
+            int dy = s->pool.items[by].y - s->pool.items[slot].y;
+            int h = s->world.h;
+            dy = dy > h / 2 ? dy - h : (dy < -h / 2 ? dy + h : dy);
+            if (!under && s->pool.items[by].up == 0) {
+                play_dust(sc, s, by, fx + (float)dx * ART_CELL, fy + (float)dy * ART_CELL,
+                          a->face < 0);
+            }
         }
     }
 }
@@ -2967,6 +3080,9 @@ static void draw_particles(Scene *sc, Canvas *c, const Camera *cam, const Sim *s
     bool was_started = ps->started;
     uint64_t since = ps->last_ms;
     particles_step(ps, body_ms);
+    vfx_step(&sc->vfx, body_ms);
+    sc->vfx_on = vfx_shows(cam);
+    sc->vfx_level = cam->level;
     if (camera_sprite_size(cam) == 0) {
         return; /* squares, not bodies: nothing flies off them */
     }
@@ -2982,10 +3098,14 @@ static void draw_particles(Scene *sc, Canvas *c, const Camera *cam, const Sim *s
                 emit_for(sc, s, it->index, since, body_ms,
                          cam->level == LEVEL_UNDERWATER);
             }
+            if (it->kind == SCENE_ITEM_FALL && cam->level != LEVEL_UNDERWATER) {
+                emit_fall(sc, it->index, since, body_ms);
+            }
         }
     }
     WorldArea area = world_area(cam, view_x, view_y);
     particles_draw(ps, c, cam, view_x, view_y, area.clip);
+    vfx_draw(&sc->vfx, c, cam, view_x, view_y, area.clip);
 }
 
 void scene_draw_world(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,

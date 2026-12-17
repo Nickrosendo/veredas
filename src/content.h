@@ -22,6 +22,8 @@ struct ArtSet;
 struct TreeArt;
 /* props.h's map prop, the same way. */
 struct PropArt;
+/* vfx.h's, the same way. */
+struct VfxArt;
 
 typedef struct {
     /* The pack's name, as a world that needs it records it: "" for none. */
@@ -39,6 +41,11 @@ typedef struct {
      * the map has none. */
     const struct PropArt *props;
     int prop_count;
+    /* Drawn effects (vfx.h): a spark, blood, dust, a splash... at most one
+     * per kind, vfx_count of them, or NULL and 0: then the scene keeps its
+     * particles for those moments. */
+    const struct VfxArt *vfx;
+    int vfx_count;
 } Content;
 
 /* The pack this program was built with. Never NULL. */

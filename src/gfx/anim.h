@@ -130,6 +130,12 @@ typedef struct {
     uint64_t hurt_ms;
     int32_t hurt_by;
     uint64_t landed_ms;
+    /* Whether it stood in water (deep or shallow) when last looked at: -1 not
+     * looked at yet, else 0 or 1; and the body time that last changed, on
+     * the ground, so the scene splashes once as it wades in or out (the
+     * animated effects plan). 0 for never. */
+    int8_t wet;
+    uint64_t wet_ms;
 } AnimSlot;
 
 /* A falling body on screen (the longer fights plan, Task 5): the dead

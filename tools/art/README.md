@@ -10,6 +10,7 @@ scripts that turn them into that file.
 | `pixellab/<species>/<clip>/N.png` | PixelLab's east-facing frames, as downloaded: clips `idle`, `walk`, `run`, `graze`, `bite`, `attack`, `sleep` |
 | `fetch_pixellab.py` | Downloads a character's east frames into `pixellab/<species>/`, or into another folder given third (the content pack's) |
 | `pixellab_to_c.py` | Writes `src/gfx/art_data.c`: each frame cut to its inked box, every pixel one of the engine's inks, the anchor and the eye per frame |
+| `vfx_to_c.py` | Writes a content pack's drawn effects table (`src/gfx/vfx.h`'s `VfxArt`) from PixelLab `vfx_workbench` game-pack exports: each pixel one of four shades by lightness, the anchor from the clip's offset; `--preview` draws them in the scene's colours (the pack's `art/vfx/README.md` has the command) |
 | `preview_art.py` | Draws `art_data.c` back as a picture, the eye in red, layers over their frames, to check a conversion before building (`preview_art.py OUT.png otter` for one species) |
 
 Regenerate after changing frames (Pillow needed):
