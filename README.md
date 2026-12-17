@@ -99,7 +99,8 @@ page is open (`l`) have their names under them; nobody else is named.
 | clicking a creature | follow it: the panel shows it, its body enlarged, and its family's bodies over time |
 | clicking "top hunter", "oldest" or the largest family's body on the panel | follow the highest on the food chain, the oldest, or that family's biggest |
 | `l` | the life story page of the followed creature, or, following nobody, of the most notable life recorded; `l` or Esc closes it. The world keeps running behind it |
-| `j` | follow the giant last announced; with the life story page open, follow the creature it tells of |
+| `j` | follow the animal in the newest notice, or the living subject of an open Story |
+| `y` | show living children from Story or a death card. Use Left and Right for pages, Up and Down to choose, Enter or 1–5 to follow, and Esc to go back |
 | `b` | the species lab: every animal in rows by role, each on a strip of ground with its name, from the detailed pictures; `b` or Esc closes it. While it is open `1` to `6` choose the action shown: walk, run, rest, graze, bite (on which the hunters attack a deer instead), sleep. The world keeps running behind it |
 | Esc, clicking bare ground, moving the view | let go |
 | `r` | a new world from a new seed |
@@ -107,6 +108,12 @@ page is open (`l`) have their names under them; nobody else is named.
 | `s` | save: to the `--save` file, or else to a new file in your saves folder (Linux: `~/.local/share/veredas/saves`, or `$XDG_DATA_HOME/veredas/saves`; Windows: `%APPDATA%\veredas\saves`); the top line says where. Open it again with `d` or `--load` |
 | `d` | load the newest save: the `--save` file, or else the newest in your saves folder; the top line says which, or why it could not |
 | `q`, the window's X | quit (and save, if started with `--save`) |
+
+When an animal you chose dies, watch its fall if it was airborne, then choose
+whether to follow its oldest living child or return to the world. Enter follows
+the named child in one step. Space sets whether the world resumes or stays paused
+after your choice. An automatic camera pick leaves a Story link and the camera
+can keep watching. Children can belong to different families.
 
 ### Sandbox
 

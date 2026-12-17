@@ -17,6 +17,7 @@
 
 #include "chronicle.h"
 #include "sim.h"
+#include "watch.h"
 
 /* One line of the page as text: room for a wide window, and the '\0'. */
 #define LIFE_PAGE_LINE_BYTES 128
@@ -56,6 +57,15 @@ void life_page_update(LifePage *p, const Sim *s);
  * says how many earlier ones are left out. Returns how many lines it wrote. */
 int life_page_text(const LifePage *p, int ticks_per_year, int cols,
                    char lines[][LIFE_PAGE_LINE_BYTES], int max_lines);
+
+/* Read a verified death event from the retained chronicle, if one exists. */
+bool life_death_event(const Sim *s, uint32_t id, LifeEvent *event);
+
+/* The slot of the displayed, still-living child, or -1. */
+int life_child_slot(const Sim *s, uint32_t parent, uint32_t child);
+
+/* Read one numbered page, clamping back to the last populated page. */
+WatchChildPage life_children_page(const Sim *s, uint32_t parent, int rows, int *page);
 
 /* The slot of the living creature with this id, or -1. */
 int life_find_slot(const Sim *s, uint32_t id);

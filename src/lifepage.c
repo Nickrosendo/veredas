@@ -18,6 +18,67 @@ int life_find_slot(const Sim *s, uint32_t id)
     return -1;
 }
 
+bool life_death_event(const Sim *s, uint32_t id, LifeEvent *event)
+{
+    const NotableLife *life = s->chronicle.lives != NULL
+                                  ? chronicle_find(&s->chronicle, id) : NULL;
+    if (life == NULL) {
+        return false;
+    }
+    uint32_t kept = life->events_noted < NOTABLE_EVENTS
+                        ? life->events_noted : NOTABLE_EVENTS;
+    for (uint32_t back = 0; back < kept; back++) {
+        LifeEvent e = life->events[(life->events_noted - 1 - back) % NOTABLE_EVENTS];
+        if (e.kind == LIFE_DIED && e.value >= 0 && e.value < DEATH_COUNT) {
+            *event = e;
+            return true;
+        }
+    }
+    return false;
+}
+
+int life_child_slot(const Sim *s, uint32_t parent, uint32_t child)
+{
+    int slot = life_find_slot(s, child);
+    if (slot >= 0) {
+        const LifeTally *t = &s->pool.items[slot].tally;
+        if (!(t->flags & TALLY_FOUNDER) &&
+            (t->parents[0] == parent || t->parents[1] == parent)) {
+            return slot;
+        }
+    }
+    return -1;
+}
+
+WatchChildPage life_children_page(const Sim *s, uint32_t parent, int rows, int *page)
+{
+    if (rows < 1 || rows > WATCH_CHILD_PAGE_MAX) {
+        *page = 0;
+        return watch_children(s, parent, NULL, 0);
+    }
+    WatchChildPage first = watch_children(s, parent, NULL, rows);
+    int last = first.living_count > 0 ? (first.living_count - 1) / rows : 0;
+    if (*page > last) {
+        *page = last;
+    } else if (*page < 0) {
+        *page = 0;
+    }
+    if (*page == 0) {
+        return first;
+    }
+    /* Walk to the requested page in batches of up to 32. Each cursor comes
+     * from this same tick, even if earlier children died while the list was open. */
+    int skip = *page * rows - first.count;
+    WatchChild cursor = first.children[first.count - 1];
+    while (skip > 0) {
+        int batch = skip < WATCH_CHILD_PAGE_MAX ? skip : WATCH_CHILD_PAGE_MAX;
+        WatchChildPage next = watch_children(s, parent, &cursor, batch);
+        cursor = next.children[next.count - 1];
+        skip -= next.count;
+    }
+    return watch_children(s, parent, &cursor, rows);
+}
+
 /* Copies the newest of a ring's events into the page, oldest first. ring has cap
  * entries and has been given noted events in all; an array parameter is only a
  * pointer, so its length has to come as an argument. */
