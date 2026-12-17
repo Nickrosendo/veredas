@@ -616,10 +616,14 @@ static void test_known_world_pixels(void)
          * relative seen running: another world; no drawing file changed.
          * Stillness hides and the surprise strike (rules 20, 2026-12-15):
          * another world; no drawing file changed. The quarry (rules 21,
-         * 2026-12-15): another world; no drawing file changed. */
+         * 2026-12-15): another world; no drawing file changed. The steadier
+         * facing (2026-12-17): the same world; a few animals face another
+         * way (facing from their last steps, held a moment), 259 pixels at
+         * Close and 22 at Detail; old and new written out and compared side
+         * by side. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
             0x1801fa3566a33c3u, 0xcdf323a1c6a49b38u,
-            0xccc6c13bc06fd4ebu, 0xa8b3c6c4b5b0cf35u,
+            0x4bcde09394f17152u, 0xfa4e43be1057be5du,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1713,9 +1717,12 @@ static void test_underwater_pixels(void)
      * drawing file changed. The season routes (rules 19, 2026-12-13):
      * another world; no drawing file changed. Stillness hides and the
      * surprise strike (rules 20, 2026-12-15): another world; no drawing file
-     * changed. The quarry (rules 21): another world; no drawing file changed. */
+     * changed. The quarry (rules 21): another world; no drawing file changed.
+     * The steadier facing (2026-12-17): the same world; at Close one animal
+     * faces another way, 38 pixels; old and new written out and compared
+     * side by side. */
     static const uint64_t EXPECTED[3] = {
-        0x268f94a80866d6cdu, 0x523f0294e60bfac3u, 0xa5952058890bda11u,
+        0x268f94a80866d6cdu, 0x523f0294e60bfac3u, 0xede8c48ba67b3c89u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -3194,9 +3201,12 @@ static void test_sky_pixels(void)
      * season routes (rules 19, 2026-12-13): another world; no drawing file
      * changed. Stillness hides and the surprise strike (rules 20,
      * 2026-12-15): another world; no drawing file changed. The quarry (rules
-     * 21): another world; no drawing file changed. */
+     * 21): another world; no drawing file changed. The steadier facing
+     * (2026-12-17): the same world; an elephant and a small animal face the
+     * other way, 424 pixels at Normal and 158 at Close; old and new written
+     * out and compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0x15715d850248a936u, 0xb3fdb94093a9be3du, 0x10839a1ca6b2c3d3u,
+        0x15715d850248a936u, 0xef27df4aeef96436u, 0x27c73de04e879f24u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {

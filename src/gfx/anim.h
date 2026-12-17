@@ -27,6 +27,16 @@
 #define ANIM_GLANCE_MS 450u
 /* How long a turn right round shows its quarter turn (anim.c). */
 #define ANIM_TURN_MS 160u
+/* The steadier facing (2026-12-17): a walking animal faces the way most of
+ * its last ANIM_STEPS_KEPT steps went, and a new facing shows only once it
+ * has been the one wanted for ANIM_FACING_HOLD_MS (or ANIM_FACING_HOLD_TICKS
+ * ticks, at high speed), or at once when it turns right round. Before, the facing followed the simulation's heading tick by
+ * tick, so one step aside or one turn taken back showed side-on for a tick. */
+#define ANIM_STEPS_KEPT 4
+#define ANIM_FACING_HOLD_MS 300u
+/* Or this many ticks, whichever comes first (anim.c, steer_facing). */
+#define ANIM_FACING_HOLD_TICKS 5u
+
 /* A hit in a fight (the longer fights plan, Task 6): the strike on one side
  * and the flinch on the other both play out within this many body ms. */
 #define ANIM_EXCHANGE_MS 500u
@@ -75,6 +85,25 @@ typedef struct {
     int8_t facing;
     int8_t turn_via;
     uint64_t turn_ms;
+    /* The steadier facing: the directions (HEADING_ values) of its last
+     * steps of one cell, oldest first, steps_n of them, emptied when it sets
+     * off from standing; and the facing it wants (want_facing, want_face)
+     * and since when (body time and tick), while wanting is true, until
+     * ANIM_FACING_HOLD_MS or ANIM_FACING_HOLD_TICKS. */
+    int8_t steps[ANIM_STEPS_KEPT];
+    uint8_t steps_n;
+    bool wanting;
+    int8_t want_facing, want_face;
+    uint64_t want_ms, want_tick;
+    /* The move before the last one, from (prev_from_x, prev_from_y) to
+     * (from_x, from_y), begun at prev_moved_tick and taking prev_move_ticks:
+     * a corner between the two is drawn as a curve
+     * (anim.c, glide_offset). False prev_move when there is none, or either
+     * was not a step of one cell. */
+    bool prev_move;
+    int prev_from_x, prev_from_y;
+    uint64_t prev_moved_tick;
+    float prev_move_ticks;
     /* Its attack, when it fights: how far along (0..1, the share of
      * POSE_ATTACK_SECONDS), the body time it was last moved on at, and whom
      * it attacks, by slot and by id, since a slot can be reused. */
