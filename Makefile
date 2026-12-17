@@ -314,6 +314,14 @@ goal:
 $(OUT)/goal_report$(EXE): tests/goal_report.c $(LIB_OBJ)
 	$(CC) $(CFLAGS) -MMD -MP $< $(LIB_OBJ) -o $@ $(LDLIBS)
 
+# The steadier facing work: how often walking animals' drawn facing changes,
+# and how much they zigzag on the grid.
+facing:
+	$(MAKE) MODE=release $(RELEASE_OUT)/facing_report
+
+$(OUT)/facing_report$(EXE): tests/facing_report.c $(LIB_OBJ)
+	$(CC) $(CFLAGS) -MMD -MP $< $(LIB_OBJ) -o $@ $(LDLIBS)
+
 # Where make install puts things: PREFIX is the usual setting, and DESTDIR
 # (empty unless a packager sets it) goes in front of it, to build a package
 # without touching the real system.
@@ -336,5 +344,5 @@ clean:
 # else; a bare .SECONDARY: keeps them, so objects survive between runs.
 .SECONDARY:
 
-.PHONY: all release balance speed ticks snapshots camera follow hunters alarm fight herd goal window web test-window run-window-smoke test run-tests test-threads run-thread-tests test-slow run-slow-tests install uninstall \
+.PHONY: all release balance speed ticks snapshots camera follow hunters alarm fight herd goal facing window web test-window run-window-smoke test run-tests test-threads run-thread-tests test-slow run-slow-tests install uninstall \
 	clean
