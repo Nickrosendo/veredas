@@ -197,6 +197,13 @@ typedef struct {
     uint8_t *keys_terrain;
     int keys_capacity;
     bool keys_valid;
+    /* The map's props (props.h): the table, content_get's unless a test sets
+     * another before the first frame, and every cell's prop (an index into
+     * it, or PROP_NONE), worked out with the keys, as they follow the terrain
+     * alone. cell_props is NULL while prop_count is 0. */
+    const struct PropArt *prop_art;
+    int prop_count;
+    int16_t *cell_props;
     /* sin over one turn in steps, for the water's slow ripple. */
     float sine[SCENE_SINE_STEPS];
     /* The ground as last drawn, and what it was drawn from. Most frames fall
@@ -213,6 +220,7 @@ typedef struct {
     bool ground_colours_pending; /* a tick came since, its colours not shown yet */
     int ground_zoom;
     int ground_level; /* the level (levels.h) it shows */
+    int ground_season; /* the season (years.h) its props were coloured for */
     /* Which cells it shows and where (camera_cells): all the ground takes
      * from the camera's place. A pan of less than a pixel moves the camera
      * but not one cell's pixels, and keeps the layer (2026-12-06; it was the

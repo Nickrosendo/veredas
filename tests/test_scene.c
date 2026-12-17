@@ -1174,6 +1174,10 @@ static void test_snow_whitens_ground(void)
     make_empty_sim(&s, 64, 64);
     Scene sc;
     CHECK(scene_init(&sc, &s));
+    /* The ground alone: a pack's props (props.h) include white daisies,
+     * which would count as snow here. */
+    sc.prop_art = NULL;
+    sc.prop_count = 0;
     scene_update(&sc, &s, 10, 0);
     Canvas c;
     CHECK(canvas_init(&c, VIEW_W, VIEW_H));
