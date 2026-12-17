@@ -305,6 +305,11 @@ typedef struct {
     StoryWatchDraw shown_watch;
     WatchAnimalId pressed_parent, pressed_child;
     LifePage page;     /* the L page, drawn over the world while open */
+    /* The followed animal's story, kept while it lives and read once a tick,
+     * so a death the chronicle never recorded still opens a story. */
+    LifePage kept_story;
+    uint64_t kept_tick;
+    LifePage death_story; /* kept_story as it was when the subject died */
     bool lab_open;     /* the species lab (b), drawn over the world while open */
     int lab_action;    /* the ACTION_ value it shows */
     bool lab_parts;    /* p: the lab shows every painted part on its species */
@@ -655,6 +660,8 @@ static void reset_watch_ui(App *a)
     a->ui.down_key = UI_NONE;
     a->pressed = a->dragging = false;
     a->child_rows_cached = 0;
+    a->kept_story = (LifePage){0};
+    a->death_story = (LifePage){0};
 }
 
 static bool story_is_death(const App *a)
@@ -1318,7 +1325,7 @@ static void open_death_story(App *a)
         return;
     }
     close_children(a);
-    life_page_open(&a->page, screen_world(a), subject.animal.id);
+    life_page_open_kept(&a->page, &a->death_story, screen_world(a), subject.animal.id);
 }
 
 static WatchAnimalId shown_target(const App *a, int key)
@@ -2561,6 +2568,11 @@ static const Creature *update_following(App *a, float fraction)
                                              fraction);
     if (followed != NULL) {
         a->selection.last_lineage = followed->lineage;
+        if (a->kept_story.id != followed->id || !a->kept_story.known ||
+            a->kept_tick != s->tick) {
+            life_page_keep(&a->kept_story, s, followed->id);
+            a->kept_tick = s->tick;
+        }
     } else if (was_following) {
         WatchSelection subject = a->selection;
         uint32_t id = a->inspect.id;
@@ -2577,6 +2589,7 @@ static const Creature *update_following(App *a, float fraction)
             char name[16];
             name_from_id(subject.animal.id, name, sizeof(name));
             a->child_rows_cached = 0;
+            a->death_story = a->kept_story;
             a->death = (WatchPendingDeath){
                 .subject = subject,
                 .cause_known = known,

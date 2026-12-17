@@ -140,6 +140,32 @@ void life_page_open(LifePage *p, const Sim *s, uint32_t id)
     life_page_update(p, s);
 }
 
+void life_page_keep(LifePage *kept, const Sim *s, uint32_t id)
+{
+    if (!kept->known || kept->id != id) {
+        life_page_open(kept, s, id);
+    } else {
+        kept->open = true; /* life_page_update reads open pages only */
+        life_page_update(kept, s);
+    }
+    kept->open = false;
+}
+
+void life_page_open_kept(LifePage *p, const LifePage *kept, const Sim *s, uint32_t id)
+{
+    life_page_open(p, s, id);
+    if (p->known || !kept->known || kept->id != id) {
+        return;
+    }
+    *p = *kept;
+    p->open = true;
+    p->alive = false;
+    p->health = 0.0f;
+    if (p->tally.max_size > p->size) {
+        p->size = p->tally.max_size; /* the dead are shown at their largest */
+    }
+}
+
 bool life_page_open_most_notable(LifePage *p, const Sim *s)
 {
     *p = (LifePage){0};

@@ -85,8 +85,73 @@ static void test_story_watch(void)
     sim_free(&s);
 }
 
+/* An animal followed while alive, never in the chronicle's table, keeps its
+ * story at death from the copy kept while it lived. */
+static void test_unrecorded_death_keeps_story(void)
+{
+    Sim s;
+    Settings set = settings_default();
+    set.pool_capacity = 8;
+    if (!sim_alloc(&s, &set, 16, 16)) {
+        CHECK(false);
+        return;
+    }
+    for (int i = 0; i < 16 * 16; i++) {
+        s.world.terrain[i] = TERRAIN_SOIL;
+    }
+    int slot = spawn(&s, 3, 5, 200, 9);
+    if (slot < 0) {
+        sim_free(&s);
+        return;
+    }
+    Creature *c = &s.pool.items[slot];
+    uint32_t id = c->id;
+    c->tally.max_size = 4.5f;
+    c->tally.fights = 2;
+    c->events[0] = (LifeEvent){.kind = LIFE_ATTACKED, .tick = 10};
+    c->events[1] = (LifeEvent){.kind = LIFE_ATTACKED, .tick = 20};
+    c->events_noted = 2;
+
+    LifePage kept = {0};
+    life_page_keep(&kept, &s, id);
+    CHECK(!kept.open && kept.known && kept.alive && kept.id == id);
+    CHECK(kept.n_events == 2 && kept.lineage == 5);
+    c->events[2] = (LifeEvent){.kind = LIFE_ATTACKED, .tick = 30};
+    c->events_noted = 3;
+    life_page_keep(&kept, &s, id);
+    CHECK(kept.n_events == 3);
+
+    pool_kill(&s.pool, &s.world, slot, &s.set, DEATH_HUNGER);
+    CHECK(s.chronicle.lives == NULL || chronicle_find(&s.chronicle, id) == NULL);
+
+    LifePage plain;
+    life_page_open(&plain, &s, id);
+    CHECK(plain.open && !plain.known);
+
+    LifePage story;
+    life_page_open_kept(&story, &kept, &s, id);
+    CHECK(story.open && story.known && !story.alive && story.id == id);
+    CHECK(story.lineage == 5 && story.n_events == 3 && story.tally.fights == 2);
+    CHECK(story.size == 4.5f && story.health == 0.0f);
+
+    /* A copy of another animal is never used. */
+    LifePage other = kept;
+    other.id = id + 1;
+    life_page_open_kept(&story, &other, &s, id);
+    CHECK(story.open && !story.known);
+
+    /* Following another animal replaces the copy. */
+    int next = spawn(&s, 4, 6, 50, 9);
+    if (next >= 0) {
+        life_page_keep(&kept, &s, s.pool.items[next].id);
+        CHECK(kept.id == s.pool.items[next].id && kept.n_events == 0 && kept.lineage == 6);
+    }
+    sim_free(&s);
+}
+
 int main(void)
 {
     test_story_watch();
+    test_unrecorded_death_keeps_story();
     TEST_SUMMARY();
 }

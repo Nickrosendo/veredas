@@ -51,6 +51,15 @@ void life_page_close(LifePage *p);
  * table when it has an entry there, else from the creature's own ring. When
  * neither has it any more, what was read last stays, marked as dead. */
 void life_page_update(LifePage *p, const Sim *s);
+/* Keeps kept, a closed page, a copy of the living animal id's story: read
+ * afresh for a new id, updated for the same one. The window keeps one for the
+ * animal it follows, so a death the chronicle never recorded still has a
+ * story to show. */
+void life_page_keep(LifePage *kept, const Sim *s, uint32_t id);
+/* Opens the page on id as life_page_open does. When neither the living pool
+ * nor the chronicle's table knows it any more but kept is a copy of the same
+ * animal, the page shows that copy, dead and at its largest size. */
+void life_page_open_kept(LifePage *p, const LifePage *kept, const Sim *s, uint32_t id);
 
 /* The page as lines of text, at most max_lines of them, each cut to cols
  * characters. When the events do not all fit, the newest are kept and a line
