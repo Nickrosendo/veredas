@@ -646,6 +646,17 @@ static void close_story(App *a)
     close_children(a);
 }
 
+static void reset_watch_ui(App *a)
+{
+    clear_death(a);
+    close_story(a);
+    a->shown_watch = (StoryWatchDraw){0};
+    a->pressed_parent.present = a->pressed_child.present = false;
+    a->ui.down_key = UI_NONE;
+    a->pressed = a->dragging = false;
+    a->child_rows_cached = 0;
+}
+
 static bool story_is_death(const App *a)
 {
     return a->page.open && a->death.subject.animal.present &&
@@ -804,11 +815,7 @@ static void forget_old_world(App *a)
     scene_reset(&a->scene);
     release_follow(a);
     /* Ids start again in a new world: an old id would name a stranger. */
-    clear_death(a);
-    close_story(a);
-    a->shown_watch = (StoryWatchDraw){0};
-    a->pressed_parent.present = a->pressed_child.present = false;
-    a->child_rows_cached = 0;
+    reset_watch_ui(a);
     a->look_now = false;
     notices_reset(&a->notices);
     a->notices_open = false;
@@ -1405,7 +1412,8 @@ static bool watch_action(App *a, int key)
 static bool watch_key(App *a, int key)
 {
     if (a->keys_open || a->world_menu_open || a->compare_open || a->notices_open ||
-        a->lab_open) {
+        a->lab_open || a->sandbox.menu != SANDBOX_MENU_NONE ||
+        sandbox_skipping(&a->sandbox)) {
         return false;
     }
     StoryWatchKind kind = watch_kind(a);
@@ -1492,11 +1500,7 @@ static void switch_branch(App *a)
         release_follow(a);
     }
     a->fall_watching = false;
-    clear_death(a);
-    close_story(a);
-    a->shown_watch = (StoryWatchDraw){0};
-    a->pressed_parent.present = a->pressed_child.present = false;
-    a->child_rows_cached = 0;
+    reset_watch_ui(a);
     /* The event watched was the other branch's, from that branch's start. */
     sandbox_weather_forget(&a->sandbox);
     /* Each branch keeps its own list. A struct assignment copies every byte,
@@ -1619,7 +1623,7 @@ static void handle_key(App *a, int key)
         a->redraw = true;
         return;
     }
-    if (manual_death(a) &&
+    if (manual_death(a) && a->sandbox.menu == SANDBOX_MENU_NONE &&
         (key == 'e' || key == 'E' || key == 'b' || key == 'B' ||
          key == 'k' || key == 'K' ||
          key == 'g' || key == 'G' || key == 'w' || key == 'W' ||
