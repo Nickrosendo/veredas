@@ -21,6 +21,7 @@ typedef struct {
     const char *heading;
     const char *status;
     WatchChildPage children;
+    WatchFavouriteResult family;
     int page, focus;
 } StoryWatchDraw;
 

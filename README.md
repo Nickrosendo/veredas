@@ -109,11 +109,11 @@ page is open (`l`) have their names under them; nobody else is named.
 | `d` | Continue latest save from the ancestors screen, the World menu or the map. Opens the `--save` file when given, otherwise the newest in your saves folder. The top line shows the result |
 | `q`, the window's X | quit (and save, if started with `--save`) |
 
-When an animal you chose dies, watch its fall if it was airborne, then choose
-whether to follow its oldest living child or return to the world. Enter follows
-the named child in one step. Space sets whether the world resumes or stays paused
-after your choice. An automatic camera pick leaves a Story link and the camera
-can keep watching. Children can belong to different families.
+When an animal you chose dies, any fall plays before the death decision. Enter
+follows its oldest living child in one step. Children can belong to different
+families. If none are alive, the card can offer a named member of the parent’s
+family. Space sets whether the world resumes or stays paused after your choice.
+An automatic camera pick leaves a Story link while the camera keeps watching.
 
 ### Sandbox
 

@@ -51,6 +51,14 @@ static void test_death_card_hits(void)
     CHECK(ui_key_at(&ui, 5, 25) == UI_KEY_BLOCK);
 
     ui_begin(&ui);
+    watch.family = (WatchFavouriteResult){.state = WATCH_LIVING, .target_id = 11,
+                                          .lineage = 7};
+    story_watch_draw(&ui, &canvas, NULL, 4, 24, 152, h, &watch);
+    ui_end(&ui);
+    CHECK(has_hit(&ui, UI_KEY_WATCH_FAMILY));
+    CHECK(!has_hit(&ui, UI_KEY_WATCH_CHILD_FIRST));
+
+    ui_begin(&ui);
     watch.kind = STORY_WATCH_LINK;
     story_watch_draw(&ui, &canvas, NULL, 4, 24, 152,
                      story_watch_height(&watch, 48), &watch);

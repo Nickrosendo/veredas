@@ -107,6 +107,15 @@ void story_watch_draw(Ui *ui, Canvas *c, const Sim *s,
             snprintf(words, sizeof(words), "Follow %s", child);
             button(ui, c, left, footer - ROW, width - (short_box ? ROW : 0),
                    UI_KEY_WATCH_CHILD_FIRST, words, "follow this child (Enter)", true);
+        } else if (watch->family.state == WATCH_LIVING) {
+            char member[16], family[16];
+            name_from_id(watch->family.target_id, member, sizeof(member));
+            name_from_id(watch->family.lineage, family, sizeof(family));
+            char tip[UI_TIP_LEN];
+            snprintf(words, sizeof(words), "Follow %s (%s family)", member, family);
+            snprintf(tip, sizeof(tip), "follow %s from family (Enter)", member);
+            button(ui, c, left, footer - ROW, width - (short_box ? ROW : 0),
+                   UI_KEY_WATCH_FAMILY, words, tip, true);
         } else if (short_box) {
             line(c, left, footer - ROW + 2, width - ROW, "No living children");
         }
