@@ -93,6 +93,9 @@
 /* How far into its fall (ANIM_FALL_MS) a dying body reaches the ground, when
  * its puff of dust plays (the animated effects plan). */
 #define SCENE_FALL_PUFF_MS 600u
+/* An animal shows at most one drawn blood burst in this much body time
+ * (window time), however many blows it takes; the spark shows each blow. */
+#define SCENE_BLOOD_GAP_MS 2000u
 #define SCENE_CLOUD_RAIN_THICK 0.6f
 #define SCENE_CLOUD_FADE 0.005f
 #define SCENE_CLOUD_REACH 3

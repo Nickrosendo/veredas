@@ -2793,9 +2793,10 @@ static void test_splash_on_wading(void)
     sim_free(&s);
 }
 
-/* A hit the simulation counts in a longer fight (no bite drawn just then)
- * wounds visibly with the pack's effects: one spark and one burst. Without
- * them nothing changes: no blood dots for it, as before. */
+/* Hits the simulation counts in a longer fight (no bite drawn just then)
+ * wound visibly with the pack's effects: a spark for every blow, but a blood
+ * burst at most once in SCENE_BLOOD_GAP_MS for the same animal. Without the
+ * effects nothing changes: no blood dots for them, as before. */
 static void test_burst_on_a_counted_hit(void)
 {
     Sim s;
@@ -2809,22 +2810,21 @@ static void test_burst_on_a_counted_hit(void)
     camera_init(&cam, 16, 16, VIEW_W, VIEW_H);
     bool drawn = sc.vfx_art[VFX_BLOOD] != NULL;
     uint64_t ms = 0;
-    int bursts = 0, sparks = 0, dots = 0, all = 0;
-    for (int i = 0; i < 20; i++) {
-        if (i == 10) {
-            s.pool.items[prey].hits_taken++; /* a blow landed this tick */
+    int dots = 0, all = 0;
+    /* Blows at 0.33 s, 1.32 s and 2.97 s: the second within 2 s of the
+     * first, the third after. */
+    for (int i = 0; i < 110; i++) {
+        if (i == 10 || i == 40 || i == 90) {
+            s.pool.items[prey].hits_taken++;
         }
         scene_update(&sc, &s, 10, ms);
         scene_draw_world(&sc, &c, &cam, &s, 0.0f, ms, ms, 0, 0);
-        int b = vfx_playing(&sc, VFX_BLOOD), k = vfx_playing(&sc, VFX_HIT);
-        bursts = b > bursts ? b : bursts;
-        sparks = k > sparks ? k : sparks;
         particles_near(&sc, is_blood, 9, 8, 2.0f, &all);
         dots = all > dots ? all : dots;
         ms += 33u;
     }
-    CHECK(bursts == (drawn ? 1 : 0));
-    CHECK(sparks == (drawn ? 1 : 0));
+    CHECK(sc.vfx.plays[VFX_HIT] == (drawn ? 3u : 0u));
+    CHECK(sc.vfx.plays[VFX_BLOOD] == (drawn ? 2u : 0u));
     CHECK(dots == 0);
     canvas_free(&c);
     scene_free(&sc);

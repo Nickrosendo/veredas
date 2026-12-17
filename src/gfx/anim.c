@@ -229,6 +229,7 @@ static void first_sight(AnimSlot *m, const Creature *c, uint64_t tick)
     m->landed_ms = 0;
     m->wet = -1;
     m->wet_ms = 0;
+    m->blood_ms = 0;
 }
 
 /* Whether a moment at body time `at` (0: never) is less than

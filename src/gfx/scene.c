@@ -2911,10 +2911,21 @@ static void emit_blood(Scene *sc, const Sim *s, int victim, float fx, float fy,
     Particles *ps = &sc->particles;
     /* The drawn spark and burst when they can show: the burst is drawn
      * spraying right, so it is mirrored when the attacker stands east. Else
-     * the seven drops, as before. The fur flies either way. */
+     * the seven drops, as before. The fur flies either way. The spark comes
+     * with every blow; the burst at most once in SCENE_BLOOD_GAP_MS for each
+     * animal (the owner's call after the first clips, 2026-12-17), so a long
+     * fight does not hide its animals under blood. */
     play_vfx(sc, VFX_HIT, x, y, toward > 0.0f, VFX_HIT_COLOURS);
-    bool drawn = play_vfx(sc, VFX_BLOOD, x, y, toward > 0.0f, VFX_BLOOD_COLOURS);
-    for (int k = 0; k < 7 && !drawn; k++) {
+    bool effects = sc->vfx_on && sc->vfx_art[VFX_BLOOD] != NULL;
+    AnimSlot *m = &sc->anim.slots[victim];
+    /* blood_ms is 0 for never; a clock gone back (a new world) counts as due. */
+    bool due = m->blood_ms == 0 || sc->body_ms < m->blood_ms ||
+               sc->body_ms - m->blood_ms >= SCENE_BLOOD_GAP_MS;
+    if (effects && due &&
+        play_vfx(sc, VFX_BLOOD, x, y, toward > 0.0f, VFX_BLOOD_COLOURS)) {
+        m->blood_ms = sc->body_ms > 0 ? sc->body_ms : 1;
+    }
+    for (int k = 0; k < 7 && !effects; k++) {
         Colour red = {(uint8_t)(176.0f + particles_random(ps) * 40.0f), 28, 40};
         Particle p = particle_at(x, y + particles_random(ps) * 3.0f, red,
                                  0.55f + particles_random(ps) * 0.2f);

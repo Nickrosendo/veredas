@@ -33,6 +33,9 @@ bool vfx_art_valid(const VfxArt *a)
 void vfx_init(Vfx *v)
 {
     v->count = 0;
+    for (int k = 0; k < VFX_KINDS; k++) {
+        v->plays[k] = 0;
+    }
     v->last_ms = 0;
     v->started = false;
 }
@@ -55,6 +58,9 @@ bool vfx_start(Vfx *v, const VfxArt *art, float x, float y, bool flip,
     p->flip = flip;
     p->age_ms = 0;
     p->ink[VFX_INK_NONE] = 0;
+    if (art->kind >= 0 && art->kind < VFX_KINDS) {
+        v->plays[art->kind]++;
+    }
     /* An array parameter is a pointer in C: colours[0..3] are the caller's
      * four, read here; nothing tells this function how long the caller's
      * array really is, so the header's [4] is a promise, not a check. */

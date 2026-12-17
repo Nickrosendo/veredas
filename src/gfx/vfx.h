@@ -70,11 +70,14 @@ typedef struct {
     uint32_t ink[VFX_INKS];
 } VfxPlay;
 
-/* p[0 .. count - 1] are playing; last_ms is the body clock at the last step,
- * started false until the first. */
+/* p[0 .. count - 1] are playing; plays counts those started, by kind;
+ * last_ms is the body clock at the last step, started false until the
+ * first. */
 typedef struct {
     VfxPlay p[VFX_MAX];
     int count;
+    /* How many of each kind have started since vfx_init, for the tests. */
+    uint32_t plays[VFX_KINDS];
     uint64_t last_ms;
     bool started;
 } Vfx;

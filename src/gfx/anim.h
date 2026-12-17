@@ -136,6 +136,9 @@ typedef struct {
      * animated effects plan). 0 for never. */
     int8_t wet;
     uint64_t wet_ms;
+    /* The body time its last drawn blood burst started (scene.c), 0 for
+     * none: one burst in SCENE_BLOOD_GAP_MS. */
+    uint64_t blood_ms;
 } AnimSlot;
 
 /* A falling body on screen (the longer fights plan, Task 5): the dead
