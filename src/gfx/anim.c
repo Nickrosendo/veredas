@@ -189,6 +189,15 @@ static int wrapped_step(int a, int b, int size)
     return d;
 }
 
+/* The facing (an ART_FACING_ value) of a heading: north seen from behind,
+ * south from the front, east and west from the side. */
+static int heading_facing(int heading)
+{
+    return heading == HEADING_NORTH ? ART_FACING_NORTH
+         : heading == HEADING_SOUTH ? ART_FACING_SOUTH
+                                    : ART_FACING_SIDE;
+}
+
 /* First sight of a creature: no glide, whatever its position. An old
  * creature (after a load) counts as born long ago, so it does not pop. */
 static void first_sight(AnimSlot *m, const Creature *c, uint64_t tick)
@@ -202,10 +211,22 @@ static void first_sight(AnimSlot *m, const Creature *c, uint64_t tick)
     m->from_y = m->y = c->y;
     m->moved_tick = tick;
     m->move_ticks = 1.0f;
-    m->face = 1;
-    m->facing = ART_FACING_SIDE;
+    /* First seen, it faces its heading at once: no turn, no wait. */
+    m->face = c->heading == HEADING_WEST ? -1 : 1;
+    m->facing = (int8_t)heading_facing(c->heading);
     m->turn_via = ART_FACING_SIDE;
     m->turn_ms = 0;
+    m->steps_n = 0;
+    m->wanting = false;
+    m->want_facing = m->facing;
+    m->want_face = m->face;
+    m->want_ms = 0;
+    m->want_tick = tick;
+    m->prev_move = false;
+    m->prev_from_x = m->x;
+    m->prev_from_y = m->y;
+    m->prev_moved_tick = tick;
+    m->prev_move_ticks = 1.0f;
     m->fight = FIGHT_NONE; /* a new creature in the slot has no fight yet */
     m->hit_by = -1;
     m->struck_ms = 0;
@@ -269,18 +290,14 @@ static void note_exchanges(Anim *a, const Sim *s, int n, uint64_t body_ms)
     }
 }
 
-/* Turns m to face heading (a HEADING_ value): north seen from behind,
- * south from the front, east and west from the side. A turn right round shows
- * a quarter turn first (ANIM_TURN_MS): east to west through the front, as an
- * animal turns to the viewer, and north to south through the side. Until
- * 2026-12-11 north and south kept the last side facing, so an animal walking
- * up or down the screen slid along sideways. */
-static void face_heading(AnimSlot *m, int heading, uint64_t body_ms)
+/* Shows m facing `facing` (an ART_FACING_ value), and `face` (+1 right, -1
+ * left) for the side. A turn right round shows a quarter turn first
+ * (ANIM_TURN_MS): east to west through the front, as an animal turns to the
+ * viewer, and north to south through the side. Until 2026-12-11 north and
+ * south kept the last side facing, so an animal walking up or down the screen
+ * slid along sideways. */
+static void show_facing(AnimSlot *m, int facing, int face, uint64_t body_ms)
 {
-    int facing = heading == HEADING_NORTH ? ART_FACING_NORTH
-               : heading == HEADING_SOUTH ? ART_FACING_SOUTH
-                                          : ART_FACING_SIDE;
-    int8_t face = heading == HEADING_EAST ? 1 : heading == HEADING_WEST ? -1 : m->face;
     bool about = (facing == ART_FACING_SIDE && m->facing == ART_FACING_SIDE &&
                   face != m->face) ||
                  (facing != ART_FACING_SIDE && m->facing != ART_FACING_SIDE &&
@@ -289,9 +306,147 @@ static void face_heading(AnimSlot *m, int heading, uint64_t body_ms)
         m->turn_ms = body_ms;
         m->turn_via = facing == ART_FACING_SIDE ? ART_FACING_SOUTH : ART_FACING_SIDE;
     }
-    /* The casts: both values are ART_FACING_ ones, under 3. */
+    /* The casts: facing is an ART_FACING_ value, under 3; face is +1 or -1. */
     m->facing = (int8_t)facing;
-    m->face = face;
+    m->face = (int8_t)face;
+}
+
+/* The heading (HEADING_ value) of a step of one cell, or -1 for any other. */
+static int step_heading(int dx, int dy)
+{
+    if (dx == 0 && dy == -1) {
+        return HEADING_NORTH;
+    }
+    if (dx == 1 && dy == 0) {
+        return HEADING_EAST;
+    }
+    if (dx == 0 && dy == 1) {
+        return HEADING_SOUTH;
+    }
+    if (dx == -1 && dy == 0) {
+        return HEADING_WEST;
+    }
+    return -1;
+}
+
+/* Remembers a move's step for the facing: kept are the last ANIM_STEPS_KEPT,
+ * forgotten when it sets off from standing (a new walk) or jumps further than
+ * a cell. */
+static void note_step(AnimSlot *m, int dx, int dy)
+{
+    int heading = step_heading(dx, dy);
+    if (heading < 0 || m->ease_in) {
+        m->steps_n = 0;
+    }
+    if (heading < 0) {
+        return;
+    }
+    if (m->steps_n == ANIM_STEPS_KEPT) {
+        /* Drop the oldest: move the others down one place. */
+        for (int k = 1; k < ANIM_STEPS_KEPT; k++) {
+            m->steps[k - 1] = m->steps[k];
+        }
+        m->steps_n--;
+    }
+    m->steps[m->steps_n++] = (int8_t)heading; /* a HEADING_ value, under 4 */
+}
+
+/* The facing its last steps call for, in *facing and *face: up or down the
+ * screen when at least three in four of them went that way, across when at
+ * least three in four did, and otherwise (a diagonal, a staircase) the one it
+ * shows now. Which way along the axis: where most of those steps went, and on
+ * a tie the latest of them, so a single step back does not turn it round but
+ * two do. */
+static void travel_facing(const AnimSlot *m, int *facing, int *face)
+{
+    int updown = 0, across = 0, south = 0, east = 0;
+    int last_south = 0, last_east = 0;
+    for (int k = 0; k < m->steps_n; k++) {
+        switch (m->steps[k]) {
+        case HEADING_NORTH:
+            updown++;
+            south--;
+            last_south = -1;
+            break;
+        case HEADING_SOUTH:
+            updown++;
+            south++;
+            last_south = 1;
+            break;
+        case HEADING_EAST:
+            across++;
+            east++;
+            last_east = 1;
+            break;
+        default: /* HEADING_WEST */
+            across++;
+            east--;
+            last_east = -1;
+            break;
+        }
+    }
+    *facing = m->facing;
+    *face = m->face;
+    int n = m->steps_n;
+    if (n > 0 && 4 * updown >= 3 * n) {
+        int way = south != 0 ? south : last_south;
+        *facing = way > 0 ? ART_FACING_SOUTH : ART_FACING_NORTH;
+    } else if (n > 0 && 4 * across >= 3 * n) {
+        *facing = ART_FACING_SIDE;
+        *face = (east != 0 ? east : last_east) > 0 ? 1 : -1;
+    }
+}
+
+/* Whether m's creature stands: its last glide ended ANIM_EASE_STILL ticks
+ * ago or more (as ease_in counts it), or it has no steps to go by. */
+static bool standing(const AnimSlot *m, uint64_t tick)
+{
+    uint64_t arrived = m->moved_tick + (uint64_t)ceilf(m->move_ticks);
+    return m->steps_n == 0 || tick >= arrived + ANIM_EASE_STILL;
+}
+
+/* The steadier facing (2026-12-17). What it wants to face: standing, its
+ * heading, as the simulation turns it; on its way, the way its last steps
+ * went (travel_facing), so a turn on the spot it takes back, or one step
+ * aside, changes nothing. A new facing shows once it has been wanted for
+ * ANIM_FACING_HOLD_MS of body time (or ANIM_FACING_HOLD_TICKS ticks), or at
+ * once when it turns right round (with the quarter turn, show_facing). */
+static void steer_facing(AnimSlot *m, const Creature *c, uint64_t tick, uint64_t body_ms)
+{
+    int facing, face;
+    if (standing(m, tick)) {
+        facing = heading_facing(c->heading);
+        face = c->heading == HEADING_EAST ? 1 : c->heading == HEADING_WEST ? -1 : m->face;
+    } else {
+        travel_facing(m, &facing, &face);
+    }
+    /* Up or down the screen the side it would show is no matter: only
+     * the facing counts then. */
+    bool same = facing == m->facing && (facing != ART_FACING_SIDE || face == m->face);
+    if (same) {
+        m->wanting = false;
+        m->face = (int8_t)face; /* kept for the next side view */
+        return;
+    }
+    if (!m->wanting || facing != m->want_facing || face != m->want_face) {
+        m->wanting = true;
+        m->want_facing = (int8_t)facing; /* an ART_FACING_ value, under 3 */
+        m->want_face = (int8_t)face;
+        m->want_ms = body_ms;
+        m->want_tick = tick;
+    }
+    bool about = (facing == ART_FACING_SIDE) == (m->facing == ART_FACING_SIDE);
+    /* Held long enough: ANIM_FACING_HOLD_MS of body time, or
+     * ANIM_FACING_HOLD_TICKS ticks, whichever comes first, so above 15 ticks
+     * a second, and for a caller whose body clock stands, it still turns.
+     * Unsigned: body time only goes forward, but after a reset of the clock
+     * want_ms could be ahead; then the ticks decide. */
+    bool held = (body_ms >= m->want_ms && body_ms - m->want_ms >= ANIM_FACING_HOLD_MS) ||
+                tick - m->want_tick >= ANIM_FACING_HOLD_TICKS;
+    if (about || held) {
+        show_facing(m, facing, face, body_ms);
+        m->wanting = false;
+    }
 }
 
 static void update_slot(AnimSlot *m, const Creature *c, const Sim *s,
@@ -309,7 +464,19 @@ static void update_slot(AnimSlot *m, const Creature *c, const Sim *s,
          * starts from standing. The last glide ended move_ticks after it
          * began, rounded up to the tick. */
         uint64_t arrived = m->moved_tick + (uint64_t)ceilf(m->move_ticks);
+        /* The move ending now becomes the one before, for the drawn path,
+         * when it was a step of one cell and so is this one. */
+        int dx = wrapped_step(m->x, c->x, s->world.w);
+        int dy = wrapped_step(m->y, c->y, s->world.h);
+        bool was_step = step_heading(wrapped_step(m->from_x, m->x, s->world.w),
+                                     wrapped_step(m->from_y, m->y, s->world.h)) >= 0;
+        m->prev_move = was_step && step_heading(dx, dy) >= 0;
+        m->prev_from_x = m->from_x;
+        m->prev_from_y = m->from_y;
+        m->prev_moved_tick = m->moved_tick;
+        m->prev_move_ticks = m->move_ticks;
         m->ease_in = s->tick >= arrived + ANIM_EASE_STILL;
+        note_step(m, dx, dy);
         m->from_x = m->x;
         m->from_y = m->y;
         m->x = c->x;
@@ -327,11 +494,14 @@ static void update_slot(AnimSlot *m, const Creature *c, const Sim *s,
     /* A turn, once per tick: a glance (anim_pose). */
     if (s->tick != m->noted_tick) {
         m->noted_tick = s->tick;
-        if (c->current.kind == ACT_TURN_LEFT || c->current.kind == ACT_TURN_RIGHT) {
+        /* Only standing: a turn on its way is part of the walk, and its
+         * glance showed side-on between two steps up or down the screen. */
+        if ((c->current.kind == ACT_TURN_LEFT || c->current.kind == ACT_TURN_RIGHT) &&
+            standing(m, s->tick)) {
             m->glance_ms = body_ms;
         }
     }
-    face_heading(m, c->heading, body_ms);
+    steer_facing(m, c, s->tick, body_ms);
 }
 
 /* ---- Fights ---- */
@@ -882,8 +1052,9 @@ static void body_story(const Anim *a, const AnimSlot *m, const Creature *c, cons
         out->bob = 1;
         head += 1;
     }
-    bool standing = out->action == ACTION_REST && stage < 0;
-    if (standing && out->bite == BITE_NOTHING && m->opponent < 0 &&
+    /* Resting, and not in a pause between steps (standing, 2026-12-17). */
+    bool still = out->action == ACTION_REST && stage < 0 && standing(m, s->tick);
+    if (still && out->bite == BITE_NOTHING && m->opponent < 0 &&
         m->look != ANIM_LOOK_NONE && !a->jump && now_ms >= m->look_ms) {
         /* It looks at what it looks at: the body turns to face it, with the
          * quarter turn when that turns it round, and the head leans to it:
@@ -937,6 +1108,43 @@ static void nuzzle(const AnimSlot *m, const Creature *c, const Sim *s, uint64_t 
     out->knock_y += (dy > 0 ? 1.0f : dy < 0 ? -1.0f : 0.0f) * 0.1f * in;
 }
 
+/* The glide's offset from the cell the creature left, at share t (0 to 1)
+ * of its last move, in cells (the steadier facing, 2026-12-17). Straight,
+ * from the cell it left to its own; but a move that turns a corner straight
+ * after the move before (no stop between, not a turn right round) is drawn
+ * as a curve: it sets off still going the old way and swings round into the
+ * new one (a cubic Hermite curve: it leaves the old cell along the old move and
+ * arrives along the new). The swing goes at most 4/27 of a cell further the
+ * old way, inside the cell it turns in, so it never reaches a cell it did
+ * not walk; a step aside on a walk is drawn as an S rather than two corners. */
+static void glide_offset(const AnimSlot *m, const World *w, float t, float *dx, float *dy)
+{
+    /* This move: from (0, 0) to (bx, by). */
+    float bx = (float)wrapped_step(m->from_x, m->x, w->w);
+    float by = (float)wrapped_step(m->from_y, m->y, w->h);
+    float ax = 0.0f, ay = 0.0f;
+    if (m->prev_move && !m->ease_in) {
+        ax = (float)wrapped_step(m->prev_from_x, m->from_x, w->w);
+        ay = (float)wrapped_step(m->prev_from_y, m->from_y, w->h);
+    }
+    /* A corner: the move before went across this one (their dot product is
+     * 0), and this one began as that glide ended or before (no stop). */
+    bool corner = (ax != 0.0f || ay != 0.0f) && ax * bx + ay * by == 0.0f &&
+                  (float)(m->moved_tick - m->prev_moved_tick) <= ceilf(m->prev_move_ticks);
+    if (!corner) {
+        *dx = bx * t;
+        *dy = by * t;
+        return;
+    }
+    /* Hermite's weights: h10 for the leaving way, h01 + h11 for the new
+     * (from 0 at the old cell to 1 at its own). */
+    float t2 = t * t, t3 = t2 * t;
+    float old_way = t3 - 2.0f * t2 + t;
+    float new_way = 2.0f * t2 - t3;
+    *dx = ax * old_way + bx * new_way;
+    *dy = ay * old_way + by * new_way;
+}
+
 void anim_pose(const Anim *a, const Sim *s, int slot, float tick_fraction,
                uint64_t now_ms, AnimPose *out)
 {
@@ -958,10 +1166,12 @@ void anim_pose(const Anim *a, const Sim *s, int slot, float tick_fraction,
         if (m->ease_in && t > 0.0f) {
             t = t * t * (3.0f - 2.0f * t);
         }
-        float dx = (float)wrapped_step(m->from_x, m->x, w->w);
-        float dy = (float)wrapped_step(m->from_y, m->y, w->h);
-        out->x = (float)m->from_x + dx * t;
-        out->y = (float)m->from_y + dy * t;
+        float dx, dy;
+        glide_offset(m, w, t, &dx, &dy);
+        /* From the cell it left, as before 2026-12-17: across the wrap a
+         * glide goes on past the edge (255.5, not -0.5). */
+        out->x = (float)m->from_x + dx;
+        out->y = (float)m->from_y + dy;
     }
     /* The swoop: up or down over ANIM_RISE_TICKS, unless jumping. The tick
      * difference is taken only when s->tick has reached up_tick, so the
@@ -1062,9 +1272,11 @@ void anim_pose(const Anim *a, const Sim *s, int slot, float tick_fraction,
     }
     /* A glance: for a moment after a turn it looks the other way, and a
      * creature looking round does so every few seconds. Not while eating,
-     * fighting or on the move, which face their way. One facing up or down
-     * the screen glances to its side. */
-    if (out->action == ACTION_REST && out->bite == BITE_NOTHING) {
+     * fighting or on the move, which face their way, nor in a pause
+     * between steps (standing, anim.c: until 2026-12-17 a walk up the screen
+     * showed side-on in its pauses). One facing up or down the screen
+     * glances to its side. */
+    if (out->action == ACTION_REST && out->bite == BITE_NOTHING && standing(m, s->tick)) {
         bool glance = m->glance_ms != 0 && now_ms >= m->glance_ms &&
                       now_ms - m->glance_ms < ANIM_GLANCE_MS;
         if (goal_of(s, slot) == GOAL_LOOK) {
