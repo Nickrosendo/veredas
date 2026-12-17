@@ -131,8 +131,8 @@
  * from run 49897781123's log). Then season_inherit_body on (rules 22,
  * 2026-12-16): on rules 20 it left every pin as it was, but with the quarry a
  * sea young of a land mother grows up within these 500 steps (this machine's
- * value from its own test run, GitHub's still rules 21's until a run's log
- * gives it; rules 21's was 0x852668814a116edb). */
+ * value from its own test run, GitHub's read from run 49969881940's log;
+ * rules 21's was 0x852668814a116edb). */
 #define SEED_7_AFTER_500 0x97384fd83459cf31ULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
@@ -166,8 +166,10 @@
  * from GitHub run 49528200174's log (gcc and clang alike). For rules 20
  * (stillness hides and the surprise strike, 2026-12-15) read from GitHub run
  * 49632226126's log (gcc and clang alike). For rules 21 (the quarry,
- * 2026-12-16) read from GitHub run 49897781123's log (gcc and clang alike). */
-#define SEED_7_AFTER_500_CI 0xfe91d70c83dd9ee2ULL
+ * 2026-12-16) read from GitHub run 49897781123's log (gcc and clang alike).
+ * For rules 22 (season_inherit_body on, 2026-12-17) read from GitHub run
+ * 49969881940's log (gcc and clang alike). */
+#define SEED_7_AFTER_500_CI 0x581ad14ce7e4bc64ULL
 
 /* One creature in a bare 16x16 world with the scripted brain, resting for a
  * tick, calling or not. Returns the energy it has left. */
