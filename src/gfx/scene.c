@@ -166,6 +166,8 @@ bool scene_init(Scene *sc, const Sim *s)
     /* Set one by one, as every field here: a Scene may be made on the stack,
      * where it starts as whatever was in that memory. */
     sc->body_ms = 0;
+    sc->moments_after = 0;
+    sc->moments_fresh = false;
     sc->night = 0.0f;
     sc->falls_showing = 0;
     sc->falls_showed = 0;
@@ -300,6 +302,10 @@ void scene_reset(Scene *sc)
 void scene_update(Scene *sc, const Sim *s, int ticks_per_second, uint64_t body_ms)
 {
     anim_update(&sc->anim, s, ticks_per_second, body_ms);
+    /* The stretch this update's moments fall in (moment_now). A clock gone
+     * back is a new world, whose moments all start afresh. */
+    sc->moments_after = body_ms >= sc->body_ms ? sc->body_ms : 0;
+    sc->moments_fresh = true;
     sc->body_ms = body_ms;
     sc->falls_showed = sc->falls_showing;
     sc->falls_showing = anim_falls_showing(&sc->anim, s, body_ms);
@@ -2975,6 +2981,30 @@ static void emit_fall(Scene *sc, int k, uint64_t since, uint64_t body_ms)
              VFX_DEATH_COLOURS);
 }
 
+/* The cells from slot a's creature to slot b's, the short way round the
+ * world on both axes. */
+static void cells_between(const Sim *s, int a, int b, int *dx, int *dy)
+{
+    int w = s->world.w, h = s->world.h;
+    int x = s->pool.items[b].x - s->pool.items[a].x;
+    int y = s->pool.items[b].y - s->pool.items[a].y;
+    *dx = x > w / 2 ? x - w : (x < -w / 2 ? x + w : x);
+    *dy = y > h / 2 ? y - h : (y < -h / 2 ? y + h : y);
+}
+
+/*
+ * Whether a moment anim stamped (a run's start, a wade, a bite...) came in
+ * the last scene_update, and has not been shown yet. anim stamps them with
+ * the clock scene_update was given, which in the window is the clock of the
+ * frame before the one being drawn (window_main.c's body_before): judged
+ * against the drawing's own clock, as until 2026-12-16, a moment fell just
+ * outside its stretch and the bite's blood never flew in the window.
+ */
+static bool moment_now(const Scene *sc, uint64_t stamp)
+{
+    return sc->moments_fresh && stamp > sc->moments_after && stamp <= sc->body_ms;
+}
+
 /* Whether a body item's feet are inside the view: only creatures that show
  * send up particles. */
 static bool feet_in_view(const SceneItem *it, const Camera *cam, int view_x, int view_y)
@@ -2985,9 +3015,10 @@ static bool feet_in_view(const SceneItem *it, const Camera *cam, int view_x, int
            fy < view_y + cam->view_h;
 }
 
-/* One body's particles for the body time since the last emission, `since`
- * (exclusive), to body_ms. */
-static void emit_for(Scene *sc, const Sim *s, int slot, uint64_t since, uint64_t body_ms,
+/* One body's particles and effects for the frame drawn at body_ms: those
+ * that come every so often by their own timers, and those of the moments
+ * the last scene_update brought (moment_now). */
+static void emit_for(Scene *sc, const Sim *s, int slot, uint64_t body_ms,
                      bool under)
 {
     AnimSlot *m = &sc->anim.slots[slot];
@@ -3009,13 +3040,13 @@ static void emit_for(Scene *sc, const Sim *s, int slot, uint64_t since, uint64_t
      * stretch of body time, (since, body_ms], so it plays once. */
     bool on_ground = p->rise == 0.0f;
     if (!under && on_ground && p->action == ACTION_RUN && m->clip == ACTION_RUN &&
-        m->prev_clip != ACTION_RUN && m->clip_ms > since && m->clip_ms <= body_ms) {
+        m->prev_clip != ACTION_RUN && moment_now(sc, m->clip_ms)) {
         play_dust(sc, s, slot, fx, fy, p->flip);
     }
-    if (!under && on_ground && m->wet_ms > since && m->wet_ms <= body_ms) {
+    if (!under && on_ground && moment_now(sc, m->wet_ms)) {
         play_vfx(sc, VFX_SPLASH, fx, fy, false, VFX_WATER_COLOURS);
     }
-    if (!under && m->look == ANIM_LOOK_MATE && m->look_ms > since && m->look_ms <= body_ms) {
+    if (!under && m->look == ANIM_LOOK_MATE && moment_now(sc, m->look_ms)) {
         Anatomy a = art_anatomy(&s->pool.items[slot], s);
         play_vfx(sc, VFX_COURT, fx, fy - 2.0f * a.chest_r - 6.0f, false,
                  VFX_COURT_COLOURS);
@@ -3040,29 +3071,59 @@ static void emit_for(Scene *sc, const Sim *s, int slot, uint64_t since, uint64_t
             emit_heart(sc, s, slot, fx, fy);
         }
     }
-    /* Being bitten: did its attacker's bite land in this stretch of time? */
+    /* Being bitten: did its attacker's bite land in this stretch of time?
+     * Two clocks say so: the attack's picture crossing the bite (struck_ms,
+     * the first strike of a fight) and a hit the simulation counted
+     * (hurt_ms, every blow of a longer fight). The particles follow the
+     * first only, as before; the drawn wound follows both, once for a blow
+     * both clocks mark (within ANIM_EXCHANGE_MS of each other). */
+    bool drawn_wounds = sc->vfx_on && sc->vfx_art[VFX_BLOOD] != NULL;
+    bool hurt_now = moment_now(sc, m->hurt_ms);
     int by = m->hit_by;
+    bool struck_now = false;
     if (by >= 0 && by < sc->anim.capacity) {
         const AnimSlot *a = &sc->anim.slots[by];
         bool same = a->victim_slot == slot && a->victim_id == s->pool.items[slot].id;
-        if (same && a->struck_ms > since && a->struck_ms <= body_ms) {
-            /* The attacker's side, the short way round the world. */
-            int dx = s->pool.items[by].x - s->pool.items[slot].x;
-            int w = s->world.w;
-            dx = dx > w / 2 ? dx - w : (dx < -w / 2 ? dx + w : dx);
-            float toward = dx > 0 ? 1.0f : (dx < 0 ? -1.0f : -(float)a->face);
+        struck_now = same && moment_now(sc, a->struck_ms);
+    }
+    if (struck_now) {
+        const AnimSlot *a = &sc->anim.slots[by];
+        int dx, dy;
+        cells_between(s, slot, by, &dx, &dy);
+        float toward = dx > 0 ? 1.0f : (dx < 0 ? -1.0f : -(float)a->face);
+        /* Already wounded by this blow's counted hit a moment ago: no
+         * second burst. hurt_ms is at most body_ms, so no wrap. */
+        bool marked = drawn_wounds && m->hurt_ms > 0 && !hurt_now &&
+                      m->hurt_ms <= sc->body_ms &&
+                      sc->body_ms - m->hurt_ms < ANIM_EXCHANGE_MS;
+        if (!marked) {
             emit_blood(sc, s, slot, fx, fy, toward);
-            /* The pounce lands: dust at the attacker's feet, on the ground.
-             * Its cell is found from the victim's, dx and dy cells away the
-             * short way round: its pose may be an old one when it is out of
-             * view, the cells are this tick's. */
-            int dy = s->pool.items[by].y - s->pool.items[slot].y;
-            int h = s->world.h;
-            dy = dy > h / 2 ? dy - h : (dy < -h / 2 ? dy + h : dy);
-            if (!under && s->pool.items[by].up == 0) {
-                play_dust(sc, s, by, fx + (float)dx * ART_CELL, fy + (float)dy * ART_CELL,
-                          a->face < 0);
+        }
+        /* The pounce lands: dust at the attacker's feet, on the ground.
+         * Its cell is found from the victim's, dx and dy cells away the
+         * short way round: its pose may be an old one when it is out of
+         * view, the cells are this tick's. */
+        if (!under && s->pool.items[by].up == 0) {
+            play_dust(sc, s, by, fx + (float)dx * ART_CELL, fy + (float)dy * ART_CELL,
+                      a->face < 0);
+        }
+    } else if (drawn_wounds && hurt_now) {
+        /* A counted hit with no bite drawn just now: the spark and burst,
+         * away from whoever struck (its slot, or else away from the way the
+         * victim faces), unless the attack's bite already showed them. */
+        int from = m->hurt_by;
+        bool shown = from >= 0 && from < sc->anim.capacity &&
+                     sc->anim.slots[from].struck_ms > 0 &&
+                     sc->anim.slots[from].struck_ms <= sc->body_ms &&
+                     sc->body_ms - sc->anim.slots[from].struck_ms < ANIM_EXCHANGE_MS;
+        if (!shown) {
+            float toward = p->flip ? -1.0f : 1.0f;
+            if (from >= 0 && from < s->pool.capacity) {
+                int dx, dy;
+                cells_between(s, slot, from, &dx, &dy);
+                toward = dx > 0 ? 1.0f : (dx < 0 ? -1.0f : toward);
             }
+            emit_blood(sc, s, slot, fx, fy, toward);
         }
     }
 }
@@ -3095,13 +3156,13 @@ static void draw_particles(Scene *sc, Canvas *c, const Camera *cam, const Sim *s
                          drawn_home(sc, cam, s, it->index) != LEVEL_SKY;
             if (it->kind == SCENE_ITEM_BODY && !below &&
                 feet_in_view(it, cam, view_x, view_y)) {
-                emit_for(sc, s, it->index, since, body_ms,
-                         cam->level == LEVEL_UNDERWATER);
+                emit_for(sc, s, it->index, body_ms, cam->level == LEVEL_UNDERWATER);
             }
             if (it->kind == SCENE_ITEM_FALL && cam->level != LEVEL_UNDERWATER) {
                 emit_fall(sc, it->index, since, body_ms);
             }
         }
+        sc->moments_fresh = false; /* each update's moments show once */
     }
     WorldArea area = world_area(cam, view_x, view_y);
     particles_draw(ps, c, cam, view_x, view_y, area.clip);

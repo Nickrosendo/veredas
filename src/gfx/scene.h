@@ -199,6 +199,10 @@ typedef struct {
     SpriteBody fall_sprites[FALLS_KEPT];
     SpritePalette fall_palettes[FALLS_KEPT];
     uint64_t body_ms;
+    /* The clock of the scene_update before the last one, and whether the
+     * last one's moments are still to be shown (scene.c, moment_now). */
+    uint64_t moments_after;
+    bool moments_fresh;
     /* How deep the night is this frame, 0 to 1 (scene_draw_world): dark
      * bodies get a moonlit rim by it. */
     float night;
