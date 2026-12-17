@@ -227,6 +227,9 @@ static void first_sight(AnimSlot *m, const Creature *c, uint64_t tick)
     m->hurt_ms = 0;
     m->hurt_by = -1;
     m->landed_ms = 0;
+    m->wet = -1;
+    m->wet_ms = 0;
+    m->blood_ms = 0;
 }
 
 /* Whether a moment at body time `at` (0: never) is less than
@@ -572,6 +575,19 @@ static void note_look(AnimSlot *m, const Sim *s, int slot, uint64_t body_ms)
     m->look_y = y;
 }
 
+/* Notes whether m's creature stands in water; a change on the ground is a
+ * wade in or out, timed by wet_ms. Up in the air the water below it changes
+ * nothing: a flyer touching down splashes by its landing (scene.c). */
+static void note_water(AnimSlot *m, const Creature *c, const Sim *s, uint64_t body_ms)
+{
+    int terrain = s->world.terrain[c->y * s->world.w + c->x];
+    int8_t wet = (int8_t)(terrain == TERRAIN_WATER || terrain == TERRAIN_SHALLOW);
+    if (m->wet >= 0 && wet != m->wet && c->up == 0) {
+        m->wet_ms = body_ms;
+    }
+    m->wet = wet;
+}
+
 void anim_update(Anim *a, const Sim *s, int ticks_per_second, uint64_t body_ms)
 {
     bool many_ticks = a->started && s->tick - a->last_tick > 1;
@@ -611,6 +627,7 @@ void anim_update(Anim *a, const Sim *s, int ticks_per_second, uint64_t body_ms)
             bite = POSE_ATTACK;
         }
         note_look(m, s, i, body_ms);
+        note_water(m, c, s, body_ms);
         int clip = choose_clip(m, c, s, i, on_the_move, bite, fruit, body_ms);
         if (clip != m->clip) {
             m->prev_clip = m->clip;

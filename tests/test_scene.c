@@ -2665,16 +2665,167 @@ static void test_blood_on_a_hit(void)
         ms += 33u;
     }
     int near = particles_near(&sc, is_blood, 9, 8, 2.0f, &all);
-    CHECK(all == 7);
-    CHECK(near == 7);
-    if (all != 7) {
-        printf("  blood: %d particles, %d near the victim\n", all, near);
+    if (sc.vfx_art[VFX_BLOOD] != NULL) {
+        /* A build with the pack's effects: the drawn spark and burst in
+         * place of the drops, near the victim, and drawn in the burst's red. */
+        CHECK(all == 0);
+        int spark = 0, burst = 0;
+        for (int i = 0; i < sc.vfx.count; i++) {
+            const VfxPlay *v = &sc.vfx.p[i];
+            bool by_victim = fabsf(v->x / 16.0f - 9.5f) <= 2.0f &&
+                             fabsf(v->y / 16.0f - 8.5f) <= 2.0f;
+            spark += v->art->kind == VFX_HIT && by_victim;
+            burst += v->art->kind == VFX_BLOOD && by_victim;
+        }
+        CHECK(spark == 1);
+        CHECK(burst == 1);
+        int red = 0;
+        for (int i = 0; i < VIEW_W * VIEW_H; i++) {
+            uint32_t px = c.px[i];
+            red += ((px >> 16) & 0xFFu) >= 140u && ((px >> 8) & 0xFFu) <= 50u;
+        }
+        CHECK(red > 0);
+    } else {
+        CHECK(all == 7);
+        CHECK(near == 7);
+        if (all != 7) {
+            printf("  blood: %d particles, %d near the victim\n", all, near);
+        }
+        int red = 0;
+        for (int i = 0; i < VIEW_W * VIEW_H; i++) {
+            red += is_blood(c.px[i]);
+        }
+        CHECK(red > 0);
     }
-    int red = 0;
-    for (int i = 0; i < VIEW_W * VIEW_H; i++) {
-        red += is_blood(c.px[i]);
+    canvas_free(&c);
+    scene_free(&sc);
+    sim_free(&s);
+}
+
+/* The window updates the bodies on the clock of the frame before the one it
+ * draws (window_main.c, body_before). In that order too the bite bleeds
+ * once: the seven drops, or with the pack's effects one spark and one burst.
+ * Until 2026-12-16 nothing flew in that order. */
+static void test_blood_in_window_order(void)
+{
+    Sim s;
+    int hunter, prey;
+    make_fight(&s, ACT_ATTACK, &hunter, &prey);
+    Scene sc;
+    CHECK(scene_init(&sc, &s));
+    Canvas c;
+    CHECK(canvas_init(&c, VIEW_W, VIEW_H));
+    Camera cam;
+    camera_init(&cam, 16, 16, VIEW_W, VIEW_H);
+    bool drawn = sc.vfx_art[VFX_BLOOD] != NULL;
+    uint64_t ms = 0, before = 0;
+    int most = 0, bursts = 0;
+    for (int i = 0; i <= 40; i++) {
+        scene_update(&sc, &s, 10, before);
+        scene_draw_world(&sc, &c, &cam, &s, 0.0f, ms, ms, 0, 0);
+        int all = 0;
+        particles_near(&sc, is_blood, 9, 8, 2.0f, &all);
+        most = all > most ? all : most;
+        int b = 0;
+        for (int k = 0; k < sc.vfx.count; k++) {
+            b += sc.vfx.p[k].art->kind == VFX_BLOOD;
+        }
+        bursts = b > bursts ? b : bursts;
+        before = ms;
+        ms += 33u;
     }
-    CHECK(red > 0);
+    CHECK(most == (drawn ? 0 : 7));
+    CHECK(bursts == (drawn ? 1 : 0));
+    canvas_free(&c);
+    scene_free(&sc);
+    sim_free(&s);
+}
+
+/* How many effects of this kind are playing. */
+static int vfx_playing(const Scene *sc, int kind)
+{
+    int n = 0;
+    for (int i = 0; i < sc->vfx.count; i++) {
+        n += sc->vfx.p[i].art->kind == kind;
+    }
+    return n;
+}
+
+/* An animal whose cell turns from soil to shallow water (as when it wades
+ * in) splashes once, and once more when it is soil again; with no pack's
+ * splash picture, nothing plays. */
+static void test_splash_on_wading(void)
+{
+    Sim s;
+    int hunter, prey;
+    make_fight(&s, ACT_REST, &hunter, &prey);
+    Scene sc;
+    CHECK(scene_init(&sc, &s));
+    Canvas c;
+    CHECK(canvas_init(&c, VIEW_W, VIEW_H));
+    Camera cam;
+    camera_init(&cam, 16, 16, VIEW_W, VIEW_H);
+    bool drawn = sc.vfx_art[VFX_SPLASH] != NULL;
+    uint64_t ms = 0;
+    int cell = 8 * 16 + 9; /* the prey's */
+    int seen[3] = {0, 0, 0};
+    for (int i = 0; i < 30; i++) {
+        if (i == 10) {
+            s.world.terrain[cell] = TERRAIN_SHALLOW;
+        }
+        if (i == 20) {
+            s.world.terrain[cell] = TERRAIN_SOIL;
+        }
+        scene_update(&sc, &s, 10, ms);
+        scene_draw_world(&sc, &c, &cam, &s, 0.0f, ms, ms, 0, 0);
+        int n = vfx_playing(&sc, VFX_SPLASH);
+        seen[i / 10] = n > seen[i / 10] ? n : seen[i / 10];
+        ms += 33u;
+    }
+    /* None before; one after the wade in, and a second after the wade out
+     * while the first, 750 ms long, still plays. Never more: a stretch with
+     * no change starts none. */
+    CHECK(seen[0] == 0);
+    CHECK(seen[1] == (drawn ? 1 : 0));
+    CHECK(seen[2] == (drawn ? 2 : 0));
+    canvas_free(&c);
+    scene_free(&sc);
+    sim_free(&s);
+}
+
+/* Hits the simulation counts in a longer fight (no bite drawn just then)
+ * wound visibly with the pack's effects: a spark for every blow, but a blood
+ * burst at most once in SCENE_BLOOD_GAP_MS for the same animal. Without the
+ * effects nothing changes: no blood dots for them, as before. */
+static void test_burst_on_a_counted_hit(void)
+{
+    Sim s;
+    int hunter, prey;
+    make_fight(&s, ACT_REST, &hunter, &prey);
+    Scene sc;
+    CHECK(scene_init(&sc, &s));
+    Canvas c;
+    CHECK(canvas_init(&c, VIEW_W, VIEW_H));
+    Camera cam;
+    camera_init(&cam, 16, 16, VIEW_W, VIEW_H);
+    bool drawn = sc.vfx_art[VFX_BLOOD] != NULL;
+    uint64_t ms = 0;
+    int dots = 0, all = 0;
+    /* Blows at 0.33 s, 1.32 s and 2.97 s: the second within 2 s of the
+     * first, the third after. */
+    for (int i = 0; i < 110; i++) {
+        if (i == 10 || i == 40 || i == 90) {
+            s.pool.items[prey].hits_taken++;
+        }
+        scene_update(&sc, &s, 10, ms);
+        scene_draw_world(&sc, &c, &cam, &s, 0.0f, ms, ms, 0, 0);
+        particles_near(&sc, is_blood, 9, 8, 2.0f, &all);
+        dots = all > dots ? all : dots;
+        ms += 33u;
+    }
+    CHECK(sc.vfx.plays[VFX_HIT] == (drawn ? 3u : 0u));
+    CHECK(sc.vfx.plays[VFX_BLOOD] == (drawn ? 2u : 0u));
+    CHECK(dots == 0);
     canvas_free(&c);
     scene_free(&sc);
     sim_free(&s);
@@ -3165,6 +3316,9 @@ int main(void)
     test_soil_colour_follows_cell_by_cell();
     test_paused_soil_colour_catches_up();
     test_blood_on_a_hit();
+    test_blood_in_window_order();
+    test_splash_on_wading();
+    test_burst_on_a_counted_hit();
     test_zs_over_sleepers();
     test_dust_only_in_view();
     test_paused_scenery_steps_half_as_often();

@@ -22,6 +22,7 @@
 #include "ramp.h"
 #include "sprite.h"
 #include "tiles.h"
+#include "vfx.h"
 
 /* The overlays' clock step: glints, foam, sway, rain. While paused they are
  * what moves, so the window redraws once a step. */
@@ -89,6 +90,12 @@
  * the share; the loop looks SCENE_CLOUD_REACH cells past the view. */
 #define SCENE_WIND_CELLS 0.12
 #define SCENE_CLOUD_RAIN_SHARE 0.035f
+/* How far into its fall (ANIM_FALL_MS) a dying body reaches the ground, when
+ * its puff of dust plays (the animated effects plan). */
+#define SCENE_FALL_PUFF_MS 600u
+/* An animal shows at most one drawn blood burst in this much body time
+ * (window time), however many blows it takes; the spark shows each blow. */
+#define SCENE_BLOOD_GAP_MS 2000u
 #define SCENE_CLOUD_RAIN_THICK 0.6f
 #define SCENE_CLOUD_FADE 0.005f
 #define SCENE_CLOUD_REACH 3
@@ -148,6 +155,14 @@ typedef struct {
     /* Dust, leaves, blood, fur and z's: a pool inside the Scene (40 KB), so
      * nothing is allocated for them. */
     Particles particles;
+    /* The drawn effects playing (vfx.h; about 9 KB, inside the Scene too),
+     * the content pack's picture for each kind (NULL: none, so particles
+     * instead), and for this frame whether they show at this zoom and the
+     * camera's level, which colours the dust. */
+    Vfx vfx;
+    const VfxArt *vfx_art[VFX_KINDS];
+    bool vfx_on;
+    int vfx_level;
     uint16_t rain[2][TILE_VARIANTS][TILE_RAIN_FRAMES][16];
     uint8_t bones[2][TILE_VARIANTS][TILE_MAX * TILE_MAX];
     /* The ground's autotiles, built as their keys are first seen, of every
@@ -187,6 +202,10 @@ typedef struct {
     SpriteBody fall_sprites[FALLS_KEPT];
     SpritePalette fall_palettes[FALLS_KEPT];
     uint64_t body_ms;
+    /* The clock of the scene_update before the last one, and whether the
+     * last one's moments are still to be shown (scene.c, moment_now). */
+    uint64_t moments_after;
+    bool moments_fresh;
     /* How deep the night is this frame, 0 to 1 (scene_draw_world): dark
      * bodies get a moonlit rim by it. */
     float night;
