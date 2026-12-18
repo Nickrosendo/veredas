@@ -206,7 +206,8 @@ typedef struct {
      * unseen opening ones, by default): a pair drawn differently and not close
      * kin may still pair then, and has its child with a chance falling from 1
      * at tick 0 to 0 at the end of those years; a refused pair parts and must
-     * court again. 0 (the default): nothing of this, as before. */
+     * court again. On by default since rules 23 (2026-12-18). 0: nothing of
+     * this, as before. */
     int mate_same_kind;
     float mate_kin_pass;     /* kinship from which a pair always passes the rule */
     float mate_kind_years;   /* years the rule fades in over; 0: whole from tick 0 */

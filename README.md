@@ -294,6 +294,9 @@ for the build that wrote them; a build with a different format refuses them.
    ends with no child. The sea has its own brake, against its plankton, and
    the flyers theirs, against a share of the land's and the sea's room.
    A child is born on a cell that suits its own body, or not at all.
+   After the first two years, two creatures have young only when they are
+   drawn as the same animal or are close kin (`mate_same_kind`); in those
+   two years the line fades in.
 8. Any creature can attack whatever stands right ahead of it, and biting only
    eats. Bigger attackers hit more often, and the odds rise for each other
    creature that has just hit the same target. A hit takes health, not energy.

@@ -620,10 +620,11 @@ static void test_known_world_pixels(void)
          * facing (2026-12-17): the same world; a few animals face another
          * way (facing from their last steps, held a moment), 259 pixels at
          * Close and 22 at Detail; old and new written out and compared side
-         * by side. */
+         * by side. The same-species rule on by default (rules 23,
+         * 2026-12-18): another world; no drawing file changed. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0x1801fa3566a33c3u, 0xcdf323a1c6a49b38u,
-            0x4bcde09394f17152u, 0xfa4e43be1057be5du,
+            0x127766d905537bcfu, 0xde9a51afed6762fu,
+            0x3bf35ae53d8562feu, 0xa5ad605d25eb442du,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1720,9 +1721,10 @@ static void test_underwater_pixels(void)
      * changed. The quarry (rules 21): another world; no drawing file changed.
      * The steadier facing (2026-12-17): the same world; at Close one animal
      * faces another way, 38 pixels; old and new written out and compared
-     * side by side. */
+     * side by side. The same-species rule on by default (rules 23,
+     * 2026-12-18): another world; no drawing file changed. */
     static const uint64_t EXPECTED[3] = {
-        0x268f94a80866d6cdu, 0x523f0294e60bfac3u, 0xede8c48ba67b3c89u,
+        0xf2522b1b13a64ed3u, 0xc7f3e8d2860a319bu, 0x276507c98f4d89e9u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -3204,9 +3206,10 @@ static void test_sky_pixels(void)
      * 21): another world; no drawing file changed. The steadier facing
      * (2026-12-17): the same world; an elephant and a small animal face the
      * other way, 424 pixels at Normal and 158 at Close; old and new written
-     * out and compared side by side. */
+     * out and compared side by side. The same-species rule on by default
+     * (rules 23, 2026-12-18): another world; no drawing file changed. */
     static const uint64_t EXPECTED[3] = {
-        0x15715d850248a936u, 0xef27df4aeef96436u, 0x27c73de04e879f24u,
+        0xbd32f507798172c3u, 0x636ef72e83da7114u, 0xf470946c7892b4b5u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {

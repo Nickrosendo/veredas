@@ -144,7 +144,7 @@ Settings settings_default(void)
         .mate_reach = 2,
         .mate_by_kin = 0,
         /* Off until the plan's six checks: slice 2 of the same-species plan. */
-        .mate_same_kind = 0,
+        .mate_same_kind = 1,
         .mate_kin_pass = 0.5f,
         .mate_kind_years = 2.0f,
         .mate_age = 50,

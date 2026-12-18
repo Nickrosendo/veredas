@@ -895,6 +895,10 @@ static void test_mate_by_kin(void)
     Settings s = instant_mating();
     s.birth_per_plant = 0.0f; /* about mating itself, not the birth rule */
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
+    /* Nor the same-species rule (on by default since rules 23): with it, the
+     * twin c, drawn as a's animal, is taken first even with mate_by_kin off,
+     * whenever the stranger b is drawn as another. */
+    s.mate_same_kind = 0;
     CHECK(s.mate_reach == 2);
     Action mate = {.kind = ACT_MATE, .hold = 1};
     for (int on = 0; on <= 1; on++) {

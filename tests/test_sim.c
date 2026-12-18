@@ -132,8 +132,10 @@
  * 2026-12-16): on rules 20 it left every pin as it was, but with the quarry a
  * sea young of a land mother grows up within these 500 steps (this machine's
  * value from its own test run, GitHub's read from run 49969881940's log;
- * rules 21's was 0x852668814a116edb). */
-#define SEED_7_AFTER_500 0x97384fd83459cf31ULL
+ * rules 21's was 0x852668814a116edb). Then the same-species rule on by
+ * default (rules 23, 2026-12-18; this machine's value from its own test
+ * run; rules 22's was 0x97384fd83459cf31). */
+#define SEED_7_AFTER_500 0x4208a41e4f54a8cfULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
  * (found 2026-11-19: the runner image changed, and the old code's pin failed

@@ -57,7 +57,9 @@
 /* All three re-pinned for season_inherit_body on (rules 22, 2026-12-16):
  * this machine's from its own test run, GitHub's two read from run
  * 49969881940's log (Linux gcc and clang alike, Windows MSYS2's gcc). */
-#define SAME_WORLD_MATHS 0x97384fd83459cf31ULL
+/* All three re-pinned for the same-species rule on by default (rules 23,
+ * 2026-12-18): this machine's from its own test run. */
+#define SAME_WORLD_MATHS 0x4208a41e4f54a8cfULL
 #define SAME_WORLD_MATHS_CI 0x581ad14ce7e4bc64ULL
 #define SAME_WORLD_MATHS_WINDOWS 0xc0f942a095a2e20fULL
 
@@ -100,7 +102,10 @@
 /* This machine's re-pinned for season_inherit_body on (rules 22, 2026-12-16):
  * 83 animals growing to 101; rules 21's was 0x1b4026acc999bdbd. GitHub's two
  * read from run 49969881940's log. */
-#define SEED_4_96X54 0x5302058010e7501bULL
+/* This machine's re-pinned for the same-species rule on by default (rules
+ * 23, 2026-12-18): 87 animals growing to 104; rules 22's was
+ * 0x5302058010e7501b. */
+#define SEED_4_96X54 0xb6deaf3bccbdf302ULL
 #define SEED_4_96X54_CI 0x07999f9a80311952ULL
 #define SEED_4_96X54_WINDOWS 0x36c052fe0ae441e9ULL
 
