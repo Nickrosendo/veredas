@@ -8,6 +8,7 @@
 #include "alarm.h" /* alarm_sight */
 #include "creature.h"
 #include "flora.h"
+#include "kind.h" /* ROLE_GRAZER */
 #include "settings.h"
 #include "sim.h"
 #include "world.h"
@@ -921,6 +922,157 @@ static void test_mate_by_kin(void)
         pool_free(&p);
         world_free(&w);
     }
+}
+
+/* A lineage from `from` up whose animal, with c's genes, is (same true) or is
+ * not (same false) drawn as want. */
+static uint32_t lineage_drawn(Creature *c, int want, bool same, uint32_t from)
+{
+    uint32_t keep = c->lineage;
+    uint32_t l = from;
+    /* Bounded: a role with one animal has no other to find. */
+    for (; l < from + 1000; l++) {
+        c->lineage = l;
+        if ((creature_kind(c) == want) == same) {
+            break;
+        }
+    }
+    c->lineage = keep;
+    return l;
+}
+
+/* The same-species rule (mate_same_kind, the same-species mating plan): a at
+ * (3,3); b, a stranger drawn as another animal, beside it at (4,3); c two
+ * steps away at (1,1), drawn as a's animal or, in the last case, a close
+ * relative drawn otherwise. All three share a's body genes (so the same role
+ * and the body barrier passes); brains stay their own, so b and c are
+ * strangers to a by kinship unless made twins. The partner is the one whose
+ * wish the birth clears. */
+typedef enum { C_SAME_ANIMAL, C_KIN_OTHER_ANIMAL } CKind;
+
+static void same_kind_trio(World *w, Pool *p, int *a, int *b, int *c, CKind ck,
+                           Settings *s, Rng *r)
+{
+    adult_pair(w, p, a, b, s, r);
+    *c = spawn(p, w, 1, 1);
+    make_ready(&p->items[*c], s, r);
+    Creature *ca = &p->items[*a], *cb = &p->items[*b], *cc = &p->items[*c];
+    if (ck == C_KIN_OTHER_ANIMAL) {
+        cc->genome = ca->genome; /* a twin: kinship 1 */
+    }
+    for (int i = 0; i < GENE_TRAITS; i++) {
+        cb->genome.g[i] = ca->genome.g[i];
+        cc->genome.g[i] = ca->genome.g[i];
+    }
+    /* Grazers on land, a role with three animals, so another family can be
+     * another: no meat, wings, sea body, armour, speed, long legs or keen
+     * sight (species_role's earlier rules). */
+    const int off[] = {GENE_MEAT, GENE_WINGS, GENE_SWIM, GENE_ARMOUR, GENE_SPEED,
+                       GENE_LEGS, GENE_SIGHT};
+    for (int i = 0; i < (int)(sizeof off / sizeof off[0]); i++) {
+        ca->genome.g[off[i]] = cb->genome.g[off[i]] = cc->genome.g[off[i]] = 0.0f;
+    }
+    CHECK(creature_role(ca) == ROLE_GRAZER);
+    int own = creature_kind(ca);
+    cb->lineage = lineage_drawn(cb, own, false, 1000);
+    cc->lineage = lineage_drawn(cc, own, ck == C_SAME_ANIMAL, 2000);
+    CHECK(genome_kinship(&ca->genome, &cb->genome) < s->mate_kin_pass);
+    CHECK((genome_kinship(&ca->genome, &cc->genome) >= s->mate_kin_pass) ==
+          (ck == C_KIN_OTHER_ANIMAL));
+}
+
+static void test_mate_same_kind(void)
+{
+    Settings s = instant_mating();
+    s.birth_per_plant = 0.0f; /* about mating itself, not the birth rule */
+    s.birth_per_air = 0.0f;   /* nor the flyers' brake */
+    s.mate_kind_years = 0.0f; /* the whole line from tick 0 */
+    Action mate = {.kind = ACT_MATE, .hold = 1};
+    World w;
+    Pool p;
+    int a, b, c;
+    Rng r;
+
+    /* Off: the nearest, the stranger b. On: c, the same animal, though
+     * farther. */
+    for (int on = 0; on <= 1; on++) {
+        s.mate_same_kind = on;
+        rng_seed(&r, 1);
+        same_kind_trio(&w, &p, &a, &b, &c, C_SAME_ANIMAL, &s, &r);
+        CHECK(creature_kind(&p.items[a]) == creature_kind(&p.items[c]));
+        CHECK(creature_kind(&p.items[a]) != creature_kind(&p.items[b]));
+        CHECK(creature_act(&w, &p, b, mate, &s, &r) == -1);
+        CHECK(creature_act(&w, &p, c, mate, &s, &r) == -1);
+        CHECK(creature_act(&w, &p, a, mate, &s, &r) >= 0);
+        CHECK(p.items[on ? c : b].mate_wish == 0);
+        CHECK(p.items[on ? b : c].mate_wish == s.mate_window);
+        pool_free(&p);
+        world_free(&w);
+    }
+
+    /* On, with only the stranger in reach: no child, and both keep their
+     * wish. A close relative drawn as another animal passes. */
+    s.mate_same_kind = 1;
+    rng_seed(&r, 2);
+    same_kind_trio(&w, &p, &a, &b, &c, C_KIN_OTHER_ANIMAL, &s, &r);
+    CHECK(creature_kind(&p.items[a]) != creature_kind(&p.items[c]));
+    p.items[c].age = 0; /* c cannot mate yet: only b is a partner */
+    CHECK(creature_act(&w, &p, b, mate, &s, &r) == -1);
+    CHECK(creature_act(&w, &p, a, mate, &s, &r) == -1);
+    CHECK(p.count == 3);
+    CHECK(p.items[b].mate_wish == s.mate_window);
+    /* c grown: it finds a's standing wish, and the relative pairs, though
+     * a stranger stands nearer a. */
+    p.items[c].age = (uint32_t)s.mate_age;
+    CHECK(creature_act(&w, &p, c, mate, &s, &r) >= 0);
+    CHECK(p.items[a].mate_wish == 0);
+    CHECK(p.items[b].mate_wish == s.mate_window);
+    pool_free(&p);
+    world_free(&w);
+
+    /* Fading in: at tick 0 a stranger still pairs (chance 1), but a close
+     * relative is preferred to it; at the fade's end, no stranger. */
+    s.mate_kind_years = 2.0f;
+    for (int at_end = 0; at_end <= 1; at_end++) {
+        rng_seed(&r, 3);
+        same_kind_trio(&w, &p, &a, &b, &c, C_KIN_OTHER_ANIMAL, &s, &r);
+        p.now = at_end ? (uint32_t)(2 * s.ticks_per_year) : 0;
+        p.items[c].age = 0;
+        CHECK(creature_act(&w, &p, b, mate, &s, &r) == -1);
+        int child = creature_act(&w, &p, a, mate, &s, &r);
+        CHECK(at_end ? child == -1 : child >= 0);
+        pool_free(&p);
+        world_free(&w);
+        rng_seed(&r, 3);
+        same_kind_trio(&w, &p, &a, &b, &c, C_KIN_OTHER_ANIMAL, &s, &r);
+        p.now = at_end ? (uint32_t)(2 * s.ticks_per_year) : 0;
+        CHECK(creature_act(&w, &p, b, mate, &s, &r) == -1);
+        CHECK(creature_act(&w, &p, c, mate, &s, &r) == -1);
+        CHECK(creature_act(&w, &p, a, mate, &s, &r) >= 0);
+        CHECK(p.items[c].mate_wish == 0);
+        CHECK(p.items[b].mate_wish == s.mate_window);
+        pool_free(&p);
+        world_free(&w);
+    }
+
+    /* Halfway through the fade a stranger pair has its child about half the
+     * times it reaches a birth; refused, it parts (the courtship restarts). */
+    int born = 0, tries = 400;
+    for (int i = 0; i < tries; i++) {
+        rng_seed(&r, (uint64_t)(100 + i));
+        same_kind_trio(&w, &p, &a, &b, &c, C_KIN_OTHER_ANIMAL, &s, &r);
+        p.now = (uint32_t)s.ticks_per_year; /* one year of two */
+        p.items[c].age = 0;
+        CHECK(creature_act(&w, &p, b, mate, &s, &r) == -1);
+        int child = creature_act(&w, &p, a, mate, &s, &r);
+        born += child >= 0;
+        if (child < 0) {
+            CHECK(p.items[a].court_ticks == 0);
+        }
+        pool_free(&p);
+        world_free(&w);
+    }
+    CHECK(born > tries * 4 / 10 && born < tries * 6 / 10);
 }
 
 /* Parents whose bodies differ too much have no child, and the wish stays with
@@ -5021,6 +5173,7 @@ int main(void)
     test_fear_tired_home();
     test_mate_reach();
     test_mate_by_kin();
+    test_mate_same_kind();
     test_barrier_stops_different_parents();
     test_barrier_ignores_weights();
     test_founders_can_mate_at_default();

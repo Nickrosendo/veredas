@@ -116,3 +116,16 @@ say "3 births in the seen years" "$births_pct % of the baseline's $base_births (
 count "4 a line that took to the sea or air alive at year 23" "$lines_ok" 2
 say "5 drawn animals on show at year 23" "$animals_pct % of the baseline's $base_animals (at least 90 %)" \
     "at_least $animals_pct 90"
+
+# Not bars, for reading the result: the same strangers by the rule's own
+# reading (the animal before any size swap; reports from the rule on carry it),
+# and the sea animals and flyers at year 23 against the baseline's.
+if grep -q ' rule_cross ' "$TMP/summary"; then
+    rule=$(sum_field rule_cross < "$TMP/summary")
+    echo "info  strangers by the rule's reading (size-free animal): $(pct "$rule" "$births") % of $births births"
+fi
+for f in walkers sea flyers; do
+    now=$(sum_field "$f" < "$TMP/summary")
+    base=$(grep '^SUMMARY ' "$BASELINE" | sum_field "$f")
+    echo "info  $f at year 23: $now, $(pct "$now" "$base") % of the baseline's $base"
+done

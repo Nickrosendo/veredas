@@ -172,6 +172,43 @@ static void test_round_trip_and_continue(void)
     sim_free(&b);
 }
 
+/* The same-species rule (the same-species mating plan, slice 2) on: saved in
+ * the middle of its fade-in, the loaded world goes on exactly as the original
+ * through the fade's end. The animal the rule reads is worked out from saved
+ * genes and family names, so nothing new travels but the settings. The rule
+ * changes the world: the same seed with it off differs. */
+static void test_same_kind_round_trip(void)
+{
+    Settings set = settings_default();
+    set.mate_same_kind = 1;
+    set.mate_kind_years = 1.0f; /* the fade ends at tick ticks_per_year */
+    Sim a, b, off;
+    char err[256] = "";
+    CHECK(sim_init(&a, &set, 7, 64, 32));
+    Settings plain = settings_default();
+    CHECK(sim_init(&off, &plain, 7, 64, 32));
+    int mid = set.ticks_per_year / 2;
+    for (int i = 0; i < mid; i++) {
+        sim_step(&a);
+        sim_step(&off);
+    }
+    CHECK(save_write(&a, SAVE_FILE, err, sizeof(err)));
+    CHECK(save_read(&b, SAVE_FILE, err, sizeof(err)));
+    CHECK(b.set.mate_same_kind == 1 && b.set.mate_kind_years == 1.0f);
+    CHECK(b.set.mate_kin_pass == set.mate_kin_pass);
+    CHECK(sim_checksum(&a) == sim_checksum(&b));
+    for (int i = 0; i < set.ticks_per_year; i++) {
+        sim_step(&a);
+        sim_step(&b);
+        sim_step(&off);
+    }
+    CHECK(sim_checksum(&a) == sim_checksum(&b));
+    CHECK(sim_checksum(&a) != sim_checksum(&off));
+    sim_free(&a);
+    sim_free(&b);
+    sim_free(&off);
+}
+
 /* A creature saved in the middle of a deep sleep loads still asleep, the same
  * ticks into it, and the world goes on the same. */
 static void test_sleeper_saved(void)
@@ -809,7 +846,7 @@ static void test_layout_is_as_documented(void)
         return;
     }
     CHECK(memcmp(t.bytes, "VEREDASV", 8) == 0);
-    CHECK(get_le32(t.bytes + OFF_VERSION) == 53);
+    CHECK(get_le32(t.bytes + OFF_VERSION) == 54);
     CHECK(get_le32(t.bytes + OFF_CONTENT) == 0);
     CHECK(get_le32(t.bytes + OFF_WIDTH) == 8);
     CHECK(get_le32(t.bytes + OFF_HEIGHT) == 8);
@@ -1397,7 +1434,7 @@ static void test_older_versions_refused(void)
             char named[32];
             snprintf(named, sizeof(named), "save version %u", (unsigned)version);
             CHECK(strstr(err, named) != NULL);
-            CHECK(strstr(err, "reads only version 53") != NULL);
+            CHECK(strstr(err, "reads only version 54") != NULL);
         }
         free(mem);
     }
@@ -1407,6 +1444,7 @@ static void test_older_versions_refused(void)
 int main(void)
 {
     test_round_trip_and_continue();
+    test_same_kind_round_trip();
     test_tree_size_saved();
     test_sleeper_saved();
     test_chronicle_saved();

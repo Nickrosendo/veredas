@@ -196,6 +196,20 @@ typedef struct {
      * families that interbreed lose any way of acting of their own, because a
      * child of two unrelated brains answers like neither. */
     int mate_by_kin;
+    /* The same-species rule (the same-species mating plan, 2026-12-18). 1: two
+     * animals may have young only when they are drawn as the same animal
+     * (creature_kind, kind.h: the pick before any size swap) or are close kin
+     * (pool_kinship at mate_kin_pass or more). Of the willing partners in
+     * reach, the nearest drawn as the same animal is taken first, then the
+     * nearest close relative, then, only while the line fades in, the nearest.
+     * The line fades in over the first mate_kind_years years of the world (the
+     * unseen opening ones, by default): a pair drawn differently and not close
+     * kin may still pair then, and has its child with a chance falling from 1
+     * at tick 0 to 0 at the end of those years; a refused pair parts and must
+     * court again. 0 (the default): nothing of this, as before. */
+    int mate_same_kind;
+    float mate_kin_pass;     /* kinship from which a pair always passes the rule */
+    float mate_kind_years;   /* years the rule fades in over; 0: whole from tick 0 */
     int mate_age;            /* ticks before a creature can mate */
     float sense_age_half;    /* the age sensed as 0.5 */
     /* How recently a creature ate is sensed as 1 just after a meal, falling
