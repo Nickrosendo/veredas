@@ -1,0 +1,17 @@
+# The mating verdict's baseline: the SUMMARY lines of tests/mating_report.c on
+# main 045513a (rules 22), worlds 1 to 15, 23 years, no config (2026-12-18).
+SUMMARY seed 1 seen_births 4787 same_animal 802 kin_pass 422 stranger_cross 3563 neither_parent 1829 alive 1140 walkers 848 sea 54 flyers 238 drawn_animals 25 line_animals 2
+SUMMARY seed 2 seen_births 4413 same_animal 1090 kin_pass 458 stranger_cross 2865 neither_parent 1222 alive 1012 walkers 606 sea 211 flyers 195 drawn_animals 24 line_animals 13
+SUMMARY seed 3 seen_births 3729 same_animal 782 kin_pass 335 stranger_cross 2612 neither_parent 1207 alive 1119 walkers 760 sea 129 flyers 230 drawn_animals 25 line_animals 3
+SUMMARY seed 4 seen_births 5266 same_animal 1458 kin_pass 626 stranger_cross 3182 neither_parent 1442 alive 955 walkers 541 sea 210 flyers 204 drawn_animals 25 line_animals 0
+SUMMARY seed 5 seen_births 3591 same_animal 736 kin_pass 426 stranger_cross 2429 neither_parent 1206 alive 1076 walkers 716 sea 141 flyers 219 drawn_animals 25 line_animals 24
+SUMMARY seed 6 seen_births 3424 same_animal 740 kin_pass 415 stranger_cross 2269 neither_parent 1011 alive 981 walkers 596 sea 194 flyers 191 drawn_animals 24 line_animals 1
+SUMMARY seed 7 seen_births 3583 same_animal 522 kin_pass 312 stranger_cross 2749 neither_parent 1365 alive 1212 walkers 922 sea 49 flyers 241 drawn_animals 24 line_animals 15
+SUMMARY seed 8 seen_births 4583 same_animal 760 kin_pass 536 stranger_cross 3287 neither_parent 1580 alive 1044 walkers 672 sea 150 flyers 222 drawn_animals 25 line_animals 7
+SUMMARY seed 9 seen_births 5272 same_animal 1156 kin_pass 665 stranger_cross 3451 neither_parent 1467 alive 986 walkers 565 sea 207 flyers 214 drawn_animals 25 line_animals 8
+SUMMARY seed 10 seen_births 4130 same_animal 970 kin_pass 451 stranger_cross 2709 neither_parent 1248 alive 975 walkers 587 sea 178 flyers 210 drawn_animals 25 line_animals 3
+SUMMARY seed 11 seen_births 4674 same_animal 1047 kin_pass 462 stranger_cross 3165 neither_parent 1447 alive 1019 walkers 655 sea 156 flyers 208 drawn_animals 25 line_animals 1
+SUMMARY seed 12 seen_births 4086 same_animal 1084 kin_pass 524 stranger_cross 2478 neither_parent 1047 alive 926 walkers 507 sea 232 flyers 187 drawn_animals 25 line_animals 80
+SUMMARY seed 13 seen_births 5054 same_animal 1197 kin_pass 611 stranger_cross 3246 neither_parent 1537 alive 951 walkers 609 sea 142 flyers 200 drawn_animals 24 line_animals 5
+SUMMARY seed 14 seen_births 5225 same_animal 952 kin_pass 480 stranger_cross 3793 neither_parent 1770 alive 1089 walkers 732 sea 130 flyers 227 drawn_animals 25 line_animals 145
+SUMMARY seed 15 seen_births 4074 same_animal 619 kin_pass 455 stranger_cross 3000 neither_parent 1425 alive 1006 walkers 719 sea 90 flyers 197 drawn_animals 25 line_animals 0
