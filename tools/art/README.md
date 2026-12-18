@@ -67,6 +67,17 @@ each drawn along one of theirs. A body showing a part with no such layer for
 its action keeps the side view (`art_clip_facing`). No PixelLab generation was
 spent; the pack's `art/facings/layers/README.md` has the pictures and verdicts.
 
+Graze, bite and attack get them too (2026-12-18, `FACING_FOLLOW_CLIPS`): with
+the head lowered, `gen_parts.facing_follow` finds the trunk and the head in
+the clip's own start picture (its `0.png`, the standing rotation, read even
+where `FACING_FRAMES` leaves it out) and follows them into each frame, the
+trunk's rows by sliding them to the best fit, the head by sliding a small
+picture of it; from behind a head that fits nowhere, or only below the top of
+the back, is hidden behind the body and its horn with it. Then `facing_shell`
+and `facing_horn` draw on what was found (their `rows`, `head_x` and `head`
+arguments). The pack's `art/facings/README.md` ("Graze, bite and attack from
+behind and the front") has the measure, the new clips and the verdicts.
+
 ## Trees (the trees pilot, 2026-12-16)
 
 The map's trees can be drawn too. `trees_to_c.py` turns PixelLab pictures

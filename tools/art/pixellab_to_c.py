@@ -120,6 +120,12 @@ GREEN_IS_FUR = {"parrot"}
 # shades, the seams deep and the under-shell belly.
 SKIN_LEVEL = {"sea_turtle": 110}
 
+# The most a back or front clip's own fur level may stray from its rest's
+# (seen the same way) for a red-furred animal before the rest's is taken:
+# PixelLab's shades drift by a few levels from clip to clip, a pale chest read
+# as the fur is some 90 off (write_clips).
+FUR_LEVEL_DRIFT = 40
+
 # Species whose reddish pixels are fur whatever the fur's own colour: the
 # hare's and the fennec's pink inner ears and the hippo's pink muzzle and
 # belly would otherwise be drawn as the inside of a mouth.
@@ -680,9 +686,13 @@ def generated_parts(inks, fw, fh, bx0, by0, name, stand):
 
 # The back and front clips that get generated layers (gen_parts.facing_shell
 # and facing_horn, 2026-12-17): the standing and travelling ones, where the
-# head is at the top. With the head lowered to graze, bite or strike the
-# rule cannot find it, so a body showing a part keeps the side view there.
+# head is at the top, by the rule on the frame alone; and since 2026-12-18
+# the ones with the head lowered (FACING_FOLLOW_CLIPS), the trunk and head
+# followed from the clip's start picture (gen_parts.facing_follow). The fight's
+# stance and hurt need none: a body showing a part is drawn with its rest
+# for them (art_action).
 FACING_LAYER_CLIPS = {"idle", "walk", "run"}
+FACING_FOLLOW_CLIPS = {"graze", "bite", "attack"}
 
 
 def facing_parts(inks, fw, fh, bx0, by0, name, way):
@@ -695,6 +705,24 @@ def facing_parts(inks, fw, fh, bx0, by0, name, way):
                 px = gen_parts.facing_shell(inks, fw, fh, name, way, size)
             else:
                 px = gen_parts.facing_horn(inks, fw, fh, name, way, size)
+            out[(part, size)] = {(x + bx0, y + by0): ink for (x, y), ink in px.items()}
+    return out
+
+
+def facing_parts_follow(inks, fw, fh, bx0, by0, name, way, ref):
+    """facing_parts for a frame with the head lowered (FACING_FOLLOW_CLIPS):
+    the trunk's rows and the head where facing_follow finds the standing
+    frame's in this one. ref is the clip's start picture: (inks, w, h, bx0, by0)."""
+    rinks, rw, rh, rx0, ry0 = ref
+    rows, trunk_x, head = gen_parts.facing_follow(rinks, rw, rh, inks, fw, fh,
+                                                  rx0 - bx0, ry0 - by0, name, way)
+    out = {}
+    for part in GENERATED.get(name, ()):
+        for size in gen_parts.SIZES:
+            if part == "armour":
+                px = gen_parts.facing_shell(inks, fw, fh, name, way, size, rows, trunk_x)
+            else:
+                px = gen_parts.facing_horn(inks, fw, fh, name, way, size, head)
             out[(part, size)] = {(x + bx0, y + by0): ink for (x, y), ink in px.items()}
     return out
 
@@ -728,10 +756,11 @@ def write_clips(w, folder, name, cname, spans, sources, anchor_x, anchor_y, offs
     when given, is the folder holding this set's fight clips; their fur
     levels are not returned, as no painted layer is cut from them. way, when
     given ("north" or "south"), says the clips are seen from behind or the
-    front: made then collects facing_parts' layers, for FACING_LAYER_CLIPS
-    only."""
+    front: made then collects facing_parts' layers, for FACING_LAYER_CLIPS,
+    and facing_parts_follow's for FACING_FOLLOW_CLIPS."""
     clips = []
     levels = []
+    rest_fur = None  # the idle's (fur level, red fur), once read: it comes first
     todo = [(action, clip, os.path.join(folder, sources.get(clip, clip)), made)
             for action, clip in ACTIONS]
     if fight is not None:
@@ -750,15 +779,27 @@ def write_clips(w, folder, name, cname, spans, sources, anchor_x, anchor_y, offs
         # drift a little from clip to clip, and each clip's main fur
         # colour should be the family's base all the same.
         cm = SKIN_LEVEL.get(name) or body_level(frames[0], name in BROWN_IS_SHELL)
-        if ground:
-            levels.append(cm)
         horn = name in RED_IS_HORN
         red_fur = red_body(frames[0], cm) or name in RED_IS_FUR
+        if (way is not None and rest_fur is not None and rest_fur[1] and
+                (not red_fur or abs(cm - rest_fur[0]) > FUR_LEVEL_DRIFT)):
+            # Seen from behind or the front, a red-brown animal (the fox,
+            # the deer) can show more of its pale chest or rump than of its
+            # fur in a clip's first frame: the level found is the pale one,
+            # and the fur, not near it, reads as a mouth's red or a shade far
+            # off. Such a clip takes the fur level its rest seen the same
+            # way found
+            # (2026-12-18: the fox's new front graze and attack, the deer's
+            # back bite and front run).
+            cm, red_fur = rest_fur
+        if ground:
+            levels.append(cm)
+        if clip == "idle":
+            rest_fur = (cm, red_fur)
         fnames = []
-        # The game's eye for every frame of the clip or for none: an eye
-        # that comes and goes would blink on its own.
-        placed = []
-        for im in frames:
+
+        def inks_of(im):
+            """The frame's inks in its box, the fur's shades as the clip's."""
             bx0, by0, bx1, by1 = im.getbbox()
             fw, fh = bx1 - bx0, by1 - by0
             inks = [ink_of(im.getpixel((x, y)), cm, horn, red_fur, name in DARK_IS_MANE,
@@ -767,6 +808,20 @@ def write_clips(w, folder, name, cname, spans, sources, anchor_x, anchor_y, offs
             one_mane(inks, fw, fh)
             if name in SMOOTH:
                 smooth(inks, fw, fh)
+            return inks, fw, fh, bx0, by0
+
+        # A clip with the head lowered seen from behind or the front follows
+        # its own start picture (its 0.png, the character's standing
+        # rotation, kept on disk even where FACING_FRAMES leaves it out of
+        # the game), so the rule fits the body that clip was drawn from.
+        ref = None
+        if made and way is not None and clip in FACING_FOLLOW_CLIPS:
+            ref = inks_of(frames_of(path, (0, 0), name in GREEN_IS_FUR)[0])
+        # The game's eye for every frame of the clip or for none: an eye
+        # that comes and goes would blink on its own.
+        placed = []
+        for im in frames:
+            inks, fw, fh, bx0, by0 = inks_of(im)
             plain = list(inks)
             ex, ey = place_eye(inks, fw, fh, offset)
             placed.append((inks, plain, ex, ey))
@@ -777,11 +832,14 @@ def write_clips(w, folder, name, cname, spans, sources, anchor_x, anchor_y, offs
             inks, plain, ex, ey = placed[i]
             if not eyes:
                 inks, ex, ey = plain, -1, -1
-            if made and way is not None and clip not in FACING_LAYER_CLIPS:
+            follow = ref is not None
+            if made and way is not None and clip not in FACING_LAYER_CLIPS and not follow:
                 pass
             elif made:
                 if way is None:
                     parts = generated_parts(plain, fw, fh, bx0, by0, name, stand)
+                elif follow:
+                    parts = facing_parts_follow(plain, fw, fh, bx0, by0, name, way, ref)
                 else:
                     parts = facing_parts(plain, fw, fh, bx0, by0, name, way)
                 for key, px in parts.items():

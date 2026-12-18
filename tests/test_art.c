@@ -215,13 +215,17 @@ static void test_facing_layers(void)
 
 /* With a pack (make CONTENT=...): every land species with back and front
  * frames and a part painted from the side has that part from behind and in
- * front too, for its rest, walk and run, in both sizes, frame for frame over
- * the facing's clip; so a gazelle with a horn and plates walking or running
- * up or down the screen is drawn from behind or the front, horn and plates
- * and all. Grazing it keeps the side view. The public build has none. */
+ * front too, for its rest, walk and run and (since 2026-12-18) its graze,
+ * bite and attack, in both sizes, frame for frame over the facing's clip; so
+ * a gazelle with a horn and plates walking, running, grazing, biting or
+ * striking up or down the screen is drawn from behind or the front, horn and
+ * plates and all. Every species with back and front frames of its graze, bite
+ * and attack shows them to a body showing every part it can, and the four
+ * birds on the ground have them. The public build has none. */
 static void test_facing_layers_in_pack(void)
 {
-    const int moving[3] = {ACTION_REST, ACTION_WALK, ACTION_RUN};
+    const int moving[6] = {ACTION_REST,  ACTION_WALK, ACTION_RUN,
+                           ACTION_GRAZE, ACTION_BITE, ACTION_ATTACK};
     int checked = 0;
     for (int species = 0; species < SPECIES_COUNT; species++) {
         const ArtSet *set = art_set(species);
@@ -234,7 +238,7 @@ static void test_facing_layers_in_pack(void)
                 for (int z = 0; z < ART_SIZE_COUNT; z++) {
                     const ArtClip *layer = set->layer_facing[f][p][z];
                     CHECK((layer == NULL) == (set->layer[p][z] == NULL));
-                    for (int m = 0; layer != NULL && m < 3; m++) {
+                    for (int m = 0; layer != NULL && m < 6; m++) {
                         int a = moving[m];
                         CHECK(layer[a].frames == clips[a].frames);
                         checked += layer[a].frames > 0;
@@ -253,7 +257,7 @@ static void test_facing_layers_in_pack(void)
     const ArtSet *gazelle = art_set(SPECIES_GAZELLE);
     CHECK(gazelle != NULL);
     for (int f = ART_FACING_NORTH; gazelle != NULL && f <= ART_FACING_SOUTH; f++) {
-        for (int m = 0; m < 3; m++) {
+        for (int m = 0; m < 6; m++) {
             int a = moving[m];
             CHECK(art_clip_facing(SPECIES_GAZELLE, a, &t, f) ==
                   &gazelle->clip_facing[f - 1][a]);
@@ -266,7 +270,32 @@ static void test_facing_layers_in_pack(void)
             CHECK(out[ART_PART_WEAPON] == &gazelle->layer_facing[f - 1][ART_PART_WEAPON]
                                                                [ART_SIZE_FULL][a]);
         }
-        CHECK(art_clip_facing(SPECIES_GAZELLE, ACTION_GRAZE, &t, f) == NULL);
+    }
+    /* Every body showing every part: wherever the back or front clip of an
+     * action done in place exists, it is the one drawn. */
+    const int in_place[3] = {ACTION_GRAZE, ACTION_BITE, ACTION_ATTACK};
+    BodyTraits all = all_traits(1.0f);
+    all.aloft = 0.0f;
+    for (int species = 0; species < SPECIES_COUNT; species++) {
+        const ArtSet *set = art_set(species);
+        for (int f = 0; set != NULL && f < 2; f++) {
+            for (int m = 0; set->clip_facing[f] != NULL && m < 3; m++) {
+                int a = in_place[m];
+                if (set->clip_facing[f][a].frames > 0) {
+                    CHECK(art_clip_facing(species, a, &all, f + 1) ==
+                          &set->clip_facing[f][a]);
+                }
+            }
+        }
+    }
+    /* The birds on the ground peck, bite and strike from behind and the front. */
+    const int birds[4] = {SPECIES_EAGLE, SPECIES_VULTURE, SPECIES_PARROT, SPECIES_OWL};
+    for (int b = 0; b < 4; b++) {
+        for (int f = ART_FACING_NORTH; f <= ART_FACING_SOUTH; f++) {
+            for (int m = 0; m < 3; m++) {
+                CHECK(art_clip_facing(birds[b], in_place[m], &t, f) != NULL);
+            }
+        }
     }
 }
 
