@@ -23,8 +23,8 @@
  * the simulation every creature takes one cell. A size that is not a number
  * gives 1.
  */
-#define SPRITE_TWO_TILES 3.0f
-#define SPRITE_THREE_TILES 6.0f
+#define SPRITE_TWO_TILES KIND_TWO_TILES /* kind.h: the animal pick reads them too */
+#define SPRITE_THREE_TILES KIND_THREE_TILES
 int sprite_tiles_for(float size);
 
 /* Which picture size: the world at Normal (Close doubles it), the world at Far,
