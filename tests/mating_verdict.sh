@@ -69,8 +69,9 @@ printf "%4s %7s %6s %5s %9s %8s %6s %7s %4s %6s %7s %6s\n" seed births same kin 
     alive walkers sea flyers animals lines
 walkers_ok=0 sea_ok=0 flyers_ok=0 lines_ok=0
 while read -r line; do
+    # _rest takes any fields after these (rule_cross, from the rule's slice).
     read -r _ _ seed _ births _ same _ kin _ strangers _ neither _ alive _ walkers \
-        _ sea _ flyers _ animals _ lines <<< "$line"
+        _ sea _ flyers _ animals _ lines _rest <<< "$line"
     printf "%4s %7s %6s %5s %9s %8s %6s %7s %4s %6s %7s %6s\n" "$seed" "$births" "$same" \
         "$kin" "$strangers" "$neither" "$alive" "$walkers" "$sea" "$flyers" "$animals" "$lines"
     [ "$walkers" -gt 0 ] && walkers_ok=$((walkers_ok + 1))
@@ -116,3 +117,16 @@ say "3 births in the seen years" "$births_pct % of the baseline's $base_births (
 count "4 a line that took to the sea or air alive at year 23" "$lines_ok" 2
 say "5 drawn animals on show at year 23" "$animals_pct % of the baseline's $base_animals (at least 90 %)" \
     "at_least $animals_pct 90"
+
+# Not bars, for reading the result: the same strangers by the rule's own
+# reading (the animal before any size swap; reports from the rule on carry it),
+# and the sea animals and flyers at year 23 against the baseline's.
+if grep -q ' rule_cross ' "$TMP/summary"; then
+    rule=$(sum_field rule_cross < "$TMP/summary")
+    echo "info  strangers by the rule's reading (size-free animal): $(pct "$rule" "$births") % of $births births"
+fi
+for f in walkers sea flyers; do
+    now=$(sum_field "$f" < "$TMP/summary")
+    base=$(grep '^SUMMARY ' "$BASELINE" | sum_field "$f")
+    echo "info  $f at year 23: $now, $(pct "$now" "$base") % of the baseline's $base"
+done

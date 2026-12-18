@@ -69,6 +69,11 @@ static int drawn(const Creature *c, const Settings *s, int *role)
 typedef struct {
     long births, pair[PAIR_KINDS], same_animal_other_family, neither, new_role;
     long habitat_cross;
+    /* Strangers by the rule's own reading (creature_kind, kind.h: the animal
+     * before any size swap) rather than as drawn: the births the rule, once
+     * whole, would refuse. Added with the rule (slice 2); the baseline has
+     * no such field. */
+    long rule_cross;
 } Counts;
 
 static void add_counts(Counts *into, const Counts *c)
@@ -81,6 +86,7 @@ static void add_counts(Counts *into, const Counts *c)
     into->neither += c->neither;
     into->new_role += c->new_role;
     into->habitat_cross += c->habitat_cross;
+    into->rule_cross += c->rule_cross;
 }
 
 static void end_life(Fate *f, const Slot *sl)
@@ -205,6 +211,7 @@ int main(int argc, char **argv)
             year.neither += neither;
             year.new_role += rc != ra && rc != rb;
             year.habitat_cross += creature_habitat(pa) != creature_habitat(pb);
+            year.rule_cross += creature_kind(pa) != creature_kind(pb) && kin < KIN_PASS;
         }
         if (t % year_ticks != 0 && t != ticks) {
             continue;
@@ -240,11 +247,11 @@ int main(int argc, char **argv)
         printf("YEAR %ld walkers %d sea %d flyers %d alive %d drawn_animals %d "
                "line_animals %d births %ld same_animal %ld kin_pass %ld "
                "stranger_cross %ld same_animal_other_family %ld neither_parent %ld "
-               "new_role %ld habitat_cross %ld\n",
+               "new_role %ld habitat_cross %ld rule_cross %ld\n",
                y, hab[0], hab[1], hab[2], alive, kinds, lines, year.births,
                year.pair[PAIR_SAME], year.pair[PAIR_KIN], year.pair[PAIR_STRANGER],
                year.same_animal_other_family, year.neither, year.new_role,
-               year.habitat_cross);
+               year.habitat_cross, year.rule_cross);
         add_counts(&all, &year);
         if (y >= FIRST_SEEN_YEAR) {
             add_counts(&seen, &year);
@@ -270,10 +277,10 @@ int main(int argc, char **argv)
     /* One line, in a fixed order, for the verdict script. */
     printf("SUMMARY seed %ld seen_births %ld same_animal %ld kin_pass %ld "
            "stranger_cross %ld neither_parent %ld alive %d walkers %d sea %d "
-           "flyers %d drawn_animals %d line_animals %d\n",
+           "flyers %d drawn_animals %d line_animals %d rule_cross %ld\n",
            seed, seen.births, seen.pair[PAIR_SAME], seen.pair[PAIR_KIN],
            seen.pair[PAIR_STRANGER], seen.neither, end_alive, end_hab[0], end_hab[1],
-           end_hab[2], end_kinds, end_lines);
+           end_hab[2], end_kinds, end_lines, seen.rule_cross);
     free(sl);
     sim_free(&s);
     return 0;

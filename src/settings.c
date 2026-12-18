@@ -143,6 +143,10 @@ Settings settings_default(void)
          * four worlds died; the pairs were there but a step too far apart. */
         .mate_reach = 2,
         .mate_by_kin = 0,
+        /* Off until the plan's six checks: slice 2 of the same-species plan. */
+        .mate_same_kind = 0,
+        .mate_kin_pass = 0.5f,
+        .mate_kind_years = 2.0f,
         .mate_age = 50,
         .sense_age_half = 200.0f,
         /* A season: the probe of 2026-11-08 found most starving adults had gone
@@ -554,6 +558,9 @@ static const SettingInfo TABLE[] = {
     INT_ROW(mate_window, 1, 65535, "ticks a wish to mate lasts"),
     INT_ROW(mate_reach, 1, 4, "steps a partner may stand away (1: beside)"),
     INT_ROW(mate_by_kin, 0, 1, "1: the most related willing partner in reach, not the nearest"),
+    INT_ROW(mate_same_kind, 0, 1, "1: young only with one drawn as the same animal, or close kin"),
+    FLOAT_ROW(mate_kin_pass, 0, 1, "kinship from which a pair passes the same-animal rule"),
+    FLOAT_ROW(mate_kind_years, 0, BIG, "years the same-animal rule fades in over (0: whole at once)"),
     INT_ROW(mate_age, 0, INT_MAX, "ticks before a creature can mate"),
     FLOAT_ROW(sense_age_half, 1, BIG, "the age sensed as 0.5"),
     INT_ROW(fed_fade_ticks, 1, 65535, "ticks without a meal for the fed sense to fall to 0"),

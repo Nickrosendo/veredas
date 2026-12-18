@@ -16,6 +16,7 @@
 #include "years.h" /* SEASON_SUMMER */
 #include "goal.h" /* goal_cells */
 #include "route.h" /* route_way, route_place */
+#include "kind.h" /* creature_kind lives in kind.c; declared in creature.h */
 
 /* One step in each heading, in HEADING_ order: north is up, which is
  * row y - 1. */
@@ -2584,23 +2585,69 @@ static bool can_mate(const Creature *c, const Settings *s)
            c->energy > 0.0f && c->energy >= creature_mate_needs(c, s);
 }
 
-/* Whether the creature in slot other can be c's partner now. */
-static bool is_partner_for(const Pool *p, const Creature *c, int other,
-                           const Settings *s)
+/* How a partner ranks under the same-species rule (mate_same_kind): not a
+ * partner; a stranger drawn as another animal, a partner only while the rule
+ * fades in; a close relative; the same animal. Higher is preferred. With the
+ * rule off every partner ranks MATE_SAME, so nothing changes. */
+enum { MATE_NONE, MATE_STRANGER, MATE_KIN, MATE_SAME };
+
+/* The share of the fade-in still to come at the pool's tick: 1 at tick 0,
+ * falling in a straight line to 0 at mate_kind_years years, then 0. */
+static float kind_fade_left(const Pool *p, const Settings *s)
+{
+    float span = s->mate_kind_years * (float)s->ticks_per_year;
+    if (!(span > 0.0f)) {
+        return 0.0f; /* a fade of 0 years: the whole line from tick 0 */
+    }
+    float left = 1.0f - (float)p->now / span;
+    return left > 0.0f ? left : 0.0f;
+}
+
+/* The rank of the pair c and o under the rule; own_kind is creature_kind(c),
+ * worked out once by the caller since c is weighed against many. Kinship is
+ * asked only when the animals differ: it is the costly one (cached). */
+static int kind_rank(const Pool *p, const Creature *c, int own_kind,
+                     const Creature *o, const Settings *s)
+{
+    if (creature_kind(o) == own_kind) {
+        return MATE_SAME;
+    }
+    if (pool_kinship(p, c, o) >= s->mate_kin_pass) {
+        return MATE_KIN;
+    }
+    return kind_fade_left(p, s) > 0.0f ? MATE_STRANGER : MATE_NONE;
+}
+
+/* The rank of the creature in slot other as c's partner now (a MATE_ value):
+ * MATE_NONE when it is none. own_kind is creature_kind(c) when the rule is on;
+ * with it off it is not read. */
+static int partner_rank(const Pool *p, const Creature *c, int own_kind, int other,
+                        const Settings *s)
 {
     if (other < 0) {
-        return false; /* an empty cell */
+        return MATE_NONE; /* an empty cell */
     }
     const Creature *o = &p->items[other];
     /* On a world narrower than the search, a far cell can wrap round onto c
      * itself, and c has just made its wish: without this it would pair with
      * itself. Two pointers into one array are equal only for the same slot. */
     if (o == c) {
-        return false;
+        return MATE_NONE;
     }
     /* A sleeper is no partner, whatever wish it fell asleep with. */
-    return o->mate_wish > 0 && !creature_asleep(o) && can_mate(o, s) &&
-           genome_body_likeness(&c->genome, &o->genome) >= s->mate_barrier;
+    if (!(o->mate_wish > 0 && !creature_asleep(o) && can_mate(o, s) &&
+          genome_body_likeness(&c->genome, &o->genome) >= s->mate_barrier)) {
+        return MATE_NONE;
+    }
+    return s->mate_same_kind ? kind_rank(p, c, own_kind, o, s) : MATE_SAME;
+}
+
+/* Whether the creature in slot other can be c's partner now. */
+static bool is_partner_for(const Pool *p, const Creature *c, int other,
+                           const Settings *s)
+{
+    int own_kind = s->mate_same_kind ? creature_kind(c) : -1;
+    return partner_rank(p, c, own_kind, other, s) != MATE_NONE;
 }
 
 /* The k-th cell, 0 <= k < 8 * d, of the square ring d steps from the centre,
@@ -2647,25 +2694,42 @@ int creature_nearest_ground(const World *w, int x, int y, BodyKind body, int rad
     return -1;
 }
 
-/* Weighs the creature in slot other as c's partner: if it is one, and more
- * related to c than the best so far (*best_kin), it becomes the best. Returns
- * true when the search can stop here: with mate_by_kin off, the first partner
- * found is the one. Only a strictly higher kinship replaces the best, so of two
- * as related the one found first, the nearer, stays. */
-static bool weigh_partner(const Pool *p, const Creature *c, int other,
-                          const Settings *s, int *best, float *best_kin)
+/* The best partner found so far by find_partner: its slot (-1 for none), its
+ * rank under the same-species rule and its kinship (read only with
+ * mate_by_kin on). */
+typedef struct {
+    int slot, rank;
+    float kin;
+} BestPartner;
+
+/* Weighs the creature in slot other as c's partner: if it is one, and better
+ * than the best so far, it becomes the best. Better means a higher rank under
+ * the same-species rule (always equal with the rule off), then, with
+ * mate_by_kin on, more related to c. Returns true when the search can stop
+ * here: with mate_by_kin off, the first partner of the top rank found is the
+ * one. Only a strictly better one replaces the best, so of two as good the one
+ * found first, the nearer, stays. */
+static bool weigh_partner(const Pool *p, const Creature *c, int own_kind, int other,
+                          const Settings *s, BestPartner *best)
 {
-    if (!is_partner_for(p, c, other, s)) {
+    int rank = partner_rank(p, c, own_kind, other, s);
+    if (rank == MATE_NONE) {
         return false;
     }
     if (!s->mate_by_kin) {
-        *best = other;
-        return true;
+        if (rank > best->rank) {
+            best->slot = other;
+            best->rank = rank;
+        }
+        /* With the rule off every partner is MATE_SAME: the first one found,
+         * as before the rule. */
+        return rank == MATE_SAME;
     }
     float kin = pool_kinship(p, c, &p->items[other]);
-    if (kin > *best_kin) {
-        *best = other;
-        *best_kin = kin;
+    if (rank > best->rank || (rank == best->rank && kin > best->kin)) {
+        best->slot = other;
+        best->rank = rank;
+        best->kin = kin;
     }
     return false;
 }
@@ -2708,15 +2772,16 @@ static int find_partner(const World *w, const Pool *p, const Creature *c,
     if (courted >= 0) {
         return courted;
     }
-    int best = -1;
-    /* Below any kinship (0 to 1), so the first partner weighed always counts. */
-    float best_kin = -1.0f;
+    /* Below any kinship (0 to 1) and any rank, so the first partner weighed
+     * always counts. */
+    BestPartner best = {-1, MATE_NONE, -1.0f};
+    int own_kind = s->mate_same_kind ? creature_kind(c) : -1;
     int start = (int)rng_below(r, 8);
     for (int k = 0; k < 8; k++) {
         int dir = (start + k) % 8;
         int cell = world_idx(w, c->x + AROUND_X[dir], c->y + AROUND_Y[dir]);
-        if (weigh_partner(p, c, w->occupant[cell], s, &best, &best_kin)) {
-            return best;
+        if (weigh_partner(p, c, own_kind, w->occupant[cell], s, &best)) {
+            return best.slot;
         }
     }
     for (int d = 2; d <= s->mate_reach; d++) {
@@ -2727,12 +2792,12 @@ static int find_partner(const World *w, const Pool *p, const Creature *c,
             int dx, dy;
             ring_cell(d, (from + k) % cells, &dx, &dy);
             int cell = world_idx(w, c->x + dx, c->y + dy);
-            if (weigh_partner(p, c, w->occupant[cell], s, &best, &best_kin)) {
-                return best;
+            if (weigh_partner(p, c, own_kind, w->occupant[cell], s, &best)) {
+                return best.slot;
             }
         }
     }
-    return best;
+    return best.slot;
 }
 
 /* A free cell beside c that a body (sea or land) can stand on, looking round
@@ -2925,6 +2990,16 @@ static int act_mate(World *w, Pool *p, int idx, const Settings *s, Rng *r)
         return -1; /* nobody pays, and they can try again */
     }
     Creature *b = &p->items[partner];
+    /* The same-species rule while it fades in: strangers drawn as different
+     * animals have their child with the chance still left of the fade (one
+     * draw, only for such a pair). Refused, they part: the courtship starts
+     * again, so a pair cannot simply try every tick. */
+    if (s->mate_same_kind &&
+        kind_rank(p, a, creature_kind(a), b, s) == MATE_STRANGER &&
+        !(rng_unit(r) < kind_fade_left(p, s))) {
+        a->court_ticks = 0;
+        return -1;
+    }
     int start = (int)rng_below(r, 8);
     /* The child's heading and genes come before its cell, each a statement of
      * its own so the draws keep a fixed order. The genome is about 3 KB: a
