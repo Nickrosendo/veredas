@@ -65,6 +65,15 @@
  *   or down): how many, the share 1, 2 and 3+ cells long, the share begun by
  *   a blocked step (the move went another way than its heading: way_around),
  *   and the share holding a goal.
+ * Last (2026-12-18), the actions done in place, one line per species that did
+ * any facing up or down, then ALL:
+ *   ACTION species | for graze, bite, attack, stance, hurt in turn:
+ *          n_ud ud% side% nocl% nolay%
+ *   n_ud     frames of that action facing up or down;
+ *   ud%      their share of all its frames;
+ *   side%    of those, the share drawn side-on all the same, split into
+ *   nocl%    no back or front clip for the action (as art_action picks it),
+ *   nolay%   a clip, but a painted part with no layer over it.
  */
 #include <math.h>
 #include <stddef.h> /* offsetof */
@@ -136,6 +145,13 @@ typedef struct {
      * pictures (art_clip_facing NULL: a painted part such as a horn, or no
      * such clip), so they are drawn from the side all the same. */
     double vnoart;
+    /* The actions done in place (ACT_SHOWN: graze, bite, attack, stance,
+     * hurt), per frame: all their frames, those facing up or down, and of
+     * those the ones drawn side-on all the same, split by cause: no back or
+     * front clip for the action (nocl), or a clip but a painted part with no
+     * layer for it (nolay). As sprite_picture draws them: a fight clip a
+     * body has no frames for stands in as art_action says. */
+    double act_frames[5], act_vert[5], act_nocl[5], act_nolay[5];
     float max_off;
 } Tally;
 
@@ -267,6 +283,50 @@ static void note_moves(const Sim *s, Track *tr, Tally *tally)
     }
 }
 
+static const int ACT_SHOWN[5] = {ACTION_GRAZE, ACTION_BITE, ACTION_ATTACK, ACTION_STANCE,
+                                  ACTION_HURT};
+static const char *const ACT_NAMES[5] = {"graze", "bite", "attack", "stance", "hurt"};
+
+static Tally *k_of(Tally *tally, const Track *t)
+{
+    return &tally[t->species];
+}
+
+/* Counts one frame of an action done in place (ACT_SHOWN), facing up or
+ * down or not, and whether it is drawn side-on all the same and why. */
+static void note_action(const Creature *c, const Settings *set, const AnimPose *p, Tally *k)
+{
+    int n = -1;
+    for (int j = 0; j < 5; j++) {
+        if (ACT_SHOWN[j] == p->action) {
+            n = j;
+        }
+    }
+    if (n < 0) {
+        return;
+    }
+    k->act_frames[n]++;
+    if (p->facing == ART_FACING_SIDE) {
+        return;
+    }
+    k->act_vert[n]++;
+    SpriteBody b = sprite_body(c, set, SPRITE_BASE_NORMAL);
+    int shown = art_action(b.species, p->action, &b.traits);
+    if (art_clip_facing(b.species, shown, &b.traits, p->facing) != NULL) {
+        return;
+    }
+    const ArtSet *as = art_set(b.species);
+    bool up = b.traits.aloft > 0.5f;
+    const ArtClip *clips = as == NULL ? NULL
+                         : up         ? as->clip_aloft_facing[p->facing - 1]
+                                      : as->clip_facing[p->facing - 1];
+    if (clips == NULL || clips[shown].frames <= 0) {
+        k->act_nocl[n]++;
+    } else {
+        k->act_nolay[n]++;
+    }
+}
+
 static void note_frame(const Sim *s, const Anim *a, Track *tr, Tally *tally,
                        float fraction, uint64_t body_ms)
 {
@@ -298,6 +358,7 @@ static void note_frame(const Sim *s, const Anim *a, Track *tr, Tally *tally,
         }
         AnimPose p;
         anim_pose(a, s, i, fraction, body_ms, &p);
+        note_action(c, &s->set, &p, k_of(tally, t));
         bool walking = p.action == ACTION_WALK || p.action == ACTION_RUN;
         int state = p.facing == ART_FACING_SIDE ? (p.flip ? 3 : 0) : p.facing;
         Tally *k = &tally[t->species];
@@ -499,6 +560,30 @@ int main(int argc, char **argv)
         print_causes(SPECIES[SHOWN[k]].name, &tally[SHOWN[k]]);
     }
     print_causes("ALL", &all);
+    printf("# in place, facing up or down: frames up/down of all, side-on%% (no clip%% + no layer%%)\n");
+    printf("#      species");
+    for (int j = 0; j < 5; j++) {
+        printf(" | %-6s n_ud  ud%% side%% nocl%% nolay%%", ACT_NAMES[j]);
+    }
+    printf("\n");
+    for (int sp = 0; sp <= SPECIES_COUNT; sp++) {
+        const Tally *k = sp < SPECIES_COUNT ? &tally[sp] : &all;
+        double any = 0;
+        for (int j = 0; j < 5; j++) {
+            any += k->act_vert[j];
+        }
+        if (any <= 0) {
+            continue;
+        }
+        printf("ACTION %-8s", sp < SPECIES_COUNT ? SPECIES[sp].name : "ALL");
+        for (int j = 0; j < 5; j++) {
+            double v = k->act_vert[j];
+            printf(" | %6.0f %5.1f %5.1f %5.1f %5.1f", v, 100 * share(v, k->act_frames[j]),
+                   100 * share(k->act_nocl[j] + k->act_nolay[j], v),
+                   100 * share(k->act_nocl[j], v), 100 * share(k->act_nolay[j], v));
+        }
+        printf("\n");
+    }
     anim_free(&a);
     free(tr);
     sim_free(&s);

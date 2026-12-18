@@ -416,19 +416,24 @@ def plate_ink(x, y, x0, x1, y0, y1, band):
     return SHADOW
 
 
-def facing_shell(inks, w, h, species, way, size="full"):
+def facing_shell(inks, w, h, species, way, size="full", rows=None, head_x=None):
     """A shell seen from behind or from the front, over this frame's trunk
     rows (FACING_TRUNK). From behind (north) plates across the back, centred
     on the trunk and as wide as the size's share of it, a full one a pixel
     wider than the body either side in its middle rows so the outline
     changes; a deep line every BAND rows splits it into plates. From the
     front (south) the same plates on the two shoulders only, each the size's
-    share of its half, so the face and chest stay bare."""
+    share of its half, so the face and chest stay bare. rows (y0, y1) and
+    head_x, when given, are the trunk's rows and the middle column found by
+    facing_follow, for a frame whose head is lowered (graze, bite, attack)."""
     lo, hi = FACING_TRUNK[way].get(species, FACING_TRUNK_DEFAULT[way])
     sz = FACING_SIZES[size]
-    cx, _ = facing_head(inks, w, h)
-    y0 = int(round(h * lo))
-    y1 = min(h - 1, int(round(h * hi)))
+    cx = facing_head(inks, w, h)[0] if head_x is None else head_x
+    if rows is None:
+        y0 = int(round(h * lo))
+        y1 = min(h - 1, int(round(h * hi)))
+    else:
+        y0, y1 = max(0, rows[0]), min(h - 1, rows[1])
     if size == "medium":  # the middle part of the band, as the side shell's
         cut = (y1 - y0) // 8
         y0, y1 = y0 + cut, y1 - cut
@@ -484,7 +489,7 @@ def horn_line(bx, by, tx, ty, length):
     return out
 
 
-def facing_horn(inks, w, h, species, way, size="full"):
+def facing_horn(inks, w, h, species, way, size="full", head=None):
     """A horn seen from behind or from the front. A species with horns of its
     own (a four-value HORN entry: the goat, the gazelle) gets two, each drawn
     along one of its own, from beside the skull's top through the own horn's
@@ -492,13 +497,16 @@ def facing_horn(inks, w, h, species, way, size="full"):
     sits inside the new, as on the side. Any other gets one, straight up from
     the middle of the skull: from behind its base is the skull's top, from
     the front two pixels lower, on the forehead between the eyes. Only
-    FACING_HORN_SHOWN of its length shows: it points forward."""
-    if species not in HORN:
+    FACING_HORN_SHOWN of its length shows: it points forward. head, when
+    given, is (middle column, skull's top) as facing_follow found it, for a
+    frame whose head is lowered; a head it lost (hidden behind the body)
+    is passed as False, and there is no horn."""
+    if species not in HORN or head is False:
         return {}
     entry = HORN[species]
     full = entry[3] if len(entry) == 4 else HORN_LEN
     length = max(3, int(round(full * SIZES[size]["horn"])))
-    cx, skull = facing_head(inks, w, h)
+    cx, skull = facing_head(inks, w, h) if head is None else head
     if len(entry) == 4:
         out = {}
         for side in (-1, 1):
@@ -518,3 +526,83 @@ def facing_horn(inks, w, h, species, way, size="full"):
     shown = max(3, int(round(length * FACING_HORN_SHOWN)))
     by = skull if way == "north" else skull + 2
     return horn_line(cx, by, cx, by - 1, shown + (by - skull))
+
+
+# ---- Graze, bite and attack seen from behind or from the front ----
+# (2026-12-18) With the head lowered the rules above cannot find the head or
+# the trunk from the frame alone: from behind the head goes out of sight and
+# the rump becomes the frame's top, from the front the head comes down over
+# the chest. So the trunk and the head are found in the standing picture the
+# clip was drawn from (its own frame 0) and followed into each frame: the trunk
+# by sliding its rows' pixels until they fit the frame's best, the head by
+# sliding a small picture of it. From behind, a head that fits nowhere well
+# is hidden (lowered behind the body), and its horn with it.
+
+FOLLOW_TRUNK_X = 3    # pixels the trunk may slide across, either way
+FOLLOW_TRUNK_Y = 10   # and up or down (a crouch, a lunge)
+FOLLOW_HEAD_X = 8     # the head's slide across, either way
+FOLLOW_HEAD_UP = 4    # up, and down (a lowered head)
+FOLLOW_HEAD_DOWN = 24
+FOLLOW_HEAD_SIDE = 5  # the head's picture: this many columns either side of its middle
+FOLLOW_HEAD_BELOW = 3  # and rows below the skull's top
+FOLLOW_HEAD_FIT = 0.5  # the least share of its pixels that must fit, else hidden
+
+
+def facing_follow(ref, rw, rh, inks, w, h, ox, oy, species, way):
+    """Where the standing picture's trunk and head are in this frame. ref is
+    the standing picture's inks (rw x rh), inks this frame's (w x h); (ox, oy)
+    is the standing picture's box origin minus this frame's, so a standing
+    pixel (x, y) sits at (x + ox, y + oy) here when nothing moved. Returns
+    ((y0, y1) the trunk's rows here, the trunk's middle column here, head)
+    with head (x, skull top) here, or False when the head is hidden."""
+    lo, hi = FACING_TRUNK[way].get(species, FACING_TRUNK_DEFAULT[way])
+    ty0 = int(round(rh * lo))
+    ty1 = min(rh - 1, int(round(rh * hi)))
+    rcx, rskull = facing_head(ref, rw, rh)
+    band = [(x, y) for y in range(ty0, ty1 + 1) for x in range(rw) if ref[y * rw + x] != NONE]
+
+    def trunk_fit(dx, dy):
+        hit = sum(1 for x, y in band if body(inks, w, h, x + ox + dx, y + oy + dy))
+        rows = range(ty0 + oy + dy, ty1 + oy + dy + 1)
+        here = sum(1 for y in rows if 0 <= y < h for x in range(w) if inks[y * w + x] != NONE)
+        union = len(band) + here - hit
+        return hit / union if union else 0.0
+
+    best = max(((trunk_fit(dx, dy), -abs(dx) - abs(dy), dx, dy)
+                for dy in range(-FOLLOW_TRUNK_Y, FOLLOW_TRUNK_Y + 1)
+                for dx in range(-FOLLOW_TRUNK_X, FOLLOW_TRUNK_X + 1)))
+    _, _, tdx, tdy = best
+    rows = (ty0 + oy + tdy, ty1 + oy + tdy)
+    trunk_x = rcx + ox + tdx
+
+    # The head's picture: the skull's top and a few rows below it, and
+    # whatever stands above (ears, horns), round the middle column.
+    top = next((y for y in range(rh) if any(ref[y * rw + x] != NONE for x in range(rw))), 0)
+    cells = [(x, y, ref[y * rw + x])
+             for y in range(top, min(rh, rskull + FOLLOW_HEAD_BELOW + 1))
+             for x in range(rcx - FOLLOW_HEAD_SIDE, rcx + FOLLOW_HEAD_SIDE + 1)
+             if 0 <= x < rw]
+
+    def head_fit(dx, dy):
+        same = both = 0
+        for x, y, ink in cells:
+            hx, hy = x + ox + dx, y + oy + dy
+            here = inks[hy * w + hx] if 0 <= hx < w and 0 <= hy < h else NONE
+            if ink == NONE and here == NONE:
+                continue
+            both += 1
+            # from the front a lowered head is seen from above: its shading
+            # changes, so only its shape is compared
+            same += ink == here if way == "north" else (ink != NONE) == (here != NONE)
+        return same / both if both else 0.0
+
+    fit, _, hdx, hdy = max(((head_fit(dx, dy), -abs(dx) - abs(dy), dx, dy)
+                            for dy in range(-FOLLOW_HEAD_UP, FOLLOW_HEAD_DOWN + 1)
+                            for dx in range(-FOLLOW_HEAD_X, FOLLOW_HEAD_X + 1)))
+    # From behind a lowered head can go out of sight behind the body; from
+    # the front it comes down towards the viewer and stays in sight.
+    # A head found from behind below the top of the back is the back's own
+    # pixels fitting by chance: hidden all the same.
+    seen = way == "south" or (fit >= FOLLOW_HEAD_FIT and rskull + oy + hdy < rows[0])
+    head = (rcx + ox + hdx, rskull + oy + hdy) if seen else False
+    return rows, trunk_x, head
