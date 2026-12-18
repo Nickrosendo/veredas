@@ -134,7 +134,8 @@
  * value from its own test run, GitHub's read from run 49969881940's log;
  * rules 21's was 0x852668814a116edb). Then the same-species rule on by
  * default (rules 23, 2026-12-18; this machine's value from its own test
- * run; rules 22's was 0x97384fd83459cf31). */
+ * run, GitHub's read from run 50349445211's log; rules 22's was
+ * 0x97384fd83459cf31). */
 #define SEED_7_AFTER_500 0x4208a41e4f54a8cfULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
@@ -170,8 +171,10 @@
  * 49632226126's log (gcc and clang alike). For rules 21 (the quarry,
  * 2026-12-16) read from GitHub run 49897781123's log (gcc and clang alike).
  * For rules 22 (season_inherit_body on, 2026-12-17) read from GitHub run
- * 49969881940's log (gcc and clang alike). */
-#define SEED_7_AFTER_500_CI 0x581ad14ce7e4bc64ULL
+ * 49969881940's log (gcc and clang alike). For rules 23 (the same-species
+ * rule on by default, 2026-12-18) read from GitHub run 50349445211's log
+ * (gcc and clang alike). */
+#define SEED_7_AFTER_500_CI 0x2c9fe08e1e650b58ULL
 
 /* One creature in a bare 16x16 world with the scripted brain, resting for a
  * tick, calling or not. Returns the energy it has left. */

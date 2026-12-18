@@ -58,10 +58,11 @@
  * this machine's from its own test run, GitHub's two read from run
  * 49969881940's log (Linux gcc and clang alike, Windows MSYS2's gcc). */
 /* All three re-pinned for the same-species rule on by default (rules 23,
- * 2026-12-18): this machine's from its own test run. */
+ * 2026-12-18): this machine's from its own test run, GitHub's two read from
+ * run 50349445211's log (Linux gcc and clang alike, Windows MSYS2's gcc). */
 #define SAME_WORLD_MATHS 0x4208a41e4f54a8cfULL
-#define SAME_WORLD_MATHS_CI 0x581ad14ce7e4bc64ULL
-#define SAME_WORLD_MATHS_WINDOWS 0xc0f942a095a2e20fULL
+#define SAME_WORLD_MATHS_CI 0x2c9fe08e1e650b58ULL
+#define SAME_WORLD_MATHS_WINDOWS 0x44f7f017f73c6bbaULL
 
 /* Seed 4 at 96 by 54, grown 600 ticks, then 300 ticks compared: rules 7's
  * world, 120 animals growing to 161. The number the machine the numbers were
@@ -104,10 +105,10 @@
  * read from run 49969881940's log. */
 /* This machine's re-pinned for the same-species rule on by default (rules
  * 23, 2026-12-18): 87 animals growing to 104; rules 22's was
- * 0x5302058010e7501b. */
+ * 0x5302058010e7501b. GitHub's two read from run 50349445211's log. */
 #define SEED_4_96X54 0xb6deaf3bccbdf302ULL
-#define SEED_4_96X54_CI 0x07999f9a80311952ULL
-#define SEED_4_96X54_WINDOWS 0x36c052fe0ae441e9ULL
+#define SEED_4_96X54_CI 0x9981185d1fb13dd3ULL
+#define SEED_4_96X54_WINDOWS 0x6eecc8ba3d1dd38cULL
 
 /* Re-pinned for rules 15 (hunters that smell prey and about 1,000 animals,
  * 2026-12-08): 73 animals growing to 100 on every machine. This machine's
