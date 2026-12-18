@@ -231,7 +231,7 @@ mate_reach = 2
 mate_by_kin = 0
 
 # 1: young only with one drawn as the same animal, or close kin (0 to 1)
-mate_same_kind = 0
+mate_same_kind = 1
 
 # kinship from which a pair passes the same-animal rule (0 to 1)
 mate_kin_pass = 0.5
