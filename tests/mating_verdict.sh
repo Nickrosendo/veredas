@@ -69,8 +69,9 @@ printf "%4s %7s %6s %5s %9s %8s %6s %7s %4s %6s %7s %6s\n" seed births same kin 
     alive walkers sea flyers animals lines
 walkers_ok=0 sea_ok=0 flyers_ok=0 lines_ok=0
 while read -r line; do
+    # _rest takes any fields after these (rule_cross, from the rule's slice).
     read -r _ _ seed _ births _ same _ kin _ strangers _ neither _ alive _ walkers \
-        _ sea _ flyers _ animals _ lines <<< "$line"
+        _ sea _ flyers _ animals _ lines _rest <<< "$line"
     printf "%4s %7s %6s %5s %9s %8s %6s %7s %4s %6s %7s %6s\n" "$seed" "$births" "$same" \
         "$kin" "$strangers" "$neither" "$alive" "$walkers" "$sea" "$flyers" "$animals" "$lines"
     [ "$walkers" -gt 0 ] && walkers_ok=$((walkers_ok + 1))
