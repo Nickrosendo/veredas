@@ -102,6 +102,42 @@ static void test_same_picks_as_sync_all(bool threaded)
     sim_free(&s);
 }
 
+/* The window's frame at a fast speed: the worker caught up with last frame's
+ * target, the shown world has moved on two ticks since, and the camera reads
+ * the copy before the worker steps again. That copy must pick: with ready
+ * asking for the whole lead it never did, so at 30 or 120 ticks a second the
+ * Documentary camera never chose anyone (found 2026-12-19). */
+static void test_picks_while_the_world_runs_on(void)
+{
+    Settings set = settings_default();
+    Sim s;
+    CHECK(sim_init(&s, &set, 3, 64, 32));
+    LookThread t;
+    lookthread_init(&t, LEAD);
+    CHECK(lookthread_start(&t));
+    char err[160];
+    char why[LOOKAHEAD_WHY];
+    int picks = 0;
+    for (int frame = 0; frame < 40; frame++) {
+        CHECK(lookthread_sync(&t, &s, still_clock, 1000, err, sizeof(err)));
+        lookthread_wait(&t); /* done == target: the worker has no work */
+        sim_step(&s);
+        sim_step(&s);
+        const Lookahead *l = lookthread_borrow(&t);
+        CHECK(l != NULL);
+        if (l != NULL) {
+            CHECK(lookahead_ready(l, &s));
+            int reason;
+            picks += lookahead_pick(l, &s, 0, false, &reason, why, sizeof(why)) !=
+                     LOOKAHEAD_NOBODY;
+            lookthread_return(&t);
+        }
+    }
+    CHECK(picks > 0);
+    lookthread_stop(&t);
+    sim_free(&s);
+}
+
 /* Watching is free on a thread too: the shown world ends as one never
  * watched. */
 static void test_watching_is_free(void)
@@ -204,6 +240,7 @@ int main(void)
 {
     test_same_picks_as_sync_all(true);
     test_same_picks_as_sync_all(false);
+    test_picks_while_the_world_runs_on();
     test_watching_is_free();
     test_action_makes_a_new_copy();
     test_drop_and_reset();

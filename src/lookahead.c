@@ -25,7 +25,15 @@ bool lookahead_ready(const Lookahead *l, const Sim *shown)
     if (!lookahead_is_future(l, shown)) {
         return false;
     }
-    return l->ahead.tick >= shown->tick + l->lead || sim_is_over(&l->ahead);
+    /* Ready a little short of the whole lead (LOOKAHEAD_SLACK_PART): on its
+     * thread the copy is aimed at the tick the shown world had when its
+     * target was set, and the camera reads it after the world has run on.
+     * From 30 ticks a second the world moves every frame, so a copy asked
+     * for the whole lead was never ready and the camera never picked. Both
+     * sides are unsigned; the slack is added to the copy's side, never taken
+     * from the other, so nothing can wrap below zero. */
+    uint64_t slack = l->lead / LOOKAHEAD_SLACK_PART;
+    return l->ahead.tick + slack >= shown->tick + l->lead || sim_is_over(&l->ahead);
 }
 
 bool lookahead_copy(Lookahead *l, const Sim *shown, char *err, size_t len)

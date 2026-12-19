@@ -96,6 +96,41 @@ static void test_pick_is_alive(void)
     sim_free(&s);
 }
 
+/* At a fast speed the shown world moves on every frame, and the copy, aimed
+ * at the last frame's tick plus the lead, is a few ticks short of the new one
+ * when the camera reads it. A copy a little short is still ready and still
+ * picks: at 30 or 120 ticks a second the camera never picked at all when
+ * ready asked for the whole lead (found 2026-12-19). A copy short by half its
+ * lead is not ready. */
+static void test_ready_a_few_ticks_short(void)
+{
+    Settings set = settings_default();
+    Sim s;
+    CHECK(sim_init(&s, &set, 3, 64, 32));
+    Lookahead l;
+    lookahead_init(&l, LEAD);
+    int picks = 0;
+    char why[LOOKAHEAD_WHY];
+    for (int frame = 0; frame < 30; frame++) {
+        lookahead_sync_all(&l, &s);
+        /* The world runs on: two ticks a frame is 120 a second. */
+        sim_step(&s);
+        sim_step(&s);
+        CHECK(l.ahead.tick + 2 == s.tick + LEAD);
+        CHECK(lookahead_ready(&l, &s));
+        int reason;
+        picks += lookahead_pick(&l, &s, 0, false, &reason, why, sizeof(why)) !=
+                 LOOKAHEAD_NOBODY;
+    }
+    CHECK(picks > 0);
+    for (int t = 0; t < LEAD / 2; t++) {
+        sim_step(&s);
+    }
+    CHECK(!lookahead_ready(&l, &s));
+    lookahead_free(&l);
+    sim_free(&s);
+}
+
 /* An action in the shown world makes the copy's future wrong: the next sync
  * starts a new copy, and it is not ready until it has run ahead again. */
 static void test_action_makes_a_new_copy(void)
@@ -573,6 +608,7 @@ int main(void)
     test_dive_and_sea_beat_hunter_kill();
     test_watching_is_free();
     test_copy_is_the_future();
+    test_ready_a_few_ticks_short();
     test_pick_is_alive();
     test_action_makes_a_new_copy();
     test_score_order();

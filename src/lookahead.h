@@ -50,8 +50,15 @@ typedef struct {
 /* Empty, with nothing to free yet; lead in ticks (a season is
  * ticks_per_year / 4). */
 void lookahead_init(Lookahead *l, uint64_t lead);
+/* The copy may be this part of its lead short and still be ready: an eighth
+ * of a season is 18 ticks at 600 ticks a year, more than the shown world runs
+ * in a frame at 120 ticks a second, and the copy still sees seven eighths of
+ * the season. lookahead_sync and lookahead_sync_all still run the whole
+ * lead, so --frames runs and the browser pick as before. */
+#define LOOKAHEAD_SLACK_PART 8
 /* The copy exists, is still the shown world's future, and has run its lead
- * ahead (or its world has ended, so there is nothing more to run). */
+ * ahead, less the slack above (or its world has ended, so there is nothing
+ * more to run). */
 bool lookahead_ready(const Lookahead *l, const Sim *shown);
 /* The copy was made from this world and is still its future: nothing done to
  * it since, not put back in time. Reads only the Lookahead's own fields, never
