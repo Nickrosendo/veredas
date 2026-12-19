@@ -397,5 +397,92 @@ loaded=$(printf '%s\n' "$kept" | grep '^checksum')
 printf '%s\n' "$kept" | grep -q '^hit .* 3020$' ||
     fail "Continue closed the current Story on a failed read"
 
+# 14. The watch comes back with the world (the attachment plan's restore):
+# s and --save on leaving write the viewing details beside the world
+# (<save>.view), and --load at startup and Continue in place both put them
+# back before any input: the same animal, origin, mode, Story, pause, speed
+# and stars, on the same tick and the same world. The zoom and level are left
+# out of the comparison: a fade under way is saved as where it was going.
+# --hits ends with a "watch" line saying whom the window watches.
+watched() {
+    "$OUT/veredas-window" --checksum --hits "$@" | grep -v '^hit '
+}
+core() {
+    printf '%s\n' "$1" | grep '^watch' | sed 's/ zoom [0-9-]* level [0-9-]* held [01]//'
+}
+sum_of() {
+    printf '%s\n' "$1" | grep '^checksum'
+}
+saved=$(watched --size 64x32 --seed 3 --speed 30 --frames 300 --keys "lj " --save "$TMP/watch.save") ||
+    fail "the run that saves a watch failed"
+[ -f "$TMP/watch.save.view" ] || fail "--save wrote no viewing details beside the world"
+case "$(core "$saved")" in
+*"following -1"* | *"story -1"* | *"paused 0"* | "")
+    fail "the watch fixture is not following, with its Story open and paused: $saved" ;;
+esac
+fresh=$(watched --load "$TMP/watch.save" --frames 3) || fail "--load of a watch failed"
+[ -n "$(core "$fresh")" ] && [ "$(core "$fresh")" = "$(core "$saved")" ] &&
+    [ "$(sum_of "$fresh")" = "$(sum_of "$saved")" ] ||
+    fail "--load did not bring the watch back: '$saved', then '$fresh'"
+cp "$TMP/watch.save" "$TMP/in place.save" && cp "$TMP/watch.save.view" "$TMP/in place.save.view" ||
+    fail "could not copy the watch fixture"
+placed=$(watched --size 64x32 --seed 5 --speed 30 --frames 20 --save "$TMP/in place.save" --keys "D~~") ||
+    fail "Continue in place of a watch failed"
+[ "$(core "$placed")" = "$(core "$fresh")" ] && [ "$(sum_of "$placed")" = "$(sum_of "$saved")" ] ||
+    fail "Continue in place and --load differ: '$placed', then '$fresh'"
+
+# A running round trip: the followed animal is kept, so the world goes on as
+# if never saved. The control is the terminal program, which plays the
+# world's own follow log: 100 ticks on, both are the same world. Without its
+# viewing details the window lets go, as a world on its own always has.
+"$OUT/veredas-window" --seed 3 --size 64x32 --speed 30 --frames 300 --keys "lj" \
+    --save "$TMP/running.save" >/dev/null || fail "the running watch fixture failed"
+later=$(watched --load "$TMP/running.save" --frames 100) || fail "the running reload failed"
+printf '%s\n' "$later" | grep -q '^watch tick 400 following [0-9]' ||
+    fail "the running reload did not keep following for 100 ticks: $later"
+if [ $HAVE_VEREDAS -eq 1 ]; then
+    played=$("$OUT/veredas" --load "$TMP/running.save" --once --ticks 100 --checksum |
+        grep '^checksum')
+    [ -n "$played" ] && [ "$(sum_of "$later")" = "$played" ] ||
+        fail "the restored follow changed the world: '$later' against '$played'"
+fi
+cp "$TMP/running.save" "$TMP/alone.save" || fail "could not copy the running fixture"
+alone=$(watched --load "$TMP/alone.save" --frames 3) || fail "the world-only load failed"
+printf '%s\n' "$alone" | grep -q '^watch .* following -1 ' ||
+    fail "a world without viewing details followed someone: $alone"
+
+# Damaged details, or another world's, load the world with a fresh view.
+cp "$TMP/watch.save" "$TMP/damaged.save" && printf 'VEREDASW broken' > "$TMP/damaged.save.view"
+damaged=$(watched --load "$TMP/damaged.save" --frames 3) || fail "the damaged load failed"
+printf '%s\n' "$damaged" | grep -q '^watch .* following -1 .* story -1 ' &&
+    [ "$(sum_of "$damaged")" = "$(sum_of "$saved")" ] ||
+    fail "damaged viewing details were used, or changed the world: $damaged"
+cp "$TMP/watch.save" "$TMP/other.save" && cp "$TMP/running.save.view" "$TMP/other.save.view"
+other=$(watched --load "$TMP/other.save" --frames 3) || fail "the mismatched load failed"
+printf '%s\n' "$other" | grep -q '^watch .* following -1 .* story -1 ' ||
+    fail "another world's viewing details were used: $other"
+
+# A death the player was deciding about comes back as the same decision: the
+# card with its children and the dead animal's Story, time held on the same
+# tick. Seed 6 empties quickly; the animal followed there has id 0, a legal id.
+"$OUT/veredas-window" --seed 6 --size 40x20 --speed 30 --frames 100 --keys "lj" \
+    --save "$TMP/death.save" >/dev/null || fail "the death fixture failed"
+died=$("$OUT/veredas-window" --load "$TMP/death.save" --speed 120 --frames 400 \
+    --save "$TMP/death.save" --checksum --hits) || fail "the run to the death failed"
+again=$("$OUT/veredas-window" --load "$TMP/death.save" --frames 3 --checksum --hits) ||
+    fail "the load of a death failed"
+printf '%s\n' "$died" | grep -q '^watch .* following -1 .* story 0 death 0 ' &&
+    [ "$(core "$again")" = "$(core "$died")" ] && [ "$(sum_of "$again")" = "$(sum_of "$died")" ] &&
+    printf '%s\n' "$again" | grep -q '^hit .* 3050$' ||
+    fail "the death card did not come back: '$died', then '$again'"
+
+# Sandbox comes back as Sandbox, and --paused on the command line wins.
+esc=$(printf '\033')
+boxed=$(watched --size 64x32 --seed 3 --speed 30 --frames 300 --sandbox --keys "${esc}lj" \
+    --save "$TMP/box.save") || fail "the Sandbox watch fixture failed"
+reboxed=$(watched --load "$TMP/box.save" --frames 3 --paused) || fail "the Sandbox load failed"
+printf '%s\n' "$reboxed" | grep -q '^watch .* mode sandbox .* paused 1 ' ||
+    fail "the Sandbox watch came back as: $reboxed"
+
 [ $failed -eq 0 ] && echo "window_smoke: all passed"
 exit $failed

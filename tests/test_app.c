@@ -307,6 +307,39 @@ static void test_load_key(void)
     sim_free(&s);
 }
 
+/* The s key's choice of file on its own, for the window's writer of the
+ * world and its viewing details: an explicit path as given (spaces and all),
+ * an overlong one refused, and no path a dated name in the saves folder,
+ * with nothing written yet. */
+static void test_save_path_alone(void)
+{
+    AppSavePath chosen;
+    char notice[256] = "";
+    CHECK(app_save_path("a folder/my world.save", &chosen, notice, sizeof(notice)));
+    CHECK(strcmp(chosen.path, "a folder/my world.save") == 0);
+    static char overlong[sizeof(chosen.path) + 8];
+    memset(overlong, 'x', sizeof(overlong) - 1);
+    overlong[sizeof(overlong) - 1] = '\0';
+    CHECK(!app_save_path(overlong, &chosen, notice, sizeof(notice)));
+    CHECK(starts_with(notice, "cannot save: the path is too long"));
+    saves_in("app-path-data");
+    CHECK(app_save_path(NULL, &chosen, notice, sizeof(notice)));
+    CHECK(strstr(chosen.path, "world-") != NULL && strstr(chosen.path, ".save") != NULL);
+    FILE *f = fopen(chosen.path, "rb");
+    CHECK(f == NULL); /* named, not written */
+    if (f != NULL) {
+        fclose(f);
+    }
+#ifdef _WIN32
+    remove_folder("app-path-data\\veredas\\saves");
+    remove_folder("app-path-data\\veredas");
+#else
+    remove_folder("app-path-data/veredas/saves");
+    remove_folder("app-path-data/veredas");
+#endif
+    remove_folder("app-path-data");
+}
+
 int main(void)
 {
     test_who_gets_a_prelude();
@@ -314,5 +347,6 @@ int main(void)
     test_prelude_steps_within_its_budget();
     test_save_key_without_a_path();
     test_load_key();
+    test_save_path_alone();
     TEST_SUMMARY();
 }

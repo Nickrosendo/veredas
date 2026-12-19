@@ -105,7 +105,7 @@ page is open (`l`) have their names under them; nobody else is named.
 | Esc, clicking bare ground, moving the view | let go |
 | `r` | a new world from a new seed |
 | `n` | a new world, after game over |
-| `s` | save: to the `--save` file, or else to a new file in your saves folder (Linux: `~/.local/share/veredas/saves`, or `$XDG_DATA_HOME/veredas/saves`; Windows: `%APPDATA%\veredas\saves`); the top line says where. Open it again with `d` or `--load` |
+| `s` | save: to the `--save` file, or else to a new file in your saves folder (Linux: `~/.local/share/veredas/saves`, or `$XDG_DATA_HOME/veredas/saves`; Windows: `%APPDATA%\veredas\saves`); the top line says where. Beside the world it writes `<file>.view`: whom you follow, Documentary or Sandbox, the open Story, zoom, level, speed and pause. Open it again with `d` or `--load` and the watch comes back as it was; move or copy both files together, since a world without its `.view` opens on its own |
 | `d` | Continue latest save from the ancestors screen, the World menu or the map. Opens the `--save` file when given, otherwise the newest in your saves folder. The top line shows the result |
 | `q`, the window's X | quit (and save, if started with `--save`) |
 
