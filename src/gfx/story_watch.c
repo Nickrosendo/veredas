@@ -82,10 +82,38 @@ void story_watch_draw(Ui *ui, Canvas *c, const Sim *s,
         int count = watch->children.living_count;
         if (count > 0) {
             snprintf(words, sizeof(words), "Children (%d)", count);
-            button(ui, c, left, top, width, UI_KEY_WATCH_CHILDREN,
+        } else {
+            snprintf(words, sizeof(words), "No living children");
+        }
+        /* With the toggles, Children takes what its words need, up to a
+         * third, and the two toggles share the rest. */
+        int share = width;
+        if (watch->stars) {
+            share = text_width(words) + 2 * PAD + 2;
+            if (share > width / 3) {
+                share = width / 3;
+            }
+        }
+        if (count > 0) {
+            button(ui, c, left, top, share, UI_KEY_WATCH_CHILDREN,
                    words, "living children (Y)", true);
         } else {
-            line(c, left, top + 2, width, "No living children");
+            line(c, left, top + 2, share, "No living children");
+        }
+        if (watch->stars) {
+            int at = left + share + PAD;
+            int half = (left + width - at - PAD) / 2;
+            at += button(ui, c, at, top, half, UI_KEY_FAV_STORY_ANIMAL,
+                         watch->star_animal ? "Favourite animal: on"
+                                            : "Favourite animal: off",
+                         watch->star_animal ? "remove from favourite animals (t)"
+                                            : "make it a favourite animal (t)",
+                         watch->star_animal) + PAD;
+            button(ui, c, at, top, left + width - at, UI_KEY_FAV_STORY_FAMILY,
+                   watch->star_family ? "Favourite family: on" : "Favourite family: off",
+                   watch->star_family ? "remove its family from favourites (z)"
+                                      : "make its family a favourite (z)",
+                   watch->star_family);
         }
         return;
     }

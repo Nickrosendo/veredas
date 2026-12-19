@@ -23,6 +23,9 @@ typedef struct {
     WatchChildPage children;
     WatchFavouriteResult family;
     int page, focus;
+    /* Under a Story (STORY_WATCH_CHILDREN): the favourite toggles for the
+     * Story's animal and its family, beside Children. */
+    bool stars, star_animal, star_family;
 } StoryWatchDraw;
 
 int story_watch_rows(int height);

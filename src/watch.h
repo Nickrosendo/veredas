@@ -142,4 +142,12 @@ bool watch_favourites_contains(const WatchFavourites *list, WatchFavouriteKey ke
 void watch_favourites_resolve(const Sim *s, const WatchFavourite *entries,
                               int count, WatchFavouriteResult *out);
 
+/* The living direct children of each of n parent IDs (n at most
+ * WATCH_FAVOURITE_MAX; an ID listed twice gets the same count twice), in
+ * one pass over the pool, so a
+ * list of favourites costs one pass and not one per row. counts[i] is the
+ * count watch_children(s, parents[i], ...) would give, 0 without a world. */
+void watch_children_counts(const Sim *s, const uint32_t *parents, int n,
+                           int *counts);
+
 #endif

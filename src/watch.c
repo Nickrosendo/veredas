@@ -197,3 +197,48 @@ WatchFavouriteResult watch_family(const Sim *s, uint32_t lineage)
     watch_favourites_resolve(s, &family, 1, &result);
     return result;
 }
+
+void watch_children_counts(const Sim *s, const uint32_t *parents, int n,
+                           int *counts)
+{
+    if (n < 0) {
+        n = 0;
+    } else if (n > WATCH_FAVOURITE_MAX) {
+        n = WATCH_FAVOURITE_MAX;
+    }
+    FavouriteLookup index[WATCH_FAVOURITE_MAX];
+    for (int i = 0; i < n; i++) {
+        counts[i] = 0;
+        index[i] = (FavouriteLookup){.id = parents[i], .row = i};
+    }
+    if (s == NULL || s->pool.items == NULL || n == 0) {
+        return;
+    }
+    qsort(index, (size_t)n, sizeof(*index), compare_lookup);
+    for (int i = 0; i < s->pool.capacity; i++) {
+        const Creature *c = &s->pool.items[i];
+        if (!c->alive || (c->tally.flags & TALLY_FOUNDER)) {
+            continue;
+        }
+        /* The same parent in both slots is still one child. */
+        for (int k = 0; k < 2; k++) {
+            if (k == 1 && c->tally.parents[1] == c->tally.parents[0]) {
+                break;
+            }
+            const FavouriteLookup *found = find_lookup(index, n, c->tally.parents[k]);
+            if (found == NULL) {
+                continue;
+            }
+            /* bsearch finds one of equal IDs, any of them: the sorted index
+             * keeps them side by side, so walk back to the first and count
+             * the child on every row that asked about this parent. */
+            const FavouriteLookup *at = found;
+            while (at > index && (at - 1)->id == found->id) {
+                at--;
+            }
+            for (; at < index + n && at->id == found->id; at++) {
+                counts[at->row]++;
+            }
+        }
+    }
+}

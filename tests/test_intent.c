@@ -244,6 +244,25 @@ static void test_world_unchanged(void)
     sim_free(&b);
 }
 
+/* A fed creature moving about: before any tick is noted (a loaded world
+ * before its first tick) the line says only that it moves; once the history
+ * holds a few steps about one place, it is wandering. */
+static void test_wandering_needs_history(void)
+{
+    Sim sim;
+    make_sim(&sim);
+    int s = spawn_at(&sim, 10, 10);
+    Creature *c = &sim.pool.items[s];
+    c->energy = creature_mate_needs(c, &sim.set); /* not hungry */
+    c->current.kind = ACT_MOVE;
+    CHECK(says(&sim, s, "on the move"));
+    for (int i = 0; i < INTENT_KEEP; i++) {
+        tick(&sim, s, ACT_MOVE, 10 + i % 2, 10);
+    }
+    CHECK(says(&sim, s, "wandering"));
+    sim_free(&sim);
+}
+
 int main(void)
 {
     CHECK(brain_register(&BRAIN_SCRIPT));
@@ -253,5 +272,6 @@ int main(void)
     test_eating_holds();
     test_history_is_its_own();
     test_world_unchanged();
+    test_wandering_needs_history();
     TEST_SUMMARY();
 }

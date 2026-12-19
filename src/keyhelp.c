@@ -60,6 +60,17 @@ static void buttons(const char **lines, int max, int *n)
     add(lines, max, n, "  over a button to see which");
 }
 
+/* Favourites (the attachment plan, C): the same in both modes. */
+static void favourites(const char **lines, int max, int *n)
+{
+    add(lines, max, n, "");
+    add(lines, max, n, "Favourites");
+    add(lines, max, n, "  t  z       mark the one followed (or in Story) as a");
+    add(lines, max, n, "             favourite animal, or its family; again: off");
+    add(lines, max, n, "  i          the Favourites list, also in World; there");
+    add(lines, max, n, "             arrows, 1-8, Enter, Delete removes a row");
+}
+
 /* The modes, world codes and Sandbox's tools. */
 static int changing(unsigned flags, const char **lines, int max)
 {
@@ -86,6 +97,7 @@ static int changing(unsigned flags, const char **lines, int max)
         add(lines, max, &n, "  The full game also gives traits, skips years");
         add(lines, max, &n, "  ahead, splits a world to compare, and starts");
         add(lines, max, &n, "  worlds with other rules for how bodies change.");
+        favourites(lines, max, &n);
         buttons(lines, max, &n);
         return n;
     }
@@ -99,6 +111,7 @@ static int changing(unsigned flags, const char **lines, int max)
     add(lines, max, &n, "  Tab        show the other half");
     add(lines, max, &n, "  v          the two halves side by side");
     add(lines, max, &n, "  u          a new start: animals, how bodies change");
+    favourites(lines, max, &n);
     buttons(lines, max, &n);
     return n;
 }

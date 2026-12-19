@@ -261,15 +261,17 @@ void bar_continue_draw(Ui *u, Canvas *c, int x, int y, int w,
 void bar_world_menu_draw(Ui *u, Canvas *c, int right_x, int bottom_y, bool page,
                          bool replay, bool save_available)
 {
-    /* A struct array initialised in place; page has the first three only. */
+    /* A struct array initialised in place; page has the first four only. */
     UiButton rows[] = {
         {-1, "new world", "a new world (r)", 'r', false, false, false},
         {-1, "copy code", "copy this world's code (c)", 'c', false, false, false},
         {-1, "open code", "open a world's code (o)", 'o', false, false, false},
+        {-1, "favourites", "favourite animals and families (i)", UI_KEY_FAVOURITES,
+         false, false, false},
         {-1, "save", "save (s)", 's', false, false, false},
         {-1, "quit", "quit (q)", 'q', false, false, false},
     };
-    int n = page ? 3 : 5;
+    int n = page ? 4 : 6;
     bool show_continue = !page && !replay;
     UiButton resume = continue_button(right_x - 8, save_available);
     int widest = 0;

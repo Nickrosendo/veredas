@@ -233,7 +233,8 @@ void doing_text(const Sim *s, const Creature *c, char *out, size_t size)
     IntentStep st[INTENT_KEEP];
     int n = intents_recent(&s->intents, idx, c->id, s->tick, st, INTENT_KEEP);
     int goal = intents_goal(&s->intents, idx, c->id, s->tick);
-    if (n == 0 || goal < 0) {
+    bool alone = n == 0 || goal < 0;
+    if (alone) {
         /* No history (a test's creature, the tick after a load): this tick
          * alone, as its newest step would have been kept. */
         st[0] = intent_step_now(s, idx);
@@ -331,7 +332,11 @@ void doing_text(const Sim *s, const Creature *c, char *out, size_t size)
         text = "travelling";
         break;
     case GOAL_WANDER:
-        text = "wandering";
+        /* One step cannot tell wandering about one place from travelling
+         * far: that takes the history a load or a new world has not got yet
+         * (the restore the watch study, 2026-12-19). Said plainly until the
+         * first tick gives it some. */
+        text = alone ? "on the move" : "wandering";
         break;
     case GOAL_LOOK:
         text = "looking around";

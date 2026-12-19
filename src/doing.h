@@ -28,8 +28,9 @@
  * ("grazing", "eating fruit", "feeding on a carcass", ...); after a mate;
  * moving ("walking to food" while closing on a remembered meal, "searching for
  * food" when hungry, "travelling", "wandering"); turning ("looking around");
- * resting. With no history (a test's creature, the tick after a load) the tick
- * alone decides. */
+ * resting. With no history (a test's creature, a loaded world before its
+ * first tick) the tick alone decides, and moving with no reason it can tell
+ * is "on the move": one step cannot tell wandering from travelling. */
 void doing_text(const Sim *s, const Creature *c, char *out, size_t size);
 
 #endif

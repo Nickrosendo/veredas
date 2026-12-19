@@ -169,9 +169,10 @@ static void test_world_menu(void)
     bar_world_menu_draw(&u, &c, 390, 290, false, false, true);
     ui_end(&u);
     CHECK(bar_has_key('r') && bar_has_key('c') && bar_has_key('o') &&
-          bar_has_key(UI_KEY_CONTINUE) && bar_has_key('s') && bar_has_key('q'));
-    /* Six rows, and the box's background under them first. */
-    CHECK(u.n_shown == 7);
+          bar_has_key(UI_KEY_CONTINUE) && bar_has_key('s') && bar_has_key('q') &&
+          bar_has_key(UI_KEY_FAVOURITES));
+    /* Seven rows, and the box's background under them first. */
+    CHECK(u.n_shown == 8);
     CHECK(u.shown[0].key == UI_KEY_BLOCK);
     for (int i = 0; i < u.n_shown; i++) {
         CHECK(u.shown[i].x + u.shown[i].w <= 390);
@@ -185,7 +186,8 @@ static void test_world_menu(void)
     ui_begin(&u);
     bar_world_menu_draw(&u, &c, 390, 290, true, false, true);
     ui_end(&u);
-    CHECK(bar_has_key('r') && bar_has_key('c') && bar_has_key('o'));
+    CHECK(bar_has_key('r') && bar_has_key('c') && bar_has_key('o') &&
+          bar_has_key(UI_KEY_FAVOURITES)); /* no file in it: a page has it too */
     CHECK(!bar_has_key('s') && !bar_has_key('q') && !bar_has_key(UI_KEY_CONTINUE));
     ui_begin(&u);
     bar_world_menu_draw(&u, &c, 390, 290, false, true, true);
