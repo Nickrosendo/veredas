@@ -484,5 +484,63 @@ reboxed=$(watched --load "$TMP/box.save" --frames 3 --paused) || fail "the Sandb
 printf '%s\n' "$reboxed" | grep -q '^watch .* mode sandbox .* paused 1 ' ||
     fail "the Sandbox watch came back as: $reboxed"
 
+# 15. Favourites (the attachment plan, C). t and z star the followed (or
+# Story's) animal and its family; i opens the Favourites panel, also with
+# nobody followed. The panel's rows press 3110 + row (follow), 3120 + row
+# (Children or Story) and 3130 + row (remove). Seed 3 at tick 300: the most
+# notable life (l, j) is a founder whose four children are all of other
+# families, so "y1" follows a child of another family.
+del=$(printf '\177')
+empty=$(watched --size 64x32 --seed 3 --paused --frames 20 --keys i) ||
+    fail "the empty Favourites run failed"
+plain=$(watched --size 64x32 --seed 3 --paused --frames 20) || fail "the paused control failed"
+printf '%s\n' "$empty" | grep -q '^watch .* following -1 .* stars 0$' &&
+    [ "$(sum_of "$empty")" = "$(sum_of "$plain")" ] ||
+    fail "opening an empty Favourites changed the world or followed someone: $empty"
+"$OUT/veredas-window" --size 64x32 --seed 3 --paused --frames 20 --keys i --hits |
+    grep -q '^hit .* 3100$' || fail "the empty Favourites has no close button"
+starred=$(watched --size 64x32 --seed 3 --speed 30 --frames 300 --keys "lj${esc}tz" \
+    --save "$TMP/stars.save") || fail "the starring run failed"
+parent=$(printf '%s\n' "$starred" | sed -n 's/^watch .* following \([0-9]*\) .*/\1/p')
+[ -n "$parent" ] && printf '%s\n' "$starred" | grep -q " stars 2 a$parent f[0-9]*$" ||
+    fail "t and z did not star the followed animal and its family: $starred"
+panel=$("$OUT/veredas-window" --load "$TMP/stars.save" --frames 5 --keys i --hits) ||
+    fail "the Favourites panel run failed"
+for key in 3110 3111 3130 3131 3103 3104; do
+    printf '%s\n' "$panel" | grep -q "^hit .* $key\$" ||
+        fail "the Favourites panel or the card toggles lack button $key"
+done
+# Follow the child of another family, then come back by each star; remove
+# the animal and the family stays.
+child=$(watched --load "$TMP/stars.save" --frames 12 --keys "ly1")
+back=$(watched --load "$TMP/stars.save" --frames 12 --keys "ly1~i1")
+kin=$(watched --load "$TMP/stars.save" --frames 12 --keys "ly1~i2")
+gone=$(watched --load "$TMP/stars.save" --frames 12 --keys "ly1~i${del}")
+printf '%s\n' "$child" | grep -q "^watch .* following [0-9]" &&
+    ! printf '%s\n' "$child" | grep -q "^watch .* following $parent " &&
+    printf '%s\n' "$back" | grep -q "^watch .* following $parent " &&
+    printf '%s\n' "$kin" | grep -q "^watch .* following [0-9]" &&
+    printf '%s\n' "$gone" | grep -q ' stars 1 f[0-9]*$' &&
+    ! printf '%s\n' "$gone" | grep -q "^watch .* following $parent " ||
+    fail "the stars did not lead back, or removing one lost the other: $child / $back / $kin / $gone"
+# Viewing the list while paused: no follow, no change; the world written on
+# leaving is the same bytes as without the panel (the follow log included).
+watched --load "$TMP/stars.save" --paused --frames 12 --keys "~~~" --save "$TMP/look0.save" >/dev/null &&
+    watched --load "$TMP/stars.save" --paused --frames 12 --keys "i~i" --save "$TMP/look1.save" >/dev/null &&
+    same_file "$TMP/look0.save" "$TMP/look1.save" ||
+    fail "viewing Favourites while paused changed the saved world"
+# A dead favourite keeps its row: Children or Story, and Remove, no Follow.
+"$OUT/veredas-window" --seed 6 --size 40x20 --speed 30 --frames 100 --keys "ljtz" \
+    --save "$TMP/dead.save" >/dev/null || fail "the dead favourite fixture failed"
+"$OUT/veredas-window" --load "$TMP/dead.save" --speed 120 --frames 400 \
+    --save "$TMP/dead.save" >/dev/null || fail "the run to the favourite's death failed"
+dead=$("$OUT/veredas-window" --load "$TMP/dead.save" --frames 6 --keys "${esc}~i" --hits) ||
+    fail "the dead favourite's panel failed"
+printf '%s\n' "$dead" | grep -q '^hit .* 3130$' &&
+    printf '%s\n' "$dead" | grep -q '^hit .* 3120$' &&
+    ! printf '%s\n' "$dead" | grep -q '^hit .* 3110$' &&
+    printf '%s\n' "$dead" | grep -q ' stars 2 a0 f0$' ||
+    fail "the dead favourite's row is wrong: $dead"
+
 [ $failed -eq 0 ] && echo "window_smoke: all passed"
 exit $failed

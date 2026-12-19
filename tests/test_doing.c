@@ -134,7 +134,9 @@ static void test_eat_mate_move(void)
     c->meal_known = 0;
     CHECK(says(&sim, c, "searching for food")); /* hungry */
     c->energy = creature_mate_needs(c, &sim.set);
-    CHECK(says(&sim, c, "wandering"));
+    /* No history yet (a loaded world before its first tick): one step
+     * cannot tell wandering from travelling, so the line does not guess. */
+    CHECK(says(&sim, c, "on the move"));
     c->current.kind = ACT_TURN_LEFT;
     CHECK(says(&sim, c, "looking around"));
     sim_free(&sim);

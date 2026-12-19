@@ -66,7 +66,7 @@ static void draw(World4 *t, bool sandbox)
 {
     ui_begin(&t->ui);
     card_draw(&t->ui, &t->scene, &t->canvas, CX, CY, CARD_W, CARD_H, &t->sim,
-              &t->families, &t->sim.pool.items[t->slot], 0, sandbox);
+              &t->families, &t->sim.pool.items[t->slot], 0, sandbox, NULL);
     ui_end(&t->ui);
 }
 
@@ -148,8 +148,9 @@ static void test_nothing_outside(void)
         /* Tall, and too short for all of it: either way, nothing outside. */
         int card_h = h == 0 ? CARD_H : 120;
         ui_begin(&t.ui);
+        CardStars stars = {.animal = true};
         card_draw(&t.ui, &t.scene, &t.canvas, CX, CY, CARD_W, card_h, &t.sim,
-                  &t.families, c, 0, true);
+                  &t.families, c, 0, true, &stars);
         ui_end(&t.ui);
         int outside = 0, ox = -1, oy = -1;
         for (int y = 0; y < CH; y++) {
@@ -194,7 +195,7 @@ static void test_after_death(void)
     CHECK(f == &t.sim.pool.items[t.slot]);
     if (f != NULL) {
         card_draw(&t.ui, &t.scene, &t.canvas, CX, CY, CARD_W, CARD_H, &t.sim,
-                  &t.families, f, 0, true);
+                  &t.families, f, 0, true, NULL);
     }
     ui_end(&t.ui);
     CHECK(hits_with(&t.ui, UI_KEY_LET_GO) == 1 && hits_with(&t.ui, 'g') == 1);
@@ -209,7 +210,7 @@ static void test_after_death(void)
     CHECK(!in.following);
     if (f != NULL) {
         card_draw(&t.ui, &t.scene, &t.canvas, CX, CY, CARD_W, CARD_H, &t.sim,
-                  &t.families, f, 0, true);
+                  &t.families, f, 0, true, NULL);
     }
     ui_end(&t.ui);
     CHECK(hits_with(&t.ui, 'l') == 0 && hits_with(&t.ui, UI_KEY_LET_GO) == 0 &&
@@ -228,11 +229,47 @@ static void test_after_death(void)
     teardown(&t);
 }
 
+/* The favourite toggles: a pair of buttons on the card, their words saying
+ * on or off (a state shown in words, not only by the pushed-in look), each
+ * whole inside the card, and none when the window passes no states. */
+static void test_star_toggles(void)
+{
+    World4 t;
+    if (!setup(&t)) {
+        return;
+    }
+    CardStars stars = {.animal = true, .family = false};
+    ui_begin(&t.ui);
+    card_draw(&t.ui, &t.scene, &t.canvas, CX, CY, CARD_W, CARD_H, &t.sim,
+              &t.families, &t.sim.pool.items[t.slot], 0, false, &stars);
+    ui_end(&t.ui);
+    CHECK(hits_with(&t.ui, UI_KEY_FAV_CARD_ANIMAL) == 1);
+    CHECK(hits_with(&t.ui, UI_KEY_FAV_CARD_FAMILY) == 1);
+    CHECK(hits_with(&t.ui, 'l') == 1 && hits_with(&t.ui, UI_KEY_LET_GO) == 1);
+    for (int i = 0; i < t.ui.n_shown; i++) {
+        const UiHit *h = &t.ui.shown[i];
+        CHECK(h->x >= CX && h->x + h->w <= CX + CARD_W);
+        if (h->key == UI_KEY_FAV_CARD_ANIMAL) {
+            CHECK(strcmp(h->tip, "remove from favourite animals (t)") == 0);
+        }
+        if (h->key == UI_KEY_FAV_CARD_FAMILY) {
+            CHECK(strcmp(h->tip, "make its family a favourite (z)") == 0);
+        }
+    }
+    /* The longest word fits the card without growing past it. */
+    UiButton widest = {-1, "Favourite family: off", NULL, 0, false, false, false};
+    CHECK(ui_button_width(&widest) <= CARD_W - 8);
+    draw(&t, false);
+    CHECK(hits_with(&t.ui, UI_KEY_FAV_CARD_ANIMAL) == 0);
+    teardown(&t);
+}
+
 int main(void)
 {
     CHECK(brain_register(&BRAIN_SCRIPT));
     test_buttons_by_mode();
     test_nothing_outside();
     test_after_death();
+    test_star_toggles();
     TEST_SUMMARY();
 }

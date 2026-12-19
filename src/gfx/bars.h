@@ -31,7 +31,8 @@ void bar_bottom_draw(Ui *u, Canvas *c, int y, int w, const BottomState *st);
 
 /* The world menu, opened by UI_KEY_WORLD_MENU: its right edge at right_x and
  * its bottom at bottom_y. Rows: new world 'r', copy code 'c', open code 'o',
- * Continue 'd', save 's', quit 'q'. A page has no file controls or quit.
+ * Continue 'd', favourites 'i', save 's', quit 'q'. A page has no file
+ * controls or quit.
  * Replay hides Continue. Availability only changes its appearance and tip. */
 void bar_world_menu_draw(Ui *u, Canvas *c, int right_x, int bottom_y, bool page,
                          bool replay, bool save_available);

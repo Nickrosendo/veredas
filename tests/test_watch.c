@@ -124,6 +124,22 @@ static void test_child_and_favourite_resolution(void)
     CHECK(children.children[0].id == s.pool.items[tied].id);
     CHECK(watch_children(&s, 88, NULL, 2).state == WATCH_EMPTY);
 
+    /* One pass for many parents gives each the count watch_children gives,
+     * the parent in both slots (tied) once, founders never. */
+    uint32_t parents[3] = {0, 88, 29};
+    int counts[3] = {-1, -1, -1};
+    watch_children_counts(&s, parents, 3, counts);
+    CHECK(counts[0] == 3 && counts[0] == watch_children(&s, 0, NULL, 0).living_count);
+    CHECK(counts[1] == 0);
+    CHECK(counts[2] == 2 && counts[2] == watch_children(&s, 29, NULL, 0).living_count);
+    /* An ID asked twice (an animal and a family of the same number) gets
+     * its count on both rows. */
+    uint32_t twice[2] = {29, 29};
+    watch_children_counts(&s, twice, 2, counts);
+    CHECK(counts[0] == 2 && counts[1] == 2);
+    watch_children_counts(NULL, parents, 3, counts);
+    CHECK(counts[0] == 0 && counts[2] == 0);
+
     WatchFavourites list = {0};
     CHECK(watch_favourites_add(&list, favourite(WATCH_FAMILY, 7, 0)) ==
           WATCH_FAVOURITE_ADDED);

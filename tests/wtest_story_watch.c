@@ -1,6 +1,7 @@
 #include "test.h"
 
 #include "story_watch.h"
+#include "text.h"
 
 static bool has_hit(const Ui *ui, int key)
 {
@@ -69,10 +70,54 @@ static void test_death_card_hits(void)
     canvas_free(&canvas);
 }
 
+/* Under a Story, beside Children: the two favourite toggles, whole (their
+ * words not cut) in the box's usual width, inside the box. */
+static void test_story_toggles(void)
+{
+    Canvas canvas;
+    if (!canvas_init(&canvas, 480, 64)) {
+        CHECK(false);
+        return;
+    }
+    Ui ui;
+    ui_init(&ui);
+    StoryWatchDraw watch = {
+        .kind = STORY_WATCH_CHILDREN,
+        .parent = {.present = true, .id = 3},
+        .children = {.living_count = 4},
+        .stars = true, .star_animal = true,
+    };
+    int h = story_watch_height(&watch, 64);
+    story_watch_draw(&ui, &canvas, NULL, 4, 4, STORY_WATCH_WIDTH, h, &watch);
+    ui_end(&ui);
+    CHECK(has_hit(&ui, UI_KEY_WATCH_CHILDREN));
+    /* Each button as wide as its own words: none cut with "...". */
+    int animal_w = text_width("Favourite animal: on") + 8;
+    int family_w = text_width("Favourite family: off") + 8;
+    for (int i = 0; i < ui.n_shown; i++) {
+        const UiHit *hit = &ui.shown[i];
+        CHECK(hit->x >= 4 && hit->x + hit->w <= 4 + STORY_WATCH_WIDTH);
+        if (hit->key == UI_KEY_FAV_STORY_ANIMAL) {
+            CHECK(hit->w == animal_w);
+        }
+        if (hit->key == UI_KEY_FAV_STORY_FAMILY) {
+            CHECK(hit->w == family_w);
+        }
+    }
+    CHECK(has_hit(&ui, UI_KEY_FAV_STORY_ANIMAL) && has_hit(&ui, UI_KEY_FAV_STORY_FAMILY));
+    ui_begin(&ui);
+    watch.stars = false;
+    story_watch_draw(&ui, &canvas, NULL, 4, 4, STORY_WATCH_WIDTH, h, &watch);
+    ui_end(&ui);
+    CHECK(!has_hit(&ui, UI_KEY_FAV_STORY_ANIMAL));
+    canvas_free(&canvas);
+}
+
 int main(void)
 {
     CHECK(story_watch_rows(48) == 1);
     CHECK(story_watch_rows(600) == STORY_CHILD_ROWS);
     test_death_card_hits();
+    test_story_toggles();
     TEST_SUMMARY();
 }

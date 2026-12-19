@@ -27,6 +27,7 @@
 #include "levels.h"
 #include "lifepage.h"
 #include "story_watch.h"
+#include "favourites.h"
 #include "lookahead.h"
 #include "lookthread.h"
 #include "tickthread.h"
@@ -112,6 +113,9 @@ enum { UNTIL_NONE, UNTIL_POUNCE, UNTIL_GIANT, UNTIL_FIGHT, UNTIL_SEA_FIGHT,
 #define WINDOW_H 720
 /* A press that moves further than this, in pixels, is a drag, not a click. */
 #define CLICK_SLOP 4
+/* The Favourites panel reads its rows again at most this often while the
+ * world moves: a pool pass or two, not one a frame. */
+#define FAV_REFRESH_MS 250
 #ifdef VEREDAS_DEMO
 /* The browser demo's smaller map: its peak population (1,400-2,300 over 15
  * years, seeds 1-4) stays well inside the demo's pool of 3,000, where the full
@@ -313,6 +317,19 @@ typedef struct {
     WatchFavouriteResult family_cache;
     StoryWatchDraw shown_watch;
     WatchAnimalId pressed_parent, pressed_child;
+    /* The Favourites panel (favourites.h): open or not, its page and the row
+     * Enter acts on, and what the last frame drew of it (shown_fav), which a
+     * button press checks against. The panel stays open, hidden, while a
+     * Story opened from it is up, so Esc comes back to the same page.
+     * fav_rows: every favourite resolved in list order, read again at most
+     * every FAV_REFRESH_MS of a moving world (or at once, fav_valid false). */
+    bool favourites_open;
+    int fav_page, fav_focus;
+    FavPanelDraw shown_fav;
+    FavRow fav_rows[WATCH_FAVOURITE_MAX];
+    int fav_rows_n;
+    bool fav_valid;
+    uint64_t fav_tick, fav_ms;
     LifePage page;     /* the L page, drawn over the world while open */
     /* The followed animal's story, kept while it lives and read once a tick,
      * so a death the chronicle never recorded still opens a story. */
@@ -752,6 +769,11 @@ static void player_select(App *a, int slot, bool cut)
     }
     clear_death(a);
     a->look_now = false;
+    /* A deliberate follow is the end of choosing: the Favourites panel,
+     * waiting behind a Story opened from it, does not come back over the
+     * animal now followed. */
+    a->favourites_open = false;
+    a->fav_focus = 0;
     if (cut) {
         a->levels.cut_next = true;
         a->levels.cut_level = -1;
@@ -835,6 +857,9 @@ static void forget_old_world(App *a)
     reset_watch_ui(a);
     a->favourites = (WatchFavourites){0};
     a->other_favourites = (WatchFavourites){0};
+    a->favourites_open = false;
+    a->fav_page = a->fav_focus = 0;
+    a->fav_valid = false;
     a->look_now = false;
     notices_reset(&a->notices);
     a->notices_open = false;
@@ -1249,6 +1274,7 @@ static bool apply_view(App *a, const WatchViewSnapshot *v)
     a->camera.level = levels_built(v->level) ? v->level : LEVEL_SURFACE;
     camera_centre_on(&a->camera, v->cx, v->cy);
     a->favourites = v->favourites;
+    a->fav_valid = false; /* the panel reads the restored stars afresh */
     restore_selection(a, v);
     /* A pending death saved with its card or link showing comes back as the
      * same decision. A selection found gone above has made one already. */
@@ -1721,6 +1747,398 @@ static bool watch_key(App *a, int key)
     }
 }
 
+/* ---- Favourites (the attachment plan, C) ------------------------------ */
+
+/* Whether the Favourites panel is on screen and takes its keys: open, and
+ * nothing in front of it. A Story opened from it hides it until closed. */
+static bool fav_active(const App *a)
+{
+    return a->favourites_open && !a->page.open && !manual_death(a) &&
+           !a->prelude.active && !a->keys_open && !a->lab_open && !a->compare_open &&
+           !a->world_menu_open && a->sandbox.menu == SANDBOX_MENU_NONE &&
+           !sandbox_skipping(&a->sandbox);
+}
+
+/* The rows read again at the next draw: after a change to the list, a new
+ * world or a stale button. */
+static void fav_refresh(App *a)
+{
+    a->fav_valid = false;
+}
+
+static void fav_close(App *a)
+{
+    a->favourites_open = false;
+    a->fav_focus = 0;
+}
+
+/* i, or the World menu's row: opens the panel over the map, closing the
+ * pages it would cover. It moves no camera and follows nobody. */
+static void fav_toggle_panel(App *a)
+{
+    if (a->favourites_open && fav_active(a)) {
+        fav_close(a);
+        return;
+    }
+    if (manual_death(a)) {
+        say(a, "choose a child or return to the world first", NOTICE_FRAMES);
+        return;
+    }
+    a->favourites_open = true;
+    close_story(a);
+    a->notices_open = a->keys_open = a->lab_open = a->compare_open = false;
+    a->world_menu_open = false;
+    fav_refresh(a);
+}
+
+/* Every favourite resolved in list order, at most every FAV_REFRESH_MS of a
+ * moving world. Two passes over the pool for the whole list. */
+static void fav_read(App *a)
+{
+    const Sim *s = screen_world(a);
+    uint64_t now = platform_now_ms();
+    if (a->fav_valid && (s->tick == a->fav_tick || now - a->fav_ms < FAV_REFRESH_MS)) {
+        return;
+    }
+    int order[WATCH_FAVOURITE_MAX];
+    int n = fav_order(&a->favourites, order);
+    WatchFavourite entries[WATCH_FAVOURITE_MAX];
+    WatchFavouriteResult results[WATCH_FAVOURITE_MAX];
+    /* fav_order puts the animals first: their IDs are the parents asked
+     * about, the first `animals` rows. A family has no children of its own. */
+    uint32_t parents[WATCH_FAVOURITE_MAX];
+    int counts[WATCH_FAVOURITE_MAX];
+    int animals = 0;
+    for (int i = 0; i < n; i++) {
+        entries[i] = a->favourites.entries[order[i]];
+        if (entries[i].key.kind == WATCH_ANIMAL) {
+            parents[animals++] = entries[i].key.id;
+        }
+    }
+    watch_favourites_resolve(s, entries, n, results);
+    watch_children_counts(s, parents, animals, counts);
+    for (int i = 0; i < n; i++) {
+        a->fav_rows[i] = (FavRow){
+            .entry = entries[i],
+            .result = results[i],
+            .children = i < animals ? counts[i] : 0,
+        };
+    }
+    a->fav_rows_n = n;
+    a->fav_valid = true;
+    a->fav_tick = s->tick;
+    a->fav_ms = now;
+}
+
+/* Adds or removes one favourite, saying which, so the change is never
+ * silent: a full list says how to make room, and a removal never stops the
+ * follow under way. */
+static void star_toggle(App *a, WatchFavouriteKind kind, uint32_t id, uint32_t lineage)
+{
+    WatchFavouriteKey key = {kind, id};
+    char name[16], line[128];
+    name_from_id(id, name, sizeof(name));
+    if (watch_favourites_remove(&a->favourites, key)) {
+        snprintf(line, sizeof(line), kind == WATCH_FAMILY
+                     ? "the %s family is no longer a favourite"
+                     : "%s is no longer a favourite animal", name);
+    } else {
+        WatchAddResult added = watch_favourites_add(
+            &a->favourites, (WatchFavourite){.key = key, .last_lineage = lineage});
+        if (added == WATCH_FAVOURITE_FULL) {
+            snprintf(line, sizeof(line), "Favourites are full (%d). Remove a "
+                     "favourite to add another (i)", WATCH_FAVOURITE_MAX);
+        } else {
+            snprintf(line, sizeof(line), kind == WATCH_FAMILY
+                         ? "the %s family is a favourite: i lists them"
+                         : "%s is a favourite animal: i lists them", name);
+        }
+    }
+    say(a, line, 2 * NOTICE_FRAMES);
+    fav_refresh(a);
+}
+
+/* t and z: about the open Story's animal, else the followed one, else the
+ * death being decided. False when there is nobody. */
+static bool star_subject(const App *a, uint32_t *id, uint32_t *lineage, bool *known)
+{
+    *known = true;
+    if (a->page.open) {
+        *id = a->page.id;
+        *lineage = a->page.lineage;
+        *known = a->page.known;
+        return true;
+    }
+    const Creature *followed = inspect_creature(&a->inspect, screen_world(a));
+    if (followed != NULL) {
+        *id = followed->id;
+        *lineage = followed->lineage;
+        return true;
+    }
+    if (a->death.subject.animal.present) {
+        *id = a->death.subject.animal.id;
+        *lineage = a->death.subject.last_lineage;
+        return true;
+    }
+    return false;
+}
+
+static void star_key(App *a, WatchFavouriteKind kind)
+{
+    uint32_t id = 0, lineage = 0;
+    bool known;
+    if (!star_subject(a, &id, &lineage, &known)) {
+        say(a, "follow an animal or open a Story first, then t or z marks a favourite",
+            2 * NOTICE_FRAMES);
+        return;
+    }
+    if (kind == WATCH_FAMILY && !known) {
+        say(a, "nothing is known of this animal's family", NOTICE_FRAMES);
+        return;
+    }
+    star_toggle(a, kind, kind == WATCH_FAMILY ? lineage : id, lineage);
+}
+
+/* The card's toggles are about the followed animal, the Story's about the
+ * Story's animal, whatever else is open. */
+static void star_button(App *a, int key)
+{
+    WatchFavouriteKind kind = key == UI_KEY_FAV_CARD_FAMILY || key == UI_KEY_FAV_STORY_FAMILY
+                                  ? WATCH_FAMILY : WATCH_ANIMAL;
+    uint32_t id, lineage;
+    if (key == UI_KEY_FAV_CARD_ANIMAL || key == UI_KEY_FAV_CARD_FAMILY) {
+        const Creature *followed = inspect_creature(&a->inspect, screen_world(a));
+        if (followed == NULL) {
+            return;
+        }
+        id = followed->id;
+        lineage = followed->lineage;
+    } else {
+        if (!a->page.open || !a->page.known) {
+            return;
+        }
+        id = a->page.id;
+        lineage = a->page.lineage;
+    }
+    star_toggle(a, kind, kind == WATCH_FAMILY ? lineage : id, lineage);
+}
+
+/* A drawn row, if row is on the page the last frame showed. */
+static const FavRow *fav_shown_row(const App *a, int row)
+{
+    return row >= 0 && row < a->shown_fav.count ? &a->shown_fav.rows[row] : NULL;
+}
+
+/* Follow: the animal the row named when drawn, if it still lives (and, for
+ * a family, is still of it). Otherwise the rows are read again and the
+ * player chooses again: never whoever took the old slot. */
+static void fav_follow(App *a, const FavRow *row)
+{
+    if (!fav_row_can_follow(row)) {
+        return;
+    }
+    const Sim *s = screen_world(a);
+    int slot = life_find_slot(s, row->result.target_id);
+    if (slot < 0 || (row->entry.key.kind == WATCH_FAMILY &&
+                     s->pool.items[slot].lineage != row->entry.key.id)) {
+        char name[16], line[96];
+        name_from_id(row->result.target_id, name, sizeof(name));
+        snprintf(line, sizeof(line), "%s is no longer there. The list is updated: "
+                 "choose again", name);
+        say(a, line, 2 * NOTICE_FRAMES);
+        fav_refresh(a);
+        return;
+    }
+    player_select(a, slot, true); /* closes the panel */
+}
+
+/* Children or Story: the animal's Story, from its living body, the
+ * chronicle or the copy kept while it was followed, with its children's
+ * list open when it has living children. The panel waits behind it. */
+static void fav_open(App *a, const FavRow *row)
+{
+    if (!fav_row_can_open(row)) {
+        return;
+    }
+    close_children(a);
+    life_page_open_kept(&a->page, &a->kept_story, screen_world(a), row->entry.key.id);
+    if (row->children > 0) {
+        a->children_open = true;
+    }
+}
+
+static void fav_remove(App *a, const FavRow *row)
+{
+    WatchFavouriteKey key = row->entry.key;
+    if (!watch_favourites_remove(&a->favourites, key)) {
+        return;
+    }
+    char name[16], line[96];
+    name_from_id(key.id, name, sizeof(name));
+    snprintf(line, sizeof(line), key.kind == WATCH_FAMILY
+                 ? "removed the %s family from favourites"
+                 : "removed %s from favourites", name);
+    say(a, line, 2 * NOTICE_FRAMES);
+    fav_refresh(a);
+}
+
+/* A row's first button: Follow when someone lives to follow, else its
+ * Children or Story. */
+static void fav_primary(App *a, const FavRow *row)
+{
+    if (fav_row_can_follow(row)) {
+        fav_follow(a, row);
+    } else if (fav_row_can_open(row)) {
+        fav_open(a, row);
+    } else {
+        say(a, "nobody of it lives to follow: Remove takes it off the list",
+            2 * NOTICE_FRAMES);
+    }
+}
+
+/* A press on one of the panel's buttons, checked against what was drawn. */
+static bool fav_action(App *a, int key)
+{
+    if (key < UI_KEY_FAV_CLOSE || key >= UI_KEY_FAV_REMOVE_FIRST + FAV_ROWS_MAX) {
+        return false;
+    }
+    if (key == UI_KEY_FAV_CARD_ANIMAL || key == UI_KEY_FAV_CARD_FAMILY ||
+        key == UI_KEY_FAV_STORY_ANIMAL || key == UI_KEY_FAV_STORY_FAMILY) {
+        star_button(a, key);
+        return true;
+    }
+    if (!fav_active(a)) {
+        return true; /* a button no longer shown: nothing */
+    }
+    const FavPanelDraw *shown = &a->shown_fav;
+    switch (key) {
+    case UI_KEY_FAV_CLOSE:
+        fav_close(a);
+        return true;
+    case UI_KEY_FAV_PREV:
+    case UI_KEY_FAV_NEXT:
+        if (a->fav_page == shown->page &&
+            (key == UI_KEY_FAV_NEXT ? shown->page < shown->pages - 1 : shown->page > 0)) {
+            a->fav_page += key == UI_KEY_FAV_NEXT ? 1 : -1;
+            a->fav_focus = 0;
+        }
+        return true;
+    default:
+        break;
+    }
+    const FavRow *row = NULL;
+    if (key >= UI_KEY_FAV_REMOVE_FIRST) {
+        if ((row = fav_shown_row(a, key - UI_KEY_FAV_REMOVE_FIRST)) != NULL) {
+            fav_remove(a, row);
+        }
+    } else if (key >= UI_KEY_FAV_OPEN_FIRST) {
+        if ((row = fav_shown_row(a, key - UI_KEY_FAV_OPEN_FIRST)) != NULL) {
+            fav_open(a, row);
+        }
+    } else if (key >= UI_KEY_FAV_FOLLOW_FIRST) {
+        if ((row = fav_shown_row(a, key - UI_KEY_FAV_FOLLOW_FIRST)) != NULL) {
+            fav_follow(a, row);
+        }
+    }
+    return true;
+}
+
+/* The panel's keys while it is up: arrows choose a row or a page, 1-8 and
+ * Enter act on a row, Delete or Backspace removes the chosen row, Esc and
+ * i close. Another page's key (e, b, ?) closes it and goes on to open that
+ * page. Every other key keeps its meaning: space, + and -, t and z. */
+static bool fav_key(App *a, int key)
+{
+    if (!fav_active(a)) {
+        return false;
+    }
+    const FavPanelDraw *shown = &a->shown_fav;
+    switch (key) {
+    case KEY_ESCAPE:
+    case 'i': case 'I':
+        fav_close(a);
+        return true;
+    case 'e': case 'E': case 'b': case 'B': case '/': case '?': case 'h': case 'H':
+    case 'v': case 'V':
+        fav_close(a);
+        return false;
+    case KEY_UP: case KEY_DOWN: {
+        int focus = a->fav_focus + (key == KEY_DOWN ? 1 : -1);
+        if (focus >= 0 && focus < shown->count) {
+            a->fav_focus = focus;
+        }
+        return true;
+    }
+    case KEY_LEFT: case KEY_RIGHT:
+        fav_action(a, key == KEY_RIGHT ? UI_KEY_FAV_NEXT : UI_KEY_FAV_PREV);
+        return true;
+    case '\r':
+        if (fav_shown_row(a, a->fav_focus) != NULL) {
+            fav_primary(a, fav_shown_row(a, a->fav_focus));
+        }
+        return true;
+    case '\b': case 127: /* Backspace and Delete */
+        if (fav_shown_row(a, a->fav_focus) != NULL) {
+            fav_remove(a, fav_shown_row(a, a->fav_focus));
+        }
+        return true;
+    default:
+        if (key >= '1' && key < '1' + FAV_ROWS_MAX) {
+            const FavRow *row = fav_shown_row(a, key - '1');
+            if (row != NULL) {
+                fav_primary(a, row);
+            }
+            return true;
+        }
+        return false;
+    }
+}
+
+/* The panel over the map, at the Story's place, as wide as fits up to
+ * FAV_PANEL_WIDTH: its page and focus kept in range of a list that may
+ * have shrunk since. */
+static void draw_favourites(App *a)
+{
+    if (!fav_active(a)) {
+        return;
+    }
+    const Layout *l = &a->layout;
+    int x = l->view_x + FONT_W, y = l->view_y + FONT_H / 2;
+    int w = l->view_w - 2 * FONT_W, available = l->view_h - FONT_H;
+    if (w > FAV_PANEL_WIDTH) {
+        w = FAV_PANEL_WIDTH;
+    }
+    fav_read(a);
+    FavPanelDraw d = {0};
+    d.total = a->fav_rows_n;
+    for (int i = 0; i < d.total; i++) {
+        d.animals += a->fav_rows[i].entry.key.kind == WATCH_ANIMAL;
+    }
+    d.families = d.total - d.animals;
+    int rows = fav_panel_rows(available);
+    /* Whole pages: (total + rows - 1) / rows rounds up in integers. */
+    d.pages = d.total == 0 ? 1 : (d.total + rows - 1) / rows;
+    if (a->fav_page >= d.pages) {
+        a->fav_page = d.pages - 1;
+    }
+    if (a->fav_page < 0) {
+        a->fav_page = 0;
+    }
+    d.page = a->fav_page;
+    d.first = d.page * rows;
+    d.count = d.total - d.first < rows ? d.total - d.first : rows;
+    if (a->fav_focus >= d.count) {
+        a->fav_focus = d.count > 0 ? d.count - 1 : 0;
+    }
+    d.focus = a->fav_focus;
+    for (int r = 0; r < d.count; r++) {
+        d.rows[r] = a->fav_rows[d.first + r];
+    }
+    int h = fav_panel_height(&d, available);
+    fav_panel_draw(&a->ui, &a->canvas, x, y, w, h, &d);
+    a->shown_fav = d;
+}
+
 /* The e list's box: where draw_notices puts it, and where a click finds a row.
  * Returns the number of rows, 0 when there is nothing to show or no room. */
 static int notice_box(const App *a, int *x, int *y, int *w, int *h)
@@ -1774,6 +2192,7 @@ static void switch_branch(App *a)
     WatchFavourites stars = a->favourites;
     a->favourites = a->other_favourites;
     a->other_favourites = stars;
+    a->fav_valid = false;
     say(a, a->branches.shown == 0 ? "branch A" : "branch B", NOTICE_FRAMES);
 }
 
@@ -1837,6 +2256,8 @@ static bool screen_key(const App *a, int key)
     case 'y': case 'Y': case '\r':
     case '/': case '?': case 'h': case 'H': case 'p': case 'P':
     case 'f': case 'F': case 'a': case 'A': case KEY_ESCAPE:
+    /* The favourites are the window's, never the world's. */
+    case 'i': case 'I': case 't': case 'T': case 'z': case 'Z': case '\b': case 127:
     case '1': case '2': case '3': case '4': case '5': case '6':
     case '7': case '8': case '9':
         return true;
@@ -1883,6 +2304,10 @@ static void handle_key(App *a, int key)
         (!resume || a->prelude.replay)) {
         app_prelude_stop(&a->prelude);
         a->notice[0] = '\0';
+        a->redraw = true;
+        return;
+    }
+    if (fav_key(a, key)) {
         a->redraw = true;
         return;
     }
@@ -2059,6 +2484,18 @@ static void handle_key(App *a, int key)
     case 'H':
         a->keys_open = !a->keys_open;
         break;
+    case 'i':
+    case 'I':
+        fav_toggle_panel(a);
+        break;
+    case 't':
+    case 'T':
+        star_key(a, WATCH_ANIMAL);
+        break;
+    case 'z':
+    case 'Z':
+        star_key(a, WATCH_FAMILY);
+        break;
     case 'p':
     case 'P':
         if (a->lab_open) {
@@ -2137,7 +2574,7 @@ static void press_button(App *a, int key)
     /* Every other button reads or changes the world (following someone from
      * the panel), or is a key, which handle_key would take it back for. */
     take_world(a);
-    if (watch_action(a, key)) {
+    if (fav_action(a, key) || watch_action(a, key)) {
         return;
     }
     switch (key) {
@@ -2445,9 +2882,15 @@ static void draw_panel(App *a, const Creature *followed)
                            PALETTE_TEXT_BACKGROUND.b));
     if (followed != NULL) {
         /* While following, the panel is that animal's card. */
+        CardStars stars = {
+            .animal = watch_favourites_contains(
+                &a->favourites, (WatchFavouriteKey){WATCH_ANIMAL, followed->id}),
+            .family = watch_favourites_contains(
+                &a->favourites, (WatchFavouriteKey){WATCH_FAMILY, followed->lineage}),
+        };
         card_draw(&a->ui, &a->scene, &a->canvas, l->panel_x, l->panel_y,
                   SCENE_PANEL_W, l->view_h, screen_world(a), &a->families, followed,
-                  a->body_ms, a->sandbox.on);
+                  a->body_ms, a->sandbox.on, &stars);
         return;
     }
     cells_canvas_set(&a->canvas, l->panel_x, l->panel_y);
@@ -2571,6 +3014,13 @@ static void draw_watch(App *a)
     }
     if (watch.kind == STORY_WATCH_DEATH) {
         watch.family = a->family_cache;
+    }
+    if (watch.kind == STORY_WATCH_CHILDREN && a->page.known) {
+        watch.stars = true;
+        watch.star_animal = watch_favourites_contains(
+            &a->favourites, (WatchFavouriteKey){WATCH_ANIMAL, a->page.id});
+        watch.star_family = watch_favourites_contains(
+            &a->favourites, (WatchFavouriteKey){WATCH_FAMILY, a->page.lineage});
     }
     watch.status = status;
     watch.heading = a->death_caption;
@@ -3369,6 +3819,7 @@ static void draw_frame(App *a, float fraction)
      * click is tested against, so a click lands on what was last shown. */
     ui_begin(&a->ui);
     a->shown_watch = (StoryWatchDraw){0};
+    a->shown_fav = (FavPanelDraw){0};
     /* Nobody is followed while the world is on the ancestors' thread: it is
      * given only then (prelude_frame). */
     const Creature *followed = world_away(a) ? NULL : update_following(a, fraction);
@@ -3441,6 +3892,7 @@ static void draw_frame(App *a, float fraction)
     draw_sandbox(a);
     draw_notices(a);
     draw_compare(a);
+    draw_favourites(a);
     draw_keys(a);
     /* After the world: a body near the edge may have been drawn over these. */
     draw_title(a, followed);

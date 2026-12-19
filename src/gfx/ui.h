@@ -66,6 +66,26 @@ enum {
     UI_KEY_WATCH_CHILD_FIRST = 3050
 };
 
+/* Favourites (the attachment plan, C): the card's and the Story's two
+ * toggles, and the Favourites panel's buttons. A row's three buttons are
+ * its row on the page added to a FIRST value: 3110 follows the first row,
+ * 3121 opens the second row's Children or Story, 3132 removes the third.
+ * FAV_ROWS_MAX (favourites.h) rows at most, so each range has room. */
+enum {
+    UI_KEY_FAV_CLOSE = 3100,
+    UI_KEY_FAV_PREV,
+    UI_KEY_FAV_NEXT,
+    UI_KEY_FAV_CARD_ANIMAL,
+    UI_KEY_FAV_CARD_FAMILY,
+    UI_KEY_FAV_STORY_ANIMAL,
+    UI_KEY_FAV_STORY_FAMILY,
+    UI_KEY_FAV_FOLLOW_FIRST = 3110,
+    UI_KEY_FAV_OPEN_FIRST = 3120,
+    UI_KEY_FAV_REMOVE_FIRST = 3130
+};
+/* The keyboard's: the panel, a favourite animal, a favourite family. */
+enum { UI_KEY_FAVOURITES = 'i', UI_KEY_STAR_ANIMAL = 't', UI_KEY_STAR_FAMILY = 'z' };
+
 #define UI_MAX_HITS 160
 #define UI_TIP_LEN 48
 #define UI_BAR_H 24     /* a bar of buttons, the top line too */

@@ -50,7 +50,7 @@ static void test_desktop_lists_every_key(void)
     const char *keys[] = {"space", "+ -", "[ ] wheel", "arrows", "f", "r", "click",
                           "Esc", "l", "e", "j", "b", "a", "? or h", "s  d  q", "m",
                           "c", "o", "w", "g", "k", "x", "Tab", "v", "u", "F3",
-                          "< >"};
+                          "< >", "t  z", "i"};
     for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
         if (!lists_key(all, n, keys[i])) {
             fprintf(stderr, "  key list misses \"%s\"\n", keys[i]);
@@ -72,6 +72,8 @@ static void test_demo_and_page_leave_out(void)
     CHECK(!lists_key(all, n, "u"));
     CHECK(!lists_key(all, n, "v"));
     CHECK(!lists_key(all, n, "s  d  q"));
+    /* Favourites write no file: the page and the demo have them too. */
+    CHECK(lists_key(all, n, "t  z") && lists_key(all, n, "i"));
 }
 
 int main(void)

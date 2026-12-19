@@ -203,6 +203,25 @@ static void draw_buttons(Ui *u, Canvas *c, int x, int y, int w, bool sandbox)
     }
 }
 
+/* The two favourite toggles, one a row, the card's width: words say the
+ * state, not only the pushed-in look. */
+static void draw_stars(Ui *u, Canvas *c, int x, int y, int w, const CardStars *stars)
+{
+    UiButton b[2] = {
+        {-1, stars->animal ? "Favourite animal: on" : "Favourite animal: off",
+         stars->animal ? "remove from favourite animals (t)"
+                       : "make it a favourite animal (t)",
+         UI_KEY_FAV_CARD_ANIMAL, false, stars->animal, false},
+        {-1, stars->family ? "Favourite family: on" : "Favourite family: off",
+         stars->family ? "remove its family from favourites (z)"
+                       : "make its family a favourite (z)",
+         UI_KEY_FAV_CARD_FAMILY, false, stars->family, false},
+    };
+    for (int k = 0; k < 2; k++) {
+        ui_button_sized(u, c, x + PAD, y + k * (UI_BUTTON_H + 2), w - 2 * PAD, &b[k]);
+    }
+}
+
 /* How many of its newest events the card lists under "lately". */
 #define CARD_LATELY 3
 
@@ -239,7 +258,7 @@ static int draw_lately(Canvas *c, int x, int y, int w, int bottom, const Sim *s,
 
 void card_draw(Ui *u, Scene *sc, Canvas *c, int x, int y, int w, int h,
                const Sim *s, const Families *f, const Creature *followed,
-               uint64_t body_ms, bool sandbox)
+               uint64_t body_ms, bool sandbox, const CardStars *stars)
 {
     /* A dead body's slot keeps its old contents until a newborn takes it
      * (pool_kill): drawn, it would show a card for an animal that is gone,
@@ -250,6 +269,17 @@ void card_draw(Ui *u, Scene *sc, Canvas *c, int x, int y, int w, int h,
     /* Room is kept for the buttons at the bottom; everything else must end
      * above that. They are drawn right under the last part that fit. */
     int lowest_buttons_y = y + h - UI_BUTTON_H - 2;
+    /* The toggles' two rows sit above the others, when the card is tall
+     * enough to keep its picture, name and what it is doing too: those
+     * matter more, and t and z work without the buttons. */
+    int stars_h = 2 * (UI_BUTTON_H + 2);
+    if (stars != NULL && h < SCENE_ENLARGED_H + 2 * LINE_H + (2 * TEXT_H + 10) +
+                                 stars_h + UI_BUTTON_H + 10) {
+        stars = NULL;
+    }
+    if (stars != NULL) {
+        lowest_buttons_y -= stars_h;
+    }
     int bottom = lowest_buttons_y - 2;
     int at = y + 2;
     if (fits(at, SCENE_ENLARGED_H + 2 + 2 * LINE_H, bottom)) {
@@ -274,6 +304,10 @@ void card_draw(Ui *u, Scene *sc, Canvas *c, int x, int y, int w, int h,
     }
     int buttons_y = at + 2 < lowest_buttons_y ? at + 2 : lowest_buttons_y;
     if (buttons_y >= y) {
+        if (stars != NULL) {
+            draw_stars(u, c, x, buttons_y, w, stars);
+            buttons_y += stars_h;
+        }
         draw_buttons(u, c, x, buttons_y, w, sandbox);
     }
 }
