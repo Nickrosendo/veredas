@@ -388,6 +388,64 @@ def facing_head(inks, w, h):
     return cx, top if skull is None else skull
 
 
+# Seen from the front, a head held low in front of a shell (the armadillo's
+# since its low front picture, 2026-12-18) is not the figure's top: the top is
+# the shell. For these the head is found from its own pixels: the face's pale
+# inks (light, high, belly; the shell has none) in one touching group near
+# the middle, its top row the skull's (2026-12-19).
+FACING_HEAD_LOW = {"south": {"armadillo"}}
+FACE_INKS = (LIGHT, HIGH, BELLY)
+
+
+def face_group(inks, w, h):
+    """The largest touching group of face inks whose middle column is within
+    a quarter of the width of the frame's middle, as a list of (x, y), or []
+    when there is none."""
+    seen = set()
+    best = []
+    for y0 in range(h):
+        for x0 in range(w):
+            if (x0, y0) in seen or inks[y0 * w + x0] not in FACE_INKS:
+                continue
+            group = []
+            todo = [(x0, y0)]
+            seen.add((x0, y0))
+            while todo:
+                x, y = todo.pop()
+                group.append((x, y))
+                for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                    if (0 <= nx < w and 0 <= ny < h and (nx, ny) not in seen and
+                            inks[ny * w + nx] in FACE_INKS):
+                        seen.add((nx, ny))
+                        todo.append((nx, ny))
+            xs = sorted(x for x, _ in group)
+            if abs(xs[len(xs) // 2] - w / 2.0) <= w / 4.0 and len(group) > len(best):
+                best = group
+    return best
+
+
+def facing_head_low(inks, w, h):
+    """facing_head for a head held low in front of a shell, seen from the
+    front: (the face's median column, the face's top row), or None when no
+    face is found (the caller then keeps the top of the figure)."""
+    group = face_group(inks, w, h)
+    if not group:
+        return None
+    xs = sorted(x for x, _ in group)
+    return xs[len(xs) // 2], min(y for _, y in group)
+
+
+def facing_head_of(inks, w, h, species, way):
+    """The head of a back or front frame for this species and way: the
+    figure's top (facing_head), or for FACING_HEAD_LOW the face found from
+    its own pixels."""
+    if species in FACING_HEAD_LOW.get(way, ()):
+        found = facing_head_low(inks, w, h)
+        if found is not None:
+            return found
+    return facing_head(inks, w, h)
+
+
 def row_run(inks, w, y, x):
     """The body pixels touching one another along row y through column x, as
     (first, last), or None when (x, y) is empty: the trunk at that row, a
@@ -496,7 +554,9 @@ def facing_horn(inks, w, h, species, way, size="full", head=None):
     tip and on to the size's share of the side horn's length, so the old one
     sits inside the new, as on the side. Any other gets one, straight up from
     the middle of the skull: from behind its base is the skull's top, from
-    the front two pixels lower, on the forehead between the eyes. Only
+    the front two pixels lower, on the forehead between the eyes (a head
+    held low in front of a shell, FACING_HEAD_LOW, found from the face's
+    own pixels, facing_head_of). Only
     FACING_HORN_SHOWN of its length shows: it points forward. head, when
     given, is (middle column, skull's top) as facing_follow found it, for a
     frame whose head is lowered; a head it lost (hidden behind the body)
@@ -506,7 +566,7 @@ def facing_horn(inks, w, h, species, way, size="full", head=None):
     entry = HORN[species]
     full = entry[3] if len(entry) == 4 else HORN_LEN
     length = max(3, int(round(full * SIZES[size]["horn"])))
-    cx, skull = facing_head(inks, w, h) if head is None else head
+    cx, skull = facing_head_of(inks, w, h, species, way) if head is None else head
     if len(entry) == 4:
         out = {}
         for side in (-1, 1):
@@ -558,7 +618,7 @@ def facing_follow(ref, rw, rh, inks, w, h, ox, oy, species, way):
     lo, hi = FACING_TRUNK[way].get(species, FACING_TRUNK_DEFAULT[way])
     ty0 = int(round(rh * lo))
     ty1 = min(rh - 1, int(round(rh * hi)))
-    rcx, rskull = facing_head(ref, rw, rh)
+    rcx, rskull = facing_head_of(ref, rw, rh, species, way)
     band = [(x, y) for y in range(ty0, ty1 + 1) for x in range(rw) if ref[y * rw + x] != NONE]
 
     def trunk_fit(dx, dy):
@@ -578,6 +638,10 @@ def facing_follow(ref, rw, rh, inks, w, h, ox, oy, species, way):
     # The head's picture: the skull's top and a few rows below it, and
     # whatever stands above (ears, horns), round the middle column.
     top = next((y for y in range(rh) if any(ref[y * rw + x] != NONE for x in range(rw))), 0)
+    if species in FACING_HEAD_LOW.get(way, ()):
+        # a low head's picture starts just above the face (its ears), not
+        # at the shell's top
+        top = max(top, rskull - FOLLOW_HEAD_BELOW)
     cells = [(x, y, ref[y * rw + x])
              for y in range(top, min(rh, rskull + FOLLOW_HEAD_BELOW + 1))
              for x in range(rcx - FOLLOW_HEAD_SIDE, rcx + FOLLOW_HEAD_SIDE + 1)
