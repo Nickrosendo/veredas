@@ -66,7 +66,7 @@ static void draw(World4 *t, bool sandbox)
 {
     ui_begin(&t->ui);
     card_draw(&t->ui, &t->scene, &t->canvas, CX, CY, CARD_W, CARD_H, &t->sim,
-              &t->families, &t->sim.pool.items[t->slot], 0, sandbox, NULL);
+              &t->families, &t->sim.pool.items[t->slot], 0, sandbox, NULL, false);
     ui_end(&t->ui);
 }
 
@@ -150,7 +150,7 @@ static void test_nothing_outside(void)
         ui_begin(&t.ui);
         CardStars stars = {.animal = true};
         card_draw(&t.ui, &t.scene, &t.canvas, CX, CY, CARD_W, card_h, &t.sim,
-                  &t.families, c, 0, true, &stars);
+                  &t.families, c, 0, true, &stars, true);
         ui_end(&t.ui);
         int outside = 0, ox = -1, oy = -1;
         for (int y = 0; y < CH; y++) {
@@ -195,7 +195,7 @@ static void test_after_death(void)
     CHECK(f == &t.sim.pool.items[t.slot]);
     if (f != NULL) {
         card_draw(&t.ui, &t.scene, &t.canvas, CX, CY, CARD_W, CARD_H, &t.sim,
-                  &t.families, f, 0, true, NULL);
+                  &t.families, f, 0, true, NULL, false);
     }
     ui_end(&t.ui);
     CHECK(hits_with(&t.ui, UI_KEY_LET_GO) == 1 && hits_with(&t.ui, 'g') == 1);
@@ -210,7 +210,7 @@ static void test_after_death(void)
     CHECK(!in.following);
     if (f != NULL) {
         card_draw(&t.ui, &t.scene, &t.canvas, CX, CY, CARD_W, CARD_H, &t.sim,
-                  &t.families, f, 0, true, NULL);
+                  &t.families, f, 0, true, NULL, false);
     }
     ui_end(&t.ui);
     CHECK(hits_with(&t.ui, 'l') == 0 && hits_with(&t.ui, UI_KEY_LET_GO) == 0 &&
@@ -241,7 +241,7 @@ static void test_star_toggles(void)
     CardStars stars = {.animal = true, .family = false};
     ui_begin(&t.ui);
     card_draw(&t.ui, &t.scene, &t.canvas, CX, CY, CARD_W, CARD_H, &t.sim,
-              &t.families, &t.sim.pool.items[t.slot], 0, false, &stars);
+              &t.families, &t.sim.pool.items[t.slot], 0, false, &stars, false);
     ui_end(&t.ui);
     CHECK(hits_with(&t.ui, UI_KEY_FAV_CARD_ANIMAL) == 1);
     CHECK(hits_with(&t.ui, UI_KEY_FAV_CARD_FAMILY) == 1);

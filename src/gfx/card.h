@@ -2,7 +2,8 @@
  * card: the followed animal's card, drawn where the world panel is while
  * someone is followed. Top to bottom: its picture, its name, its kind of body,
  * family colour and age, what it is doing and why (doing.h) in a highlighted
- * box, energy and health bars, what it eats with its young and kills, a bar
+ * box, energy and health bars, what it eats with its young and kills (and,
+ * when lonely is true, "no partner of its kind nearby", partners.h), a bar
  * per trait a player can give, its family's bodies over time, and buttons:
  * the favourite animal and favourite family toggles (t, z), then story (l),
  * let go (Esc) and, in Sandbox, give trait (g).
@@ -34,10 +35,12 @@ typedef struct {
 /* Draws the card for followed (living, in s) inside the rectangle x, y, w, h,
  * and adds its buttons to u. body_ms is the body clock the picture breathes
  * by. stars: the toggles' states, NULL for no toggles; a card too short for
- * them leaves them out (t and z still work). Nothing, and no buttons, for
- * NULL or a creature no longer alive. */
+ * them leaves them out (t and z still work). lonely: say PARTNERS_LINE under
+ * its young (the caller asks partners_lonely, which remembers between frames).
+ * Nothing, and no buttons, for NULL or a creature no longer alive. */
 void card_draw(Ui *u, Scene *sc, Canvas *c, int x, int y, int w, int h,
                const Sim *s, const Families *f, const Creature *followed,
-               uint64_t body_ms, bool sandbox, const CardStars *stars);
+               uint64_t body_ms, bool sandbox, const CardStars *stars,
+               bool lonely);
 
 #endif

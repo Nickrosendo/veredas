@@ -72,6 +72,7 @@ void pool_clear(Pool *p)
     p->plant_eaters = 0;
     p->births_refused = 0;
     p->hunts_total = 0;
+    p->births_total = 0;
     p->falls_total = 0;
     /* The struct's array itself, so this clears every cause, however many. */
     memset(p->deaths, 0, sizeof(p->deaths));
@@ -156,6 +157,29 @@ float pool_kinship(const Pool *p, const Creature *a, const Creature *b)
     float kin = genome_kinship(&a->genome, &b->genome);
     *e = (KinEntry){lo, hi, kin, true};
     return kin;
+}
+
+const BirthNote *pool_birth(const Pool *p, uint32_t child)
+{
+    uint32_t kept = p->births_total < BIRTHS_KEPT ? p->births_total : BIRTHS_KEPT;
+    uint32_t first = p->births_total - kept; /* the oldest kept, counted from 0 */
+    /* Ids are given in birth order, so along the ring from its oldest entry
+     * they rise: a binary search, 11 looks for 2048 entries instead of up to
+     * 2048. lo and hi count from the oldest; the answer is in [lo, hi). */
+    uint32_t lo = 0, hi = kept;
+    while (lo < hi) {
+        uint32_t mid = lo + (hi - lo) / 2;
+        const BirthNote *b = &p->births[(first + mid) % BIRTHS_KEPT];
+        if (b->child == child) {
+            return b;
+        }
+        if (b->child < child) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return NULL;
 }
 
 int pool_spawn(Pool *p, World *w, int x, int y)
@@ -2884,6 +2908,30 @@ static void record_birth(Pool *p, Creature *child, Creature *a, Creature *b)
     chronicle_note(p->chronicle, b, had); /* passed by value, like a number */
 }
 
+/* How the parents a and b stand to each other, a PARTNER_ value, by the
+ * mating rule's own readings whether the rule is on or not. Read by no rule.
+ * pool_kinship only answers from the cache or fills it, so asking changes no
+ * other answer. */
+static int partner_relation(const Pool *p, const Creature *a, const Creature *b,
+                            const Settings *s)
+{
+    if (creature_kind(a) == creature_kind(b)) {
+        return PARTNER_SAME;
+    }
+    return pool_kinship(p, a, b) >= s->mate_kin_pass ? PARTNER_FAMILY
+                                                     : PARTNER_OTHER;
+}
+
+/* Notes a birth in the pool's ring, for the life page. */
+static void note_birth(Pool *p, const Creature *child, const Creature *a,
+                       const Creature *b, const Settings *s)
+{
+    p->births[p->births_total % BIRTHS_KEPT] =
+        (BirthNote){.child = child->id, .parent_a = a->id, .parent_b = b->id,
+                    .how = (uint8_t)partner_relation(p, a, b, s)};
+    p->births_total++;
+}
+
 /* Whether a land with room for capacity creatures lets one more be born, with
  * alive already on it: chance 1 - alive / capacity, none at or above it. The
  * random number is drawn only when the answer is not already no. */
@@ -3034,6 +3082,7 @@ static int act_mate(World *w, Pool *p, int idx, const Settings *s, Rng *r)
         p->air_alive++;
     }
     record_birth(p, child, a, b);
+    note_birth(p, child, a, b, s);
     /* Read after the crossing: a child can differ from both parents. */
     if (creature_counts_as_plant_eater(child, s)) {
         p->plant_eaters++;

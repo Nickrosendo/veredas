@@ -74,6 +74,9 @@ enum { SPECIES_WOLF, SPECIES_LION, SPECIES_TIGER, SPECIES_OTTER, SPECIES_BEAVER,
 /* The role of each animal, in table order: the rules data above. The drawing's
  * SPECIES table (gfx/species.c) repeats it per row; a test checks they agree. */
 extern const int KIND_ROLE[SPECIES_COUNT];
+/* Each animal's name in the plural ("wolves", "sea turtles"), for the notices,
+ * which cannot reach the drawing's names. Not rules data. */
+extern const char *const KIND_PLURAL[SPECIES_COUNT];
 
 /* The sizes where a body is drawn two and three tiles wide (gfx/sprite.h names
  * them SPRITE_TWO_TILES and SPRITE_THREE_TILES). The pick reads them because

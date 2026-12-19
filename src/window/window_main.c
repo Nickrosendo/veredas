@@ -34,6 +34,7 @@
 #include "preludethread.h"
 #include "menus.h"
 #include "notices.h"
+#include "partners.h"
 #include "options.h"
 #include "palette.h"
 #include "panel.h" /* panel_format_count */
@@ -100,6 +101,8 @@ _Static_assert((int)PLAYLOG_LEVELS == (int)LEVEL_COUNT &&
  * held in talons, each just as a hit lands; and a body lying where it fell. */
 enum { UNTIL_NONE, UNTIL_POUNCE, UNTIL_GIANT, UNTIL_FIGHT, UNTIL_SEA_FIGHT,
        UNTIL_SKY_FIGHT, UNTIL_FALL, UNTIL_STANCE, UNTIL_AIR_HURT,
+       /* A new kind told (notices.h): its young followed. */
+       UNTIL_NEW_KIND,
        /* The body tells the story (the engaging-animals plan, step 2). */
        UNTIL_HUNGRY, UNTIL_HURT, UNTIL_OLD, UNTIL_YOUNG, UNTIL_SLEEP, UNTIL_WAKE,
        UNTIL_ALERT, UNTIL_MATE,
@@ -107,7 +110,10 @@ enum { UNTIL_NONE, UNTIL_POUNCE, UNTIL_GIANT, UNTIL_FIGHT, UNTIL_SEA_FIGHT,
          * walking to a goal it holds 15 cells away or more; one walking to
          * its season's place 15 cells away or more with one of its family
          * name within 5 cells going there too (the season routes). */
-       UNTIL_WALKER, UNTIL_GOAL, UNTIL_ROUTE };
+       UNTIL_WALKER, UNTIL_GOAL, UNTIL_ROUTE,
+       /* The same-species plan's card line: a grown animal wishing to mate
+        * with nobody of its kind in sight (partners.h). */
+       UNTIL_LONELY };
 #define UNTIL_MAX_FRAMES (30L * 60 * FRAMES_PER_SECOND)
 #define WINDOW_W 1280
 #define WINDOW_H 720
@@ -186,7 +192,10 @@ static const char WINDOW_USAGE[] =
     "                    an attack), mate (one courting), walker (a grown\n"
     "                    plant-eater walking), goal (one walking to a goal\n"
     "                    15 cells away or more) and route (one walking to\n"
-    "                    its season's place with family) follow the largest\n"
+    "                    its season's place with family) and lonely (one\n"
+    "                    wishing to mate, nobody of its kind in sight)\n"
+    "                    follow the largest; newkind waits for a new kind's\n"
+    "                    first young (a notice) and follows it\n"
     "  --after N         with --until: go on N frames more, following it\n"
     "  --record PATH     with --frames: write every frame there, PPM pictures\n"
     "                    one after another, for a video tool to read\n"
@@ -342,6 +351,9 @@ typedef struct {
     /* Rare things as they happen (notices.h): for the world shown, and for
      * the other branch while split. The screen's, not the world's. */
     Notices notices, other_notices;
+    /* The card's look for a partner of the followed animal's kind, kept
+     * between frames so its line holds steady (partners.h). */
+    PartnersWatch partners;
     bool notices_open; /* the e list, drawn over the world */
     const Options *opt;
     Rng seed_source;
@@ -381,6 +393,9 @@ typedef struct {
     /* When giant_told: how many places back from the newest the giant's
      * notice is (another notice of the same check may be newer). */
     uint32_t giant_back;
+    /* The same for a new kind's notice, for --until newkind. */
+    bool kind_told;
+    uint32_t kind_back;
     bool until_missed; /* waited UNTIL_MAX_FRAMES and it never came */
     /* --after: the frame count to stop at, set when --until's moment came;
      * 0 while there is none. */
@@ -2888,9 +2903,11 @@ static void draw_panel(App *a, const Creature *followed)
             .family = watch_favourites_contains(
                 &a->favourites, (WatchFavouriteKey){WATCH_FAMILY, followed->lineage}),
         };
+        /* Asked of the world drawn, once per tick of it (partners.h). */
+        bool lonely = partners_lonely(&a->partners, screen_world(a), followed);
         card_draw(&a->ui, &a->scene, &a->canvas, l->panel_x, l->panel_y,
                   SCENE_PANEL_W, l->view_h, screen_world(a), &a->families, followed,
-                  a->body_ms, a->sandbox.on, &stars);
+                  a->body_ms, a->sandbox.on, &stars, lonely);
         return;
     }
     cells_canvas_set(&a->canvas, l->panel_x, l->panel_y);
@@ -3371,6 +3388,7 @@ static bool giant_notice(const App *a, uint32_t fresh, uint32_t *back)
 static void update_notices(App *a)
 {
     a->giant_told = false;
+    a->kind_told = false;
     if (a->prelude.active) {
         notices_reset(&a->notices);
         return;
@@ -3386,6 +3404,12 @@ static void update_notices(App *a)
      * largest yet" notices, so a move plus a notice is a giant announced.
      * Floats compared with != on purpose: any change at all counts. */
     a->giant_told = false;
+    for (uint32_t b = 0; b < fresh && b < NOTICES_KEPT; b++) {
+        if (strncmp(notices_get(&a->notices, b)->text, "a new kind", 10) == 0) {
+            a->kind_told = true;
+            a->kind_back = b;
+        }
+    }
     if (a->notices.record_size != record_before) {
         a->giant_told = giant_notice(a, fresh, &a->giant_back);
     }
@@ -3975,7 +3999,7 @@ static bool body_moment(const char *name, int *until)
                    {"young", UNTIL_YOUNG},   {"sleep", UNTIL_SLEEP}, {"wake", UNTIL_WAKE},
                    {"alert", UNTIL_ALERT},   {"mate", UNTIL_MATE},
                    {"walker", UNTIL_WALKER}, {"goal", UNTIL_GOAL},
-                   {"route", UNTIL_ROUTE}};
+                   {"route", UNTIL_ROUTE},   {"lonely", UNTIL_LONELY}};
     for (size_t k = 0; k < sizeof MOMENTS / sizeof MOMENTS[0]; k++) {
         if (strcmp(name, MOMENTS[k].name) == 0) {
             *until = MOMENTS[k].until;
@@ -4027,6 +4051,8 @@ static bool until_from_name(const char *text, int *until, int *species)
         *until = UNTIL_STANCE;
     } else if (strcmp(name, "airhurt") == 0) {
         *until = UNTIL_AIR_HURT;
+    } else if (strcmp(name, "newkind") == 0) {
+        *until = UNTIL_NEW_KIND;
     } else if (!body_moment(name, until)) {
         return false;
     }
@@ -4242,6 +4268,8 @@ static bool body_fits(const App *a, int slot)
     }
     case UNTIL_ROUTE:
         return moving && !creature_is_hunter(c) && route_with_family(s, slot);
+    case UNTIL_LONELY:
+        return partners_near(s, c) == PARTNERS_NONE;
     default:
         return false;
     }
@@ -4318,6 +4346,12 @@ static int until_subject(const App *a)
     if (a->until >= UNTIL_HUNGRY) {
         return body_slot(a);
     }
+    if (a->until == UNTIL_NEW_KIND) {
+        return a->kind_told
+                   ? life_find_slot(screen_world(a),
+                                    notices_get(&a->notices, a->kind_back)->creature)
+                   : -1;
+    }
     if (!a->giant_told) {
         return -1;
     }
@@ -4377,6 +4411,9 @@ static void check_stop(App *a)
         if (a->until == UNTIL_GIANT) {
             /* The top line tells of the giant, whatever else came with it. */
             say(a, notices_get(&a->notices, a->giant_back)->text,
+                RARE_NOTICE_FRAMES);
+        } else if (a->until == UNTIL_NEW_KIND) {
+            say(a, notices_get(&a->notices, a->kind_back)->text,
                 RARE_NOTICE_FRAMES);
         }
         /* + 0.5f: the middle of its cell, not the corner. */
@@ -4937,8 +4974,8 @@ int main(int argc, char **argv)
     int until_species = -1;
     if (opt.until_name != NULL && !until_from_name(opt.until_name, &until, &until_species)) {
         platform_error("--until needs pounce, giant, fight, seafight, skyfight, fall"
-                       ", stance, airhurt (the last six may end in :SPECIES), hungry,"
-                       " hurt, old, young, sleep, wake, alert or mate");
+                       ", stance, airhurt (the last six may end in :SPECIES), newkind, hungry,"
+                       " hurt, old, young, sleep, wake, alert, mate, walker, goal, route or lonely");
         return EXIT_USAGE;
     }
     if (until != UNTIL_NONE && opt.frames == 0) {

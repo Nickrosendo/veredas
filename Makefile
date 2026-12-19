@@ -335,6 +335,14 @@ mating:
 $(OUT)/mating_report$(EXE): tests/mating_report.c $(LIB_OBJ)
 	$(CC) $(CFLAGS) -MMD -MP $< $(LIB_OBJ) -o $@ $(LDLIBS)
 
+# The same-species plan (slice 4): how often the card's line, the life page's
+# partners and the new-kind notice come up.
+showing:
+	$(MAKE) MODE=release $(RELEASE_OUT)/showing_report
+
+$(OUT)/showing_report$(EXE): tests/showing_report.c $(LIB_OBJ)
+	$(CC) $(CFLAGS) -MMD -MP $< $(LIB_OBJ) -o $@ $(LDLIBS)
+
 # Where make install puts things: PREFIX is the usual setting, and DESTDIR
 # (empty unless a packager sets it) goes in front of it, to build a package
 # without touching the real system.
@@ -357,5 +365,5 @@ clean:
 # else; a bare .SECONDARY: keeps them, so objects survive between runs.
 .SECONDARY:
 
-.PHONY: all release balance speed ticks snapshots camera follow hunters alarm fight herd goal facing mating window web test-window run-window-smoke test run-tests test-threads run-thread-tests test-slow run-slow-tests install uninstall \
+.PHONY: all release balance speed ticks snapshots camera follow hunters alarm fight herd goal facing mating showing window web test-window run-window-smoke test run-tests test-threads run-thread-tests test-slow run-slow-tests install uninstall \
 	clean

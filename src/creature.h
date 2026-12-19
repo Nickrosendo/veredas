@@ -424,6 +424,22 @@ typedef struct {
 /* How many of the newest hunts the pool keeps for the notices to read. */
 #define HUNTS_KEPT 16
 
+/* How a parent and its partner stood to each other when a child was born (the
+ * same-species mating plan, slice 4, for the life page's young by partner):
+ * drawn as the same animal (creature_kind, the rule's own reading), else close
+ * family (kinship at mate_kin_pass or more), else neither (allowed while the
+ * rule fades in, or with it off). PARTNER_UNKNOWN for a birth no longer kept. */
+enum { PARTNER_UNKNOWN, PARTNER_SAME, PARTNER_FAMILY, PARTNER_OTHER };
+/* One birth: the child and its two parents, by id, and how the parents stood
+ * (a PARTNER_ value). */
+typedef struct {
+    uint32_t child, parent_a, parent_b;
+    uint8_t how;
+} BirthNote;
+/* How many of the newest births the pool keeps for the life page: several
+ * years of a default world, longer than most lives (2.4 years on average). */
+#define BIRTHS_KEPT 2048
+
 /*
  * Every creature lives in one array of capacity slots, allocated once.
  * A dead slot is free for the next birth. The free slots form a linked
@@ -498,6 +514,13 @@ typedef struct {
      * nor hashed; a loaded world starts it empty. */
     HuntNote hunts[HUNTS_KEPT];
     uint32_t hunts_total;
+    /* The newest births, for the life page's young by partner: a ring like
+     * hunts, the newest at births[(births_total - 1) % BIRTHS_KEPT], in birth
+     * order, so the children's ids rise along it (pool_birth). Read by no
+     * rule, neither saved nor hashed; a loaded world starts it empty. Inline,
+     * not a pointer, so a copy of the Sim (a snapshot, a branch) has it. */
+    BirthNote births[BIRTHS_KEPT];
+    uint32_t births_total;
     /* The newest deaths, for the window's falling bodies (the longer fights
      * plan, Task 5): a ring of FALLS_KEPT, the newest at
      * falls[(falls_total - 1) % FALLS_KEPT], each with a copy of the body as
@@ -603,6 +626,10 @@ bool pool_cache_views(Pool *p);
  * from its birth to its death and an id is never given twice in a run, so a
  * pair of ids names one answer for the whole run. */
 float pool_kinship(const Pool *p, const Creature *a, const Creature *b);
+/* The ring's note of the birth of child, or NULL when it is not kept (born
+ * before the newest BIRTHS_KEPT, a founder, or before a load). A loan: valid
+ * until the pool's next birth. */
+const BirthNote *pool_birth(const Pool *p, uint32_t child);
 /* Places a new creature at (x, y), heading north, with energy 0, age 0,
  * health 1 and an all-zero genome. Returns its slot index, or -1 when the pool
  * is full or the cell is not free soil; nothing changes then. The caller sets

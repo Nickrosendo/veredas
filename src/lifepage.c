@@ -132,6 +132,7 @@ void life_page_update(LifePage *p, const Sim *s)
     } else {
         copy_ring(p, c->events, CREATURE_EVENTS, c->events_noted);
     }
+    life_page_partners(p, s);
 }
 
 void life_page_open(LifePage *p, const Sim *s, uint32_t id)
@@ -256,6 +257,88 @@ static void add_heading(PageLines *l, const LifePage *p, int ticks_per_year)
     add(l, "");
 }
 
+void life_page_partners(LifePage *p, const Sim *s)
+{
+    int n = 0;
+    uint32_t kept = 0;
+    for (int k = 0; k < p->n_events; k++) {
+        if (p->events[k].kind != LIFE_CHILD) {
+            continue;
+        }
+        const BirthNote *b = pool_birth(&s->pool, p->events[k].other_id);
+        if (b == NULL) {
+            continue;
+        }
+        uint32_t partner = b->parent_a == p->id ? b->parent_b : b->parent_a;
+        kept++;
+        /* At most NOTABLE_EVENTS children, so as many partners: searched one
+         * by one, 48 entries at most, once a frame. */
+        int at = 0;
+        while (at < n && p->partners[at].id != partner) {
+            at++;
+        }
+        if (at == n) {
+            p->partners[n++] = (LifePartner){.id = partner, .how = b->how, .young = 0};
+        }
+        p->partners[at].young++;
+    }
+    /* After a load the ring starts empty: what was read before stays. */
+    if (kept > 0 || p->young_kept == 0) {
+        p->n_partners = n;
+        p->young_kept = kept;
+    }
+}
+
+/* The words for how a partner stood to the life: "the same animal" when both
+ * were drawn as one animal, "close family" when they were kin, else "another
+ * animal" (allowed while the rule fades in, or with it off). */
+static const char *partner_words(int how)
+{
+    switch (how) {
+    case PARTNER_SAME: return "the same animal";
+    case PARTNER_FAMILY: return "close family";
+    default: return "another animal";
+    }
+}
+
+/* "young by partner": a line per partner, in the order of their first young
+ * (sorting by most young would reorder the lines at every birth). Nothing for
+ * a life with no young. */
+static void add_partners(PageLines *l, const LifePage *p)
+{
+    if (p->tally.children == 0) {
+        return;
+    }
+    const LifePartner *shown = p->partners;
+    uint32_t kept = p->young_kept;
+    int n = p->n_partners;
+    char line[LIFE_PAGE_LINE_BYTES], name[16];
+    add(l, " young by partner:");
+    int named = n < LIFE_PAGE_PARTNERS ? n : LIFE_PAGE_PARTNERS;
+    uint32_t told = 0;
+    for (int k = 0; k < named; k++) {
+        name_from_id(shown[k].id, name, sizeof(name));
+        snprintf(line, sizeof(line), "   %d with %s, %s", shown[k].young, name,
+                 partner_words(shown[k].how));
+        add(l, line);
+        told += (uint32_t)shown[k].young;
+    }
+    if (n > named) {
+        snprintf(line, sizeof(line), "   %u with %d other partners",
+                 (unsigned)(kept - told), n - named);
+        add(l, line);
+    }
+    /* The tally counts every young; the events keep only the newest, the
+     * pool's ring the newest BIRTHS_KEPT births, and a loaded world starts
+     * the ring empty. */
+    if (p->tally.children > kept) {
+        snprintf(line, sizeof(line), "   %u %s whose partner is not kept",
+                 (unsigned)(p->tally.children - kept),
+                 kept > 0 ? "earlier young" : "young");
+        add(l, line);
+    }
+}
+
 int life_page_text(const LifePage *p, int ticks_per_year, int cols,
                    char lines[][LIFE_PAGE_LINE_BYTES], int max_lines)
 {
@@ -267,6 +350,10 @@ int life_page_text(const LifePage *p, int ticks_per_year, int cols,
         return l.n;
     }
     add_heading(&l, p, ticks_per_year);
+    add_partners(&l, p);
+    if (p->tally.children > 0) {
+        add(&l, "");
+    }
     /* What is left for events: the room minus the story's heading line and the
      * closing two. */
     int room = max_lines - l.n - 3;
