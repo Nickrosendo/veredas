@@ -1,0 +1,420 @@
+#include "watch_store.h"
+
+#include <errno.h>
+#include <math.h> /* isfinite */
+#include <stdio.h>
+#include <string.h>
+#ifndef _WIN32
+#include <sys/stat.h>
+#include <unistd.h>
+#else
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
+#include "app.h" /* APP_SPEED_COUNT */
+#include "camera.h"
+#include "levels.h"
+#include "options.h" /* OPTIONS_MAX_SIDE */
+#include "save.h"
+
+/*
+ * v1: "VEREDASW", u32 version, u32 payload size, u32 FNV-1a of payload.
+ * Payload: u64 seed, tick; u32 width, height; u64 world and story fingerprints;
+ * selection and pending death (u8 present, u32 id and lineage, u8 origin);
+ * u8 mode, camera enabled; two f32 coordinates; u8 zoom, level, held, speed,
+ * paused, Story open and subject present; u32 Story subject; u8 favourite
+ * count, then u8 kind and u32 id and lineage per entry. All numbers are
+ * little-endian, including IEEE 754 float bits, as in the world file.
+ */
+static const unsigned char VIEW_MAGIC[] = "VEREDASW";
+enum {
+    VIEW_VERSION = 1,
+    HEADER_BYTES = 20,
+    PAYLOAD_FIXED = 82,
+    FAVOURITE_BYTES = 9,
+    PAYLOAD_MAX = PAYLOAD_FIXED + WATCH_FAVOURITE_MAX * FAVOURITE_BYTES,
+    WORLD_PATH_CAPACITY = 4096, /* D's resolved path and save_write */
+    VIEW_PATH_CAPACITY = WORLD_PATH_CAPACITY + sizeof(".view.tmp") - 1
+};
+
+_Static_assert(sizeof(float) == sizeof(uint32_t), "view float size");
+
+static void put_le(unsigned char **out, uint64_t value, unsigned bytes)
+{
+    for (unsigned i = 0; i < bytes; i++) {
+        *(*out)++ = (unsigned char)(value >> (8 * i));
+    }
+}
+
+static uint64_t get_le(const unsigned char **in, unsigned bytes)
+{
+    uint64_t value = 0;
+    for (unsigned i = 0; i < bytes; i++) {
+        value |= (uint64_t)*(*in)++ << (8 * i);
+    }
+    return value;
+}
+
+static void put_float(unsigned char **out, float value)
+{
+    uint32_t bits;
+    memcpy(&bits, &value, sizeof(bits));
+    put_le(out, bits, 4);
+}
+
+static float get_float(const unsigned char **in)
+{
+    uint32_t bits = (uint32_t)get_le(in, 4);
+    float value;
+    memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
+static bool get_flag(const unsigned char **in, bool *valid)
+{
+    unsigned char value = *(*in)++;
+    if (value > 1) {
+        *valid = false;
+    }
+    return value != 0;
+}
+
+static uint32_t integrity(const unsigned char *data, size_t size)
+{
+    uint32_t hash = UINT32_C(2166136261);
+    for (size_t i = 0; i < size; i++) {
+        hash = (hash ^ data[i]) * UINT32_C(16777619);
+    }
+    return hash;
+}
+
+static void put_selection(unsigned char **out, WatchSelection selection)
+{
+    bool present = selection.animal.present;
+    *(*out)++ = present;
+    put_le(out, present ? selection.animal.id : 0, 4);
+    put_le(out, present ? selection.last_lineage : 0, 4);
+    *(*out)++ = (unsigned char)selection.origin;
+}
+
+static WatchSelection get_selection(const unsigned char **in, bool *valid)
+{
+    WatchSelection selection = {0};
+    selection.animal.present = get_flag(in, valid);
+    selection.animal.id = (uint32_t)get_le(in, 4);
+    selection.last_lineage = (uint32_t)get_le(in, 4);
+    selection.origin = (WatchFollowOrigin)*(*in)++;
+    if (!selection.animal.present &&
+        (selection.animal.id != 0 || selection.last_lineage != 0)) {
+        *valid = false;
+    }
+    return selection;
+}
+
+static bool selection_valid(WatchSelection selection)
+{
+    if (selection.animal.present) {
+        return selection.origin == WATCH_FOLLOW_AUTOMATIC ||
+               selection.origin == WATCH_FOLLOW_PLAYER;
+    }
+    return selection.origin == WATCH_FOLLOW_NONE;
+}
+
+static bool view_valid(const WatchViewSnapshot *view, uint32_t width,
+                       uint32_t height)
+{
+    if (width == 0 || width > OPTIONS_MAX_SIDE ||
+        height == 0 || height > OPTIONS_MAX_SIDE ||
+        !selection_valid(view->selection) ||
+        !selection_valid(view->pending_death.subject) ||
+        (view->mode != WATCH_DOCUMENTARY && view->mode != WATCH_SANDBOX) ||
+        !isfinite(view->cx) || view->cx < 0 || view->cx >= (float)width ||
+        !isfinite(view->cy) || view->cy < 0 || view->cy >= (float)height ||
+        view->zoom < 0 || view->zoom >= CAMERA_ZOOMS ||
+        view->level < 0 || view->level >= LEVEL_COUNT ||
+        view->requested_speed < 0 || view->requested_speed >= APP_SPEED_COUNT ||
+        view->favourites.count < 0 || view->favourites.count > WATCH_FAVOURITE_MAX) {
+        return false;
+    }
+    WatchFavourites seen = {0};
+    for (int i = 0; i < view->favourites.count; i++) {
+        if (watch_favourites_add(&seen, view->favourites.entries[i]) !=
+            WATCH_FAVOURITE_ADDED) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static size_t encode(unsigned char *file, const Sim *world,
+                     const WatchViewSnapshot *view)
+{
+    unsigned char *payload = file + HEADER_BYTES;
+    unsigned char *p = payload;
+    put_le(&p, world->seed, 8);
+    put_le(&p, world->tick, 8);
+    put_le(&p, (uint32_t)world->world.w, 4);
+    put_le(&p, (uint32_t)world->world.h, 4);
+    put_le(&p, sim_checksum(world), 8);
+    put_le(&p, sim_story_checksum(world), 8);
+    put_selection(&p, view->selection);
+    put_selection(&p, view->pending_death.subject);
+    *p++ = (unsigned char)view->mode;
+    *p++ = view->camera_enabled;
+    put_float(&p, view->cx);
+    put_float(&p, view->cy);
+    *p++ = (unsigned char)view->zoom;
+    *p++ = (unsigned char)view->level;
+    *p++ = view->level_held;
+    *p++ = (unsigned char)view->requested_speed;
+    *p++ = view->paused;
+    *p++ = view->story_open;
+    *p++ = view->story_subject.present;
+    put_le(&p, view->story_subject.present ? view->story_subject.id : 0, 4);
+    *p++ = (unsigned char)view->favourites.count;
+    for (int i = 0; i < view->favourites.count; i++) {
+        WatchFavourite entry = view->favourites.entries[i];
+        *p++ = (unsigned char)entry.key.kind;
+        put_le(&p, entry.key.id, 4);
+        put_le(&p, entry.key.kind == WATCH_ANIMAL ? entry.last_lineage : 0, 4);
+    }
+    size_t size = (size_t)(p - payload);
+    memcpy(file, VIEW_MAGIC, sizeof(VIEW_MAGIC) - 1);
+    p = file + sizeof(VIEW_MAGIC) - 1;
+    put_le(&p, VIEW_VERSION, 4);
+    put_le(&p, size, 4);
+    put_le(&p, integrity(payload, size), 4);
+    return HEADER_BYTES + size;
+}
+
+static void restore_cause(WatchPendingDeath *death, const Sim *world)
+{
+    if (!death->subject.animal.present || world->chronicle.lives == NULL) {
+        return;
+    }
+    const NotableLife *life =
+        chronicle_find(&world->chronicle, death->subject.animal.id);
+    if (life == NULL || life->alive || life->lineage != death->subject.last_lineage) {
+        return;
+    }
+    uint32_t kept = life->events_noted < NOTABLE_EVENTS ? life->events_noted
+                                                       : NOTABLE_EVENTS;
+    for (uint32_t i = 0; i < kept; i++) {
+        LifeEvent event = life->events[(life->events_noted - 1 - i) % NOTABLE_EVENTS];
+        if (event.kind == LIFE_DIED && event.value >= 0 && event.value < DEATH_COUNT) {
+            death->cause_known = true;
+            death->cause = (DeathCause)event.value;
+            return;
+        }
+    }
+}
+
+static WatchStoreLoadResult decode(const unsigned char *file, size_t file_size,
+                                   const Sim *world, WatchViewSnapshot *out)
+{
+    if (file_size < HEADER_BYTES + PAYLOAD_FIXED ||
+        memcmp(file, VIEW_MAGIC, sizeof(VIEW_MAGIC) - 1) != 0) {
+        return WATCH_STORE_INVALID;
+    }
+    const unsigned char *p = file + sizeof(VIEW_MAGIC) - 1;
+    uint64_t version = get_le(&p, 4);
+    uint64_t size = get_le(&p, 4);
+    uint32_t hash = (uint32_t)get_le(&p, 4);
+    if (version != VIEW_VERSION || size > PAYLOAD_MAX ||
+        size != file_size - HEADER_BYTES || hash != integrity(p, (size_t)size)) {
+        return WATCH_STORE_INVALID;
+    }
+
+    uint64_t seed = get_le(&p, 8);
+    uint64_t tick = get_le(&p, 8);
+    uint32_t width = (uint32_t)get_le(&p, 4);
+    uint32_t height = (uint32_t)get_le(&p, 4);
+    uint64_t checksum = get_le(&p, 8);
+    uint64_t story = get_le(&p, 8);
+    WatchViewSnapshot view = {0};
+    bool valid = true;
+    view.selection = get_selection(&p, &valid);
+    view.pending_death.subject = get_selection(&p, &valid);
+    view.mode = (WatchMode)*p++;
+    view.camera_enabled = get_flag(&p, &valid);
+    view.cx = get_float(&p);
+    view.cy = get_float(&p);
+    view.zoom = *p++;
+    view.level = *p++;
+    view.level_held = get_flag(&p, &valid);
+    view.requested_speed = *p++;
+    view.paused = get_flag(&p, &valid);
+    view.story_open = get_flag(&p, &valid);
+    view.story_subject.present = get_flag(&p, &valid);
+    view.story_subject.id = (uint32_t)get_le(&p, 4);
+    view.favourites.count = *p++;
+    if (!valid || (!view.story_subject.present && view.story_subject.id != 0) ||
+        view.favourites.count > WATCH_FAVOURITE_MAX ||
+        size != PAYLOAD_FIXED + FAVOURITE_BYTES * (uint64_t)view.favourites.count) {
+        return WATCH_STORE_INVALID;
+    }
+    for (int i = 0; i < view.favourites.count; i++) {
+        WatchFavourite *entry = &view.favourites.entries[i];
+        entry->key.kind = (WatchFavouriteKind)*p++;
+        entry->key.id = (uint32_t)get_le(&p, 4);
+        entry->last_lineage = (uint32_t)get_le(&p, 4);
+        if (entry->key.kind == WATCH_FAMILY && entry->last_lineage != 0) {
+            return WATCH_STORE_INVALID;
+        }
+    }
+    if (!view_valid(&view, width, height)) {
+        return WATCH_STORE_INVALID;
+    }
+    if (seed != world->seed || tick != world->tick ||
+        width != (uint32_t)world->world.w || height != (uint32_t)world->world.h ||
+        checksum != sim_checksum(world) || story != sim_story_checksum(world)) {
+        return WATCH_STORE_MISMATCH;
+    }
+    restore_cause(&view.pending_death, world);
+    *out = view;
+    return WATCH_STORE_VALID;
+}
+
+typedef enum {
+    PATH_MISSING,
+    PATH_FILE,
+    PATH_UNUSABLE,
+    PATH_UNKNOWN
+} PathStatus;
+
+static PathStatus path_status(const char *path)
+{
+#ifdef _WIN32
+    DWORD attributes = GetFileAttributesA(path);
+    if (attributes != INVALID_FILE_ATTRIBUTES) {
+        DWORD other = FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT |
+                      FILE_ATTRIBUTE_DEVICE;
+        return (attributes & other) == 0 ? PATH_FILE : PATH_UNUSABLE;
+    }
+    DWORD problem = GetLastError();
+    if (problem == ERROR_FILE_NOT_FOUND || problem == ERROR_PATH_NOT_FOUND) {
+        return PATH_MISSING;
+    }
+    return problem == ERROR_FILENAME_EXCED_RANGE ? PATH_UNUSABLE : PATH_UNKNOWN;
+#else
+    struct stat info;
+    if (lstat(path, &info) == 0) {
+        return S_ISREG(info.st_mode) ? PATH_FILE : PATH_UNUSABLE;
+    }
+    if (errno == ENOENT) {
+        return PATH_MISSING;
+    }
+    return errno == ENAMETOOLONG ? PATH_UNUSABLE : PATH_UNKNOWN;
+#endif
+}
+
+static bool replace_file(const char *from, const char *to)
+{
+#ifdef _WIN32
+    return MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING) != 0;
+#else
+    return rename(from, to) == 0;
+#endif
+}
+
+/* Only the store's regular staging files can be discarded. A directory or
+ * other object occupying one of those paths leaves the view write failed. */
+static void discard_staged(const char *path)
+{
+    if (path_status(path) == PATH_FILE) {
+        (void)remove(path);
+    }
+}
+
+static bool valid_path(const char *world_path)
+{
+    return world_path != NULL && world_path[0] != '\0' &&
+           strnlen(world_path, WORLD_PATH_CAPACITY) < WORLD_PATH_CAPACITY;
+}
+
+WatchStoreLoadResult watch_store_load(const char *world_path, const Sim *world,
+                                      WatchViewSnapshot *out)
+{
+    if (!valid_path(world_path)) {
+        return WATCH_STORE_INVALID;
+    }
+    char path[VIEW_PATH_CAPACITY];
+    snprintf(path, sizeof(path), "%s.view", world_path);
+    PathStatus status = path_status(path);
+    if (status == PATH_MISSING) {
+        return WATCH_STORE_ABSENT;
+    }
+    if (status != PATH_FILE) {
+        return WATCH_STORE_INVALID;
+    }
+    FILE *f = fopen(path, "rb");
+    if (f == NULL) {
+        return errno == ENOENT ? WATCH_STORE_ABSENT : WATCH_STORE_INVALID;
+    }
+    /* The extra byte catches trailing data, even on the longest valid file. */
+    unsigned char bytes[HEADER_BYTES + PAYLOAD_MAX + 1];
+    size_t size = fread(bytes, 1, sizeof(bytes), f);
+    bool complete = feof(f) != 0 && ferror(f) == 0;
+    if (fclose(f) != 0 || !complete) {
+        return WATCH_STORE_INVALID;
+    }
+    return decode(bytes, size, world, out);
+}
+
+static bool write_companion(const char *path, const char *temp, const Sim *world,
+                            const WatchViewSnapshot *view)
+{
+    if (!view_valid(view, (uint32_t)world->world.w, (uint32_t)world->world.h)) {
+        return false;
+    }
+    unsigned char bytes[HEADER_BYTES + PAYLOAD_MAX];
+    size_t size = encode(bytes, world, view);
+    discard_staged(temp);
+    FILE *f = fopen(temp, "wbx");
+    if (f == NULL) {
+        return false;
+    }
+    bool complete = fwrite(bytes, 1, size, f) == size;
+    if (fclose(f) == 0 && complete && replace_file(temp, path)) {
+        return true;
+    }
+    discard_staged(temp);
+    return false;
+}
+
+WatchStoreSaveResult watch_store_save(const char *world_path, const Sim *world,
+                                      const WatchViewSnapshot *view,
+                                      char *notice, size_t notice_size)
+{
+    if (!valid_path(world_path)) {
+        snprintf(notice, notice_size, "cannot save: missing or overlong world path");
+        return WATCH_STORE_WORLD_FAILED;
+    }
+    char path[VIEW_PATH_CAPACITY], previous[VIEW_PATH_CAPACITY], temp[VIEW_PATH_CAPACITY];
+    snprintf(path, sizeof(path), "%s.view", world_path);
+    snprintf(previous, sizeof(previous), "%s.view.old", world_path);
+    snprintf(temp, sizeof(temp), "%s.view.tmp", world_path);
+    PathStatus status = path_status(path);
+    bool staged = status == PATH_FILE;
+    if (status == PATH_UNKNOWN || (staged && !replace_file(path, previous))) {
+        snprintf(notice, notice_size, "cannot save: could not set aside prior viewing details");
+        return WATCH_STORE_WORLD_FAILED;
+    }
+    if (!save_write(world, world_path, notice, notice_size)) {
+        if (staged && !replace_file(previous, path)) {
+            snprintf(notice, notice_size,
+                     "cannot save: could not restore the previous viewing details");
+        }
+        return WATCH_STORE_WORLD_FAILED;
+    }
+    if (staged) {
+        discard_staged(previous);
+    }
+    if (status == PATH_UNUSABLE || !write_companion(path, temp, world, view)) {
+        snprintf(notice, notice_size, "World saved. Viewing details could not be saved.");
+        return WATCH_STORE_VIEW_FAILED;
+    }
+    snprintf(notice, notice_size, "saved to %s", world_path);
+    return WATCH_STORE_SAVED;
+}
