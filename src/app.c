@@ -194,6 +194,11 @@ bool app_save_now_resolved(const Sim *sim, const char *path, char *notice,
     return ok;
 }
 
+bool app_save_path(const char *path, AppSavePath *chosen, char *notice, size_t size)
+{
+    return resolve_save_path(chosen, path, notice, size);
+}
+
 void app_save_now(const Sim *sim, const char *path, char *notice, size_t size)
 {
     (void)app_save_now_resolved(sim, path, notice, size, NULL);

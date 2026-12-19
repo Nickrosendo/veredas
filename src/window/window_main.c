@@ -42,6 +42,7 @@
 #include "compare.h"
 #include "keyhelp.h"
 #include "playlog.h"
+#include "watch_store.h"
 #include "worldcode.h"
 #include "scene.h"
 #include "fight.h" /* fight_grip_at, GRIP_ values: the --until fights */
@@ -202,7 +203,8 @@ static const char WINDOW_USAGE[] =
     "  --keys TEXT       with --frames: press these keys, one a frame, in the\n"
     "                    last frames (\"l\" shows the life story page, \"b\" the\n"
     "                    species lab, \"~\" presses nothing for a frame)\n"
-    "  --hits            on leaving, print where the last frame drew each button\n"
+    "  --hits            on leaving, print where the last frame drew each button,\n"
+    "                    and a line on whom the window watches\n"
     "                    and the key it presses (for tests)\n"
     "  -h, --help        this text\n"
     "  --version         the version\n";
@@ -294,6 +296,13 @@ typedef struct {
     Inspect inspect;
     WatchSelection selection;
     WatchPendingDeath death;
+    /* The starred animals and families (watch.h) of the world shown, and of
+     * the other branch while split: each branch keeps its own, as with the
+     * notices. Saved beside the world (watch_store.h). */
+    WatchFavourites favourites, other_favourites;
+    /* A subject a skip lost (it died during the skip): kept until the skip's
+     * summary closes, then offered as a death once (update_following). */
+    WatchSelection skip_lost;
     char death_caption[128];
     bool children_open;
     int child_page, child_focus;
@@ -662,6 +671,7 @@ static void reset_watch_ui(App *a)
     a->child_rows_cached = 0;
     a->kept_story = (LifePage){0};
     a->death_story = (LifePage){0};
+    a->skip_lost = (WatchSelection){0};
 }
 
 static bool story_is_death(const App *a)
@@ -823,6 +833,8 @@ static void forget_old_world(App *a)
     release_follow(a);
     /* Ids start again in a new world: an old id would name a stranger. */
     reset_watch_ui(a);
+    a->favourites = (WatchFavourites){0};
+    a->other_favourites = (WatchFavourites){0};
     a->look_now = false;
     notices_reset(&a->notices);
     a->notices_open = false;
@@ -1122,11 +1134,216 @@ static bool adopt_world(App *a, Sim *fresh)
     return true;
 }
 
+/* Declared here, defined with the death card further down. */
+static void note_death(App *a, WatchSelection subject);
+static void open_death_story(App *a);
+static bool zoom_from_name(const char *name, int *level);
+
+/* How the window is watching the world shown, for the file beside a save
+ * (watch_store.h): the player's own choices, not the camera's passing ones
+ * (a time-lapse's speed, an establishing shot's zoom, a fade under way). */
+static WatchViewSnapshot view_snapshot(const App *a)
+{
+    WatchViewSnapshot v = {
+        .pending_death = a->death,
+        .mode = a->sandbox.on ? WATCH_SANDBOX : WATCH_DOCUMENTARY,
+        .camera_enabled = a->look_on,
+        .cx = a->camera.cx,
+        .cy = a->camera.cy,
+        .zoom = a->establish_from >= 0 ? a->establish_from
+                : a->zoom_auto_from >= 0 ? a->zoom_auto_from : a->camera.zoom,
+        .level = a->levels.fading ? a->levels.fade_to : a->camera.level,
+        .level_held = a->inspect.following && a->levels.held,
+        .requested_speed = a->lapse_from >= 0 ? a->lapse_from : a->speed,
+        .paused = a->paused,
+        .story_open = a->page.open,
+        .story_subject = {.present = a->page.open, .id = a->page.open ? a->page.id : 0},
+        .favourites = a->favourites,
+    };
+    if (a->inspect.following && a->selection.animal.present &&
+        a->selection.animal.id == a->inspect.id) {
+        v.selection = a->selection;
+    }
+    /* camera_centre_on wraps into the world, but a float a hair below 0
+     * wraps to the width itself, which the store refuses as outside. */
+    if (v.cx >= (float)a->sim.world.w) {
+        v.cx = 0;
+    }
+    if (v.cy >= (float)a->sim.world.h) {
+        v.cy = 0;
+    }
+    /* A death's cause is read again from the chronicle on loading. */
+    v.pending_death.cause_known = false;
+    v.pending_death.cause = 0;
+    return v;
+}
+
+/* The options given on the command line win over a saved view. */
+static void restore_options(App *a)
+{
+    const Options *o = a->opt;
+#ifndef VEREDAS_DEMO
+    if (o->sandbox && !a->sandbox.on) {
+        a->sandbox.on = true;
+        a->look_on = false; /* Sandbox's own camera: off, as at its start */
+    }
+#endif
+    if (o->paused) {
+        a->paused = true;
+    }
+    if (o->speed > 0) {
+        a->speed = app_speed_step(o->speed);
+    }
+    int zoom;
+    if (o->zoom_name != NULL && zoom_from_name(o->zoom_name, &zoom)) {
+        a->camera.zoom = zoom;
+    }
+}
+
+/* The followed animal of a saved view, found again by its id in this world
+ * (the view was saved with this very world: watch_store_load checked both
+ * fingerprints, so the id names the same animal). Living, it is followed as
+ * it was, by the same origin and on the same level; gone, its death is
+ * offered as when it is seen (note_death). Not a click: the playlog is not
+ * told, and the world is told by sync_follow, as for any follow. */
+static void restore_selection(App *a, const WatchViewSnapshot *v)
+{
+    WatchSelection chosen = v->selection;
+    if (!chosen.animal.present) {
+        return;
+    }
+    const Sim *s = screen_world(a);
+    int slot = life_find_slot(s, chosen.animal.id);
+    if (slot < 0) {
+        note_death(a, chosen);
+        return;
+    }
+    select_follow(a, slot, chosen.origin);
+    /* Known to the levels as followed already, so the view stays on the level
+     * it was saved on, and a level key's hold over it stays too. */
+    a->levels.known = true;
+    a->levels.id = chosen.animal.id;
+    a->levels.held = v->level_held;
+    if (chosen.origin == WATCH_FOLLOW_AUTOMATIC) {
+        a->look_id = chosen.animal.id;
+        a->look_picked_at = s->tick;
+    }
+}
+
+/* A saved view, put back over a world just adopted, after every reset of
+ * forget_old_world and before the next tick, look-ahead or sync_follow.
+ * Returns true when the Story it had open could not be shown. */
+static bool apply_view(App *a, const WatchViewSnapshot *v)
+{
+#ifndef VEREDAS_DEMO
+    a->sandbox.on = v->mode == WATCH_SANDBOX;
+#endif
+    /* --frames runs keep the camera off, as they start: their pictures are
+     * pinned. f still turns it on. */
+    if (a->opt->frames == 0) {
+        a->look_on = v->camera_enabled;
+    }
+    a->speed = v->requested_speed;
+    a->paused = v->paused;
+    a->camera.zoom = v->zoom;
+    a->camera.level = levels_built(v->level) ? v->level : LEVEL_SURFACE;
+    camera_centre_on(&a->camera, v->cx, v->cy);
+    a->favourites = v->favourites;
+    restore_selection(a, v);
+    /* A pending death saved with its card or link showing comes back as the
+     * same decision. A selection found gone above has made one already. */
+    if (v->pending_death.subject.animal.present && !a->death.subject.animal.present) {
+        note_death(a, v->pending_death.subject);
+    }
+    if (manual_death(a)) {
+        a->ticks_due = 0;
+    }
+    if (!v->story_open || !v->story_subject.present) {
+        return false;
+    }
+    if (a->death.subject.animal.present &&
+        a->death.subject.animal.id == v->story_subject.id) {
+        open_death_story(a);
+    } else {
+        life_page_open(&a->page, screen_world(a), v->story_subject.id);
+    }
+    if (!a->page.known) {
+        close_story(a);
+        return true;
+    }
+    return false;
+}
+
+/* One line on what came back, from the world itself: when, and whom. */
+static void restored_line(const App *a, char *out, size_t size)
+{
+    const Sim *s = screen_world(a);
+    int year = years_whole(s->tick, s->set.ticks_per_year);
+    const char *season = years_season(s->tick, s->set.ticks_per_year);
+    char name[16];
+    if (a->inspect.following) {
+        name_from_id(a->inspect.id, name, sizeof(name));
+        snprintf(out, size, "Year %d - %s - following %s", year, season, name);
+    } else if (a->death.subject.animal.present) {
+        name_from_id(a->death.subject.animal.id, name, sizeof(name));
+        snprintf(out, size, "Year %d - %s - %s has died", year, season, name);
+    } else {
+        snprintf(out, size, "Year %d - %s - watching freely", year, season);
+    }
+}
+
+/*
+ * The one way a saved world comes back to the screen, for Continue (d, the
+ * World menu's row, the ancestors' button) and desktop --load alike: called
+ * once the world is adopted and its resets have run. got and view are what
+ * watch_store_load read beside it, before it was adopted. Valid viewing
+ * details are put back; none is normal and adds nothing; damaged ones, or
+ * another world's, leave the view fresh and say so. The command line's own
+ * choices (--paused, --speed, --zoom, --sandbox) win either way. loaded: the
+ * loader's line ("loaded ..."), or NULL.
+ */
+static void restore_watch(App *a, WatchStoreLoadResult got, const WatchViewSnapshot *view,
+                          const char *loaded)
+{
+    /* Pages over the map start closed on a world just loaded. */
+    a->keys_open = false;
+    a->lab_open = false;
+    bool story_gone = got == WATCH_STORE_VALID && apply_view(a, view);
+    restore_options(a);
+    const char *prefix = loaded != NULL ? loaded : "";
+    const char *gap = loaded != NULL ? ": " : "";
+    char when[96];
+    restored_line(a, when, sizeof(when));
+    char line[sizeof(a->notice)];
+    switch (got) {
+    case WATCH_STORE_VALID:
+        snprintf(line, sizeof(line), "%s%s%s%s", prefix, gap, when,
+                 story_gone ? " (its Story is no longer available)" : "");
+        break;
+    case WATCH_STORE_INVALID:
+        snprintf(line, sizeof(line), "%s%sviewing details were damaged; the view "
+                                     "starts fresh", prefix, gap);
+        break;
+    case WATCH_STORE_MISMATCH:
+        snprintf(line, sizeof(line), "%s%sviewing details belong to another save; "
+                                     "the view starts fresh", prefix, gap);
+        break;
+    default: /* WATCH_STORE_ABSENT: a world on its own, as always */
+        snprintf(line, sizeof(line), "%s", prefix);
+        break;
+    }
+    if (line[0] != '\0') {
+        say(a, line, got == WATCH_STORE_ABSENT ? NOTICE_FRAMES : 2 * NOTICE_FRAMES);
+    }
+    a->redraw = true;
+}
+
 /*
  * d: the newest save (the --save file, if one was given, else the newest in
  * the player's saves folder) becomes the world on screen, as it was saved:
- * no ancestors, no replay. Read aside first, so a save that cannot be read
- * leaves the old world running and the top line says why.
+ * no ancestors, no replay, and the view saved beside it (restore_watch).
+ * Read aside first, so a save that cannot be read leaves the old world and
+ * its view running and the top line says why.
  */
 static void load_newest(App *a)
 {
@@ -1140,20 +1357,30 @@ static void load_newest(App *a)
         return;
     }
     a->save_available = true;
+    /* Read against the world just read, before it replaces the one shown. */
+    WatchViewSnapshot view;
+    WatchStoreLoadResult got = watch_store_load(loaded.path, &fresh, &view);
     if (!adopt_world(a, &fresh)) {
         return;
     }
     app_prelude_start(&a->prelude, &a->sim, 0); /* a saved world has lived */
     world_changed(a, true);
-    say(a, line, NOTICE_FRAMES);
-    a->redraw = true;
+    restore_watch(a, got, &view, line);
 }
 
-/* Both S and the explicit --save on exit write through this path. */
+/* Both S and the explicit --save on exit write through this path: the
+ * world, then the viewing details beside it (watch_store_save), to one file
+ * name chosen once. True when the world was saved, even if its viewing
+ * details were not (the notice then says so). */
 static bool save_current_world(App *a, char *notice, size_t size)
 {
-    AppSavePath saved;
-    if (!app_save_now_resolved(&a->sim, a->opt->save_path, notice, size, &saved)) {
+    AppSavePath chosen;
+    if (!app_save_path(a->opt->save_path, &chosen, notice, size)) {
+        return false;
+    }
+    WatchViewSnapshot view = view_snapshot(a);
+    if (watch_store_save(chosen.path, &a->sim, &view, notice, size) ==
+        WATCH_STORE_WORLD_FAILED) {
         return false;
     }
     a->save_available = true;
@@ -1212,7 +1439,6 @@ static void say(App *a, const char *text, int frames)
     a->notice_frames = frames;
 }
 
-static void open_death_story(App *a);
 
 /* l: the followed creature's story, else the most notable one; again, closed. */
 static void toggle_page(App *a)
@@ -1326,6 +1552,33 @@ static void open_death_story(App *a)
     }
     close_children(a);
     life_page_open_kept(&a->page, &a->death_story, screen_world(a), subject.animal.id);
+}
+
+/* The death card (a player's choice) or the small link (the camera's) for
+ * subject, gone from the world shown: its cause from the chronicle when it
+ * was recorded, and the story kept while it was followed. */
+static void note_death(App *a, WatchSelection subject)
+{
+    const Sim *s = screen_world(a);
+    LifeEvent event;
+    bool known = life_death_event(s, subject.animal.id, &event);
+    char name[16];
+    name_from_id(subject.animal.id, name, sizeof(name));
+    a->child_rows_cached = 0;
+    a->death_story = a->kept_story;
+    a->death = (WatchPendingDeath){
+        .subject = subject,
+        .cause_known = known,
+        .cause = known ? (DeathCause)event.value : DEATH_COUNT,
+    };
+    if (known) {
+        chronicle_caption(&event, name, a->death_caption, sizeof(a->death_caption));
+    } else {
+        snprintf(a->death_caption, sizeof(a->death_caption), "%s died", name);
+    }
+    if (manual_death(a)) {
+        close_children(a);
+    }
 }
 
 static WatchAnimalId shown_target(const App *a, int key)
@@ -1516,6 +1769,11 @@ static void switch_branch(App *a)
     Notices shown = a->notices;
     a->notices = a->other_notices;
     a->other_notices = shown;
+    /* The stars too: an id in one branch may be another animal in the other
+     * once they part, so each branch keeps the stars given in it. */
+    WatchFavourites stars = a->favourites;
+    a->favourites = a->other_favourites;
+    a->other_favourites = stars;
     say(a, a->branches.shown == 0 ? "branch A" : "branch B", NOTICE_FRAMES);
 }
 
@@ -1526,6 +1784,7 @@ static void branch_key(App *a)
     if (!a->branches.split) {
         if (branch_make(&a->branches, &a->sim, err, sizeof(err))) {
             a->other_notices = a->notices; /* the same past on both sides */
+            a->other_favourites = a->favourites; /* copied by value */
             playlog_verb(&a->playlog, PLAYLOG_VERB_SPLIT, platform_now_ms());
             say(a, "split in two: this is A, Tab shows B; "
                    "try something in one", 2 * NOTICE_FRAMES);
@@ -1537,6 +1796,7 @@ static void branch_key(App *a)
         say(a, "x again keeps this branch and drops the other", NOTICE_FRAMES);
     } else {
         branch_keep_shown(&a->branches);
+        a->other_favourites = (WatchFavourites){0}; /* the dropped branch's */
         a->keep_asked = false;
         say(a, "kept this branch; one world again", NOTICE_FRAMES);
     }
@@ -2548,9 +2808,33 @@ static void update_documentary(App *a)
 }
 
 /* Called after scene_update so a newly missing flyer still has its fall. */
+/* A subject a skip lost, once the skip and its summary are over: the death
+ * card or link, as for a death seen (B's recovery), offered once. */
+static void skip_recovery(App *a)
+{
+    if (!a->skip_lost.animal.present || a->sandbox.menu != SANDBOX_MENU_NONE ||
+        sandbox_skipping(&a->sandbox)) {
+        return;
+    }
+    /* Someone followed since (the camera's next pick, or the player's own
+     * choice), or a death already waiting: that is the story now. */
+    if (a->inspect.following || a->death.subject.animal.present) {
+        a->skip_lost = (WatchSelection){0};
+        return;
+    }
+    a->kept_story = (LifePage){0}; /* the skip's years were not kept */
+    note_death(a, a->skip_lost);
+    a->skip_lost = (WatchSelection){0};
+    if (manual_death(a)) {
+        a->ticks_due = 0;
+        a->look_now = false;
+    }
+}
+
 static const Creature *update_following(App *a, float fraction)
 {
     const Sim *s = screen_world(a);
+    skip_recovery(a);
     if (a->fall_watching) {
         float x, y;
         if (scene_fall_of(&a->scene, s, a->fall_watch, &x, &y, NULL)) {
@@ -2577,32 +2861,19 @@ static const Creature *update_following(App *a, float fraction)
         WatchSelection subject = a->selection;
         uint32_t id = a->inspect.id;
         release_follow(a);
-        /* The skip's own summary has priority. Recovery after a skip belongs
-         * to the view restoration path. */
+        /* The skip's own summary has priority: the lost subject is kept,
+         * and offered once the summary closes (skip_recovery). */
         if (a->sandbox.menu == SANDBOX_MENU_SUMMARY || sandbox_skipping(&a->sandbox)) {
-            a->look_now = true;
+            if (subject.origin != WATCH_FOLLOW_NONE) {
+                a->skip_lost = subject;
+            }
+            /* The camera may pick anew after a pick of its own, not over a
+             * subject the player chose. */
+            a->look_now = subject.origin != WATCH_FOLLOW_PLAYER;
             return NULL;
         }
         if (subject.origin != WATCH_FOLLOW_NONE) {
-            LifeEvent event;
-            bool known = life_death_event(s, subject.animal.id, &event);
-            char name[16];
-            name_from_id(subject.animal.id, name, sizeof(name));
-            a->child_rows_cached = 0;
-            a->death_story = a->kept_story;
-            a->death = (WatchPendingDeath){
-                .subject = subject,
-                .cause_known = known,
-                .cause = known ? (DeathCause)event.value : DEATH_COUNT,
-            };
-            if (known) {
-                chronicle_caption(&event, name, a->death_caption, sizeof(a->death_caption));
-            } else {
-                snprintf(a->death_caption, sizeof(a->death_caption), "%s died", name);
-            }
-            if (manual_death(a)) {
-                close_children(a);
-            }
+            note_death(a, subject);
         }
         end_lapse(a);
         float x, y;
@@ -4085,6 +4356,28 @@ static bool read_settings(const Options *o, Settings *settings, char *err,
     return true;
 }
 
+/* With --hits, one line more: whom the window watches as it ends, and how,
+ * so a test can tell a restored view from a fresh one. Starts "watch", so a
+ * test that looks for "hit " lines never mistakes it for a button. */
+static void print_watch(const App *a)
+{
+    long long following = a->inspect.following ? (long long)a->inspect.id : -1;
+    long long story = a->page.open ? (long long)a->page.id : -1;
+    long long death = a->death.subject.animal.present
+                          ? (long long)a->death.subject.animal.id : -1;
+    printf("watch tick %llu following %lld origin %d mode %s camera %d story %lld"
+           " death %lld paused %d speed %d zoom %d level %d held %d stars %d",
+           (unsigned long long)a->sim.tick, following, (int)a->selection.origin,
+           a->sandbox.on ? "sandbox" : "documentary", a->look_on ? 1 : 0, story, death,
+           a->paused ? 1 : 0, a->speed, a->camera.zoom, a->camera.level,
+           a->levels.held ? 1 : 0, a->favourites.count);
+    for (int i = 0; i < a->favourites.count; i++) {
+        const WatchFavourite *f = &a->favourites.entries[i];
+        printf(" %c%u", f->key.kind == WATCH_FAMILY ? 'f' : 'a', (unsigned)f->key.id);
+    }
+    printf("\n");
+}
+
 /* What happens on leaving, in the order that keeps a failure visible. */
 static int app_leave(App *a)
 {
@@ -4137,6 +4430,7 @@ static int app_leave(App *a)
             const UiHit *h = &a->ui.shown[i];
             printf("hit %d %d %d %d %d\n", h->x, h->y, h->w, h->h, h->key);
         }
+        print_watch(a);
     }
     if (a->opt->checksum) {
         printf("checksum 0x%016" PRIx64 "\n", sim_checksum(&a->sim));
@@ -4247,6 +4541,12 @@ int main(int argc, char **argv)
         platform_error(err);
         return EXIT_FAILED;
     }
+    /* Read against the world just read; put back once the screen is set up. */
+    WatchViewSnapshot start_details = {0};
+    WatchStoreLoadResult start_view = WATCH_STORE_ABSENT;
+    if (opt.load_path != NULL) {
+        start_view = watch_store_load(opt.load_path, &app.sim, &start_details);
+    }
     rng_seed(&app.seed_source, app.sim.seed);
     /* A season ahead. The cast: ticks_per_year is an int, the lead a tick
      * count (uint64_t); settings keep it positive, so nothing is lost. */
@@ -4313,6 +4613,11 @@ int main(int argc, char **argv)
     if (!tickthread_init(&app.tick, &app.sim)) {
         platform_error("out of memory");
         return EXIT_FAILED;
+    }
+    /* --load: the view saved beside the world, as Continue puts it back,
+     * before the first frame's tick, look-ahead or sync_follow. */
+    if (opt.load_path != NULL) {
+        restore_watch(&app, start_view, &start_details, NULL);
     }
     if (opt.frames == 0) {
         (void)tickthread_start(&app.tick);

@@ -120,6 +120,12 @@ typedef struct {
 bool app_save_now_resolved(const Sim *sim, const char *path, char *notice,
                            size_t size, AppSavePath *resolved);
 
+/* Only the s key's choice of file, without writing: path when given, else a
+ * new dated name in the player's saves folder. For a writer that writes more
+ * than the world (watch_store.h), so the world and its viewing details go to
+ * one name chosen once. False with the reason in notice. */
+bool app_save_path(const char *path, AppSavePath *chosen, char *notice, size_t size);
+
 /* The load key. Reads into *fresh the --save file when save_path is given,
  * else the newest save in the player's saves folder (userdir.h). True with
  * "loaded <file>" in notice, and *fresh then belongs to the caller (sim_free).
