@@ -11,6 +11,7 @@
 #include "art.h"
 #include "fight.h"
 #include "scene.h"
+#include "levels.h"
 #include "settings.h"
 #include "sim.h"
 #include "sprite.h"
@@ -263,7 +264,13 @@ static void test_camera_finds_the_fall(void)
         return;
     }
     int slot = pool_spawn(&s.pool, &s.world, 9, 3);
-    uint32_t id = s.pool.items[slot].id;
+    Creature *flyer = &s.pool.items[slot];
+    uint32_t id = flyer->id;
+    int cell = world_idx(&s.world, flyer->x, flyer->y);
+    flyer->genome.g[GENE_WINGS] = 1.0f;
+    flyer->up = 1;
+    s.world.occupant[cell] = -1;
+    s.world.sky[SKY_LOW][cell] = slot;
     CHECK(anim_init(&sc->anim, s.pool.capacity));
     anim_update(&sc->anim, &s, 2, 1000);
     pool_kill(&s.pool, &s.world, slot, &s.set, DEATH_WOUNDS);
@@ -271,10 +278,12 @@ static void test_camera_finds_the_fall(void)
     anim_update(&sc->anim, &s, 2, 2000);
     float x = -1.0f, y = -1.0f;
     sc->body_ms = 2500;
-    CHECK(scene_fall_of(sc, &s, id, &x, &y) && x == 9.0f && y == 3.0f);
-    CHECK(!scene_fall_of(sc, &s, id + 1, &x, &y));
+    int level = LEVEL_SKY;
+    CHECK(scene_fall_of(sc, &s, id, &x, &y, &level) && x == 9.0f && y == 3.0f);
+    CHECK(level == LEVEL_SURFACE);
+    CHECK(!scene_fall_of(sc, &s, id + 1, &x, &y, NULL));
     sc->body_ms = 2000 + ANIM_FALL_MS + anim_lie_ms(&sc->anim) + ANIM_FADE_MS;
-    CHECK(!scene_fall_of(sc, &s, id, &x, &y));
+    CHECK(!scene_fall_of(sc, &s, id, &x, &y, NULL));
     anim_free(&sc->anim);
     free(sc);
     sim_free(&s);

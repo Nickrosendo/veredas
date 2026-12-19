@@ -55,6 +55,17 @@ enum {
  * (Escape would close the page first). */
 enum { UI_KEY_LET_GO = 3025 };
 
+enum {
+    UI_KEY_WATCH_STORY = 3040,
+    UI_KEY_WATCH_CHILDREN,
+    UI_KEY_WATCH_DISMISS,
+    UI_KEY_WATCH_BACK,
+    UI_KEY_WATCH_PREV,
+    UI_KEY_WATCH_NEXT,
+    UI_KEY_WATCH_FAMILY,
+    UI_KEY_WATCH_CHILD_FIRST = 3050
+};
+
 #define UI_MAX_HITS 160
 #define UI_TIP_LEN 48
 #define UI_BAR_H 24     /* a bar of buttons, the top line too */

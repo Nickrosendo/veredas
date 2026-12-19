@@ -26,6 +26,7 @@
 #include "lab.h"
 #include "levels.h"
 #include "lifepage.h"
+#include "story_watch.h"
 #include "lookahead.h"
 #include "lookthread.h"
 #include "tickthread.h"
@@ -219,6 +220,10 @@ static const char WINDOW_KEYS[] =
     "      l opens the life story of the followed creature (or of the most\n"
     "      notable life) and closes it again, j follows who the newest notice\n"
     "      is about (or, with the story open, the creature it tells of).\n"
+    "      y shows living children in Story or on a death card. Arrows move\n"
+    "      between choices and pages, 1-5 or Enter follows, and Esc goes back.\n"
+    "      After a chosen animal dies, Enter follows the named child and Esc\n"
+    "      returns to the world. Space sets whether time resumes afterward.\n"
     "      e lists the notices (rare bodies, giants, tactics first seen, big\n"
     "      families gone, a given trait spreading or gone); 1 to 9 or a\n"
     "      click on one follows who it is about.\n"
@@ -230,7 +235,7 @@ static const char WINDOW_KEYS[] =
     "      Continue latest save (d) works on the ancestors screen or from\n"
     "      World. It opens --save if given, or the newest in your saves folder.\n"
     "      f switches the camera that looks a season ahead and, when nobody is\n"
-    "      followed for 10 seconds or the one followed dies, follows whoever\n"
+    "      followed for 10 seconds, follows whoever\n"
     "      has the most coming (on in Documentary, off in Sandbox).\n"
     "      m switches between Documentary (watching) and Sandbox. In Sandbox,\n"
     "      g gives the followed creature a trait (1 to 7 pick it, , and . set\n"
@@ -287,7 +292,24 @@ typedef struct {
     Camera camera;
     Layout layout;
     Inspect inspect;
+    WatchSelection selection;
+    WatchPendingDeath death;
+    char death_caption[128];
+    bool children_open;
+    int child_page, child_focus;
+    int child_rows_cached, child_page_cached;
+    uint32_t child_parent_cached;
+    uint64_t child_tick_cached;
+    WatchChildPage child_cache;
+    WatchFavouriteResult family_cache;
+    StoryWatchDraw shown_watch;
+    WatchAnimalId pressed_parent, pressed_child;
     LifePage page;     /* the L page, drawn over the world while open */
+    /* The followed animal's story, kept while it lives and read once a tick,
+     * so a death the chronicle never recorded still opens a story. */
+    LifePage kept_story;
+    uint64_t kept_tick;
+    LifePage death_story; /* kept_story as it was when the subject died */
     bool lab_open;     /* the species lab (b), drawn over the world while open */
     int lab_action;    /* the ACTION_ value it shows */
     bool lab_parts;    /* p: the lab shows every painted part on its species */
@@ -592,10 +614,69 @@ static bool over_view(const App *a, int x, int y)
            y < l->view_y + l->view_h;
 }
 
+static bool manual_death(const App *a)
+{
+    return a->death.subject.animal.present &&
+           a->death.subject.origin == WATCH_FOLLOW_PLAYER;
+}
+
+static bool time_held(const App *a)
+{
+    return a->paused || (manual_death(a) && !a->fall_watching);
+}
+
+static void release_follow(App *a)
+{
+    inspect_stop(&a->inspect);
+    a->selection = (WatchSelection){0};
+    a->fall_watching = false;
+}
+
+static void close_children(App *a)
+{
+    a->children_open = false;
+    a->child_page = 0;
+    a->child_focus = 0;
+}
+
+static void clear_death(App *a)
+{
+    a->death = (WatchPendingDeath){0};
+    close_children(a);
+}
+
+static void close_story(App *a)
+{
+    life_page_close(&a->page);
+    close_children(a);
+}
+
+static void reset_watch_ui(App *a)
+{
+    clear_death(a);
+    close_story(a);
+    a->shown_watch = (StoryWatchDraw){0};
+    a->pressed_parent.present = a->pressed_child.present = false;
+    a->ui.down_key = UI_NONE;
+    a->pressed = a->dragging = false;
+    a->child_rows_cached = 0;
+    a->kept_story = (LifePage){0};
+    a->death_story = (LifePage){0};
+}
+
+static bool story_is_death(const App *a)
+{
+    return a->page.open && a->death.subject.animal.present &&
+           a->page.id == a->death.subject.animal.id;
+}
+
 /* Panning means looking elsewhere, which following would undo next frame. */
 static void pan(App *a, int dx, int dy)
 {
-    inspect_stop(&a->inspect);
+    if (manual_death(a)) {
+        return;
+    }
+    release_follow(a);
     camera_pan(&a->camera, dx, dy);
 }
 
@@ -641,32 +722,59 @@ static void follow_notice(App *a, const Notice *x);
 static void say(App *a, const char *text, int frames);
 static void end_lapse(App *a);
 
-/* The player has just started following someone (a click, j, a notice, a
- * panel line): one follow in the playlog. The camera's own picks call
- * inspect_follow without this, so the playlog tells the two apart. */
-static void player_followed(App *a)
+static void select_follow(App *a, int slot, WatchFollowOrigin origin)
 {
-    if (a->inspect.following) {
-        playlog_follow(&a->playlog, platform_now_ms());
+    const Sim *s = screen_world(a);
+    const Creature *c = &s->pool.items[slot];
+    inspect_follow(&a->inspect, s, slot);
+    a->selection = (WatchSelection){
+        .animal = {.present = true, .id = c->id},
+        .last_lineage = c->lineage,
+        .origin = origin,
+    };
+    a->fall_watching = false;
+}
+
+static void player_select(App *a, int slot, bool cut)
+{
+    if (manual_death(a)) {
+        a->ticks_due = 0;
     }
+    clear_death(a);
+    a->look_now = false;
+    if (cut) {
+        a->levels.cut_next = true;
+        a->levels.cut_level = -1;
+    }
+    select_follow(a, slot, WATCH_FOLLOW_PLAYER);
+    playlog_follow(&a->playlog, platform_now_ms());
 }
 
 static void click(App *a, int x, int y)
 {
     playlog_click(&a->playlog);
+    if (manual_death(a)) {
+        return;
+    }
     take_world(a); /* what is under the click is in the world */
     /* The pages and menus over the map are buttons now (ui.h): a click on
      * one never gets here, so whatever is under this point is the world. */
     int sx = x - a->layout.view_x;
     int sy = y - a->layout.view_y;
     if (!camera_on_world(&a->camera, sx, sy)) {
-        inspect_stop(&a->inspect);
+        release_follow(a);
         return;
     }
     float wx, wy;
     camera_to_world(&a->camera, sx, sy, &wx, &wy);
-    scene_click(&a->inspect, screen_world(a), wx, wy);
-    player_followed(a); /* a click on nobody follows nobody: not counted */
+    Inspect picked = {0};
+    scene_click(&picked, screen_world(a), wx, wy);
+    int slot = picked.following ? life_find_slot(screen_world(a), picked.id) : -1;
+    if (slot < 0) {
+        release_follow(a);
+        return;
+    }
+    player_select(a, slot, false);
     if ((a->hints & HINT_FOLLOW) == 0 && inspect_creature(&a->inspect, screen_world(a)) != NULL) {
         a->hints |= HINT_FOLLOW;
 #ifdef VEREDAS_DEMO
@@ -699,8 +807,7 @@ static void follow_from_panel(App *a, int key)
         break;
     }
     if (slot >= 0) {
-        inspect_follow(&a->inspect, screen_world(a), slot);
-        player_followed(a);
+        player_select(a, slot, false);
     } else {
         say(a, "nobody to follow", NOTICE_FRAMES);
     }
@@ -713,9 +820,10 @@ static void forget_old_world(App *a)
 {
     a->panel_valid = false;
     scene_reset(&a->scene);
-    inspect_stop(&a->inspect);
+    release_follow(a);
     /* Ids start again in a new world: an old id would name a stranger. */
-    life_page_close(&a->page);
+    reset_watch_ui(a);
+    a->look_now = false;
     notices_reset(&a->notices);
     a->notices_open = false;
     family_reset(&a->families);
@@ -1104,11 +1212,17 @@ static void say(App *a, const char *text, int frames)
     a->notice_frames = frames;
 }
 
+static void open_death_story(App *a);
+
 /* l: the followed creature's story, else the most notable one; again, closed. */
 static void toggle_page(App *a)
 {
-    if (a->page.open) {
-        life_page_close(&a->page);
+    if (a->children_open) {
+        close_children(a);
+    } else if (a->page.open) {
+        close_story(a);
+    } else if (manual_death(a)) {
+        open_death_story(a);
     } else if (a->inspect.following) {
         life_page_open(&a->page, screen_world(a), a->inspect.id);
     } else if (!life_page_open_most_notable(&a->page, screen_world(a))) {
@@ -1134,10 +1248,7 @@ static void follow_notice(App *a, const Notice *x)
     int slot = x != NULL && x->creature != NOTICE_NOBODY
                    ? life_find_slot(screen_world(a), x->creature) : -1;
     if (slot >= 0) {
-        a->levels.cut_next = true; /* on another level: a cut, with a fade */
-        a->levels.cut_level = -1;
-        inspect_follow(&a->inspect, screen_world(a), slot);
-        player_followed(a);
+        player_select(a, slot, true);
         a->notices_open = false;
     } else {
         say(a, x == NULL ? "no notice there"
@@ -1151,18 +1262,210 @@ static void follow_notice(App *a, const Notice *x)
 static void jump(App *a)
 {
     if (a->page.open) {
-        int slot = a->page.alive ? life_find_slot(screen_world(a), a->page.id) : -1;
+        int slot = life_find_slot(screen_world(a), a->page.id);
         if (slot >= 0) {
-            a->levels.cut_next = true;
-            a->levels.cut_level = -1;
-            inspect_follow(&a->inspect, screen_world(a), slot);
-            player_followed(a);
+            player_select(a, slot, true);
         } else {
             say(a, "that creature is dead", NOTICE_FRAMES);
         }
         return;
     }
     follow_notice(a, newest_with_creature(&a->notices));
+}
+
+static StoryWatchKind watch_kind(const App *a)
+{
+    if (a->prelude.active || a->fall_watching ||
+        a->sandbox.menu != SANDBOX_MENU_NONE || sandbox_skipping(&a->sandbox)) {
+        return STORY_WATCH_NONE;
+    }
+    if (a->children_open) {
+        return STORY_WATCH_LIST;
+    }
+    if (manual_death(a) || story_is_death(a)) {
+        return STORY_WATCH_DEATH;
+    }
+    if (a->page.open) {
+        return STORY_WATCH_CHILDREN;
+    }
+    return a->death.subject.animal.present ? STORY_WATCH_LINK : STORY_WATCH_NONE;
+}
+
+static WatchAnimalId watch_parent(const App *a)
+{
+    if (manual_death(a) || story_is_death(a) || !a->page.open) {
+        return a->death.subject.animal;
+    }
+    return (WatchAnimalId){.present = true, .id = a->page.id};
+}
+
+static bool same_animal(WatchAnimalId a, WatchAnimalId b)
+{
+    return a.present && b.present && a.id == b.id;
+}
+
+static void dismiss_death(App *a)
+{
+    bool manual = manual_death(a);
+    if (story_is_death(a)) {
+        close_story(a);
+    }
+    clear_death(a);
+    if (manual) {
+        a->fall_watching = false;
+        a->ticks_due = 0;
+        a->look_now = true;
+    }
+}
+
+static void open_death_story(App *a)
+{
+    WatchSelection subject = a->death.subject;
+    if (!subject.animal.present) {
+        return;
+    }
+    close_children(a);
+    life_page_open_kept(&a->page, &a->death_story, screen_world(a), subject.animal.id);
+}
+
+static WatchAnimalId shown_target(const App *a, int key)
+{
+    if (key == UI_KEY_WATCH_FAMILY && a->shown_watch.family.state == WATCH_LIVING) {
+        return (WatchAnimalId){.present = true, .id = a->shown_watch.family.target_id};
+    }
+    int row = key - UI_KEY_WATCH_CHILD_FIRST;
+    if (row < 0 || row >= a->shown_watch.children.count ||
+        (a->shown_watch.kind != STORY_WATCH_LIST &&
+         a->shown_watch.kind != STORY_WATCH_DEATH)) {
+        return (WatchAnimalId){0};
+    }
+    return (WatchAnimalId){.present = true, .id = a->shown_watch.children.children[row].id};
+}
+
+static void child_stale(App *a, bool missing)
+{
+    a->child_rows_cached = 0;
+    say(a, missing ? "That child is no longer available. Choose again"
+                   : "Those children changed. Choose again", 2 * NOTICE_FRAMES);
+}
+
+static bool watch_action(App *a, int key)
+{
+    const StoryWatchDraw *shown = &a->shown_watch;
+    if (shown->kind == STORY_WATCH_NONE || shown->kind != watch_kind(a) ||
+        !same_animal(shown->parent, watch_parent(a))) {
+        return false;
+    }
+    int row = key - UI_KEY_WATCH_CHILD_FIRST;
+    if (row >= 0 && row < STORY_CHILD_ROWS) {
+        WatchAnimalId child = shown_target(a, key);
+        if (child.present) {
+            int slot = life_child_slot(screen_world(a), shown->parent.id, child.id);
+            if (slot >= 0) {
+                close_story(a);
+                player_select(a, slot, true);
+            } else {
+                child_stale(a, true);
+            }
+        }
+        return true;
+    }
+    switch (key) {
+    case UI_KEY_WATCH_FAMILY:
+        if (shown->kind == STORY_WATCH_DEATH && shown->family.state == WATCH_LIVING) {
+            const Sim *s = screen_world(a);
+            int slot = life_find_slot(s, shown->family.target_id);
+            if (slot >= 0 && s->pool.items[slot].lineage == shown->family.lineage) {
+                close_story(a);
+                player_select(a, slot, true);
+            } else {
+                a->child_rows_cached = 0;
+                say(a, "That family member is no longer available. Choose again",
+                    2 * NOTICE_FRAMES);
+            }
+        }
+        return true;
+    case UI_KEY_WATCH_DISMISS:
+        if (shown->kind == STORY_WATCH_DEATH || shown->kind == STORY_WATCH_LINK) {
+            dismiss_death(a);
+        }
+        return true;
+    case UI_KEY_WATCH_STORY:
+        if (shown->kind == STORY_WATCH_LINK) {
+            open_death_story(a);
+        }
+        return true;
+    case UI_KEY_WATCH_CHILDREN:
+        if (shown->kind != STORY_WATCH_LIST && shown->children.living_count > 0) {
+            a->children_open = true;
+        }
+        return true;
+    case UI_KEY_WATCH_BACK:
+        close_children(a);
+        return true;
+    case UI_KEY_WATCH_NEXT:
+    case UI_KEY_WATCH_PREV:
+        if (shown->kind == STORY_WATCH_LIST && a->child_page == shown->page &&
+            (key == UI_KEY_WATCH_NEXT ? shown->children.has_more : shown->page > 0)) {
+            a->child_page += key == UI_KEY_WATCH_NEXT ? 1 : -1;
+            a->child_focus = 0;
+        }
+        return true;
+    default:
+        return false;
+    }
+}
+
+static bool watch_key(App *a, int key)
+{
+    if (a->keys_open || a->world_menu_open || a->compare_open || a->notices_open ||
+        a->lab_open || a->sandbox.menu != SANDBOX_MENU_NONE ||
+        sandbox_skipping(&a->sandbox)) {
+        return false;
+    }
+    StoryWatchKind kind = watch_kind(a);
+    switch (key) {
+    case 'y': case 'Y':
+        return watch_action(a, kind == STORY_WATCH_LIST ? UI_KEY_WATCH_BACK
+                                                       : UI_KEY_WATCH_CHILDREN);
+    case '\r':
+        if (kind == STORY_WATCH_DEATH && a->shown_watch.family.state == WATCH_LIVING) {
+            return watch_action(a, UI_KEY_WATCH_FAMILY);
+        }
+        if (kind == STORY_WATCH_LINK) {
+            return watch_action(a, UI_KEY_WATCH_STORY);
+        }
+        if (kind == STORY_WATCH_DEATH || kind == STORY_WATCH_LIST) {
+            return watch_action(a, UI_KEY_WATCH_CHILD_FIRST +
+                                   (kind == STORY_WATCH_LIST ? a->shown_watch.focus : 0));
+        }
+        return false;
+    case KEY_ESCAPE:
+        if (kind == STORY_WATCH_LIST) {
+            close_children(a);
+            return true;
+        }
+        if (manual_death(a) || kind == STORY_WATCH_LINK || kind == STORY_WATCH_DEATH) {
+            dismiss_death(a);
+            return true;
+        }
+        return false;
+    case KEY_LEFT: case KEY_RIGHT:
+        return kind == STORY_WATCH_LIST &&
+               watch_action(a, key == KEY_RIGHT ? UI_KEY_WATCH_NEXT : UI_KEY_WATCH_PREV);
+    case KEY_UP: case KEY_DOWN:
+        if (kind == STORY_WATCH_LIST && a->shown_watch.kind == kind) {
+            int focus = a->child_focus + (key == KEY_DOWN ? 1 : -1);
+            if (focus >= 0 && focus < a->shown_watch.children.count) {
+                a->child_focus = focus;
+            }
+            return true;
+        }
+        return false;
+    default:
+        return kind == STORY_WATCH_LIST && key >= '1' && key < '1' + STORY_CHILD_ROWS &&
+               watch_action(a, UI_KEY_WATCH_CHILD_FIRST + key - '1');
+    }
 }
 
 /* The e list's box: where draw_notices puts it, and where a click finds a row.
@@ -1200,7 +1503,11 @@ static void switch_branch(App *a)
     world_changed(a, true); /* the other world is the one shown now */
     scene_reset(&a->scene);
     family_reset(&a->families);
-    life_page_close(&a->page);
+    if (a->inspect.following && inspect_creature(&a->inspect, screen_world(a)) == NULL) {
+        release_follow(a);
+    }
+    a->fall_watching = false;
+    reset_watch_ui(a);
     /* The event watched was the other branch's, from that branch's start. */
     sandbox_weather_forget(&a->sandbox);
     /* Each branch keeps its own list. A struct assignment copies every byte,
@@ -1267,6 +1574,7 @@ static bool screen_key(const App *a, int key)
     case ',': case '<': case KEY_PAGE_UP: case '.': case '>': case KEY_PAGE_DOWN:
     case KEY_LEFT: case KEY_RIGHT: case KEY_UP: case KEY_DOWN:
     case 'l': case 'L': case 'j': case 'e': case 'E': case 'b': case 'B':
+    case 'y': case 'Y': case '\r':
     case '/': case '?': case 'h': case 'H': case 'p': case 'P':
     case 'f': case 'F': case 'a': case 'A': case KEY_ESCAPE:
     case '1': case '2': case '3': case '4': case '5': case '6':
@@ -1316,6 +1624,18 @@ static void handle_key(App *a, int key)
         app_prelude_stop(&a->prelude);
         a->notice[0] = '\0';
         a->redraw = true;
+        return;
+    }
+    if (watch_key(a, key)) {
+        a->redraw = true;
+        return;
+    }
+    if (manual_death(a) && a->sandbox.menu == SANDBOX_MENU_NONE &&
+        (key == 'e' || key == 'E' || key == 'b' || key == 'B' ||
+         key == 'k' || key == 'K' ||
+         key == 'g' || key == 'G' || key == 'w' || key == 'W' ||
+         key == 'u' || key == 'U')) {
+        say(a, "choose a child or return to the world first", NOTICE_FRAMES);
         return;
     }
     /* The open notice list takes the number keys: each follows a row. */
@@ -1400,6 +1720,10 @@ static void handle_key(App *a, int key)
         break;
     case ' ':
         a->paused = !a->paused;
+        if (manual_death(a) && a->fall_watching) {
+            say(a, a->paused ? "time will stay paused" : "time will resume after choosing",
+                NOTICE_FRAMES);
+        }
         break;
     case '+':
     case '=': /* the same key as + on most keyboards, without shift */
@@ -1522,9 +1846,9 @@ static void handle_key(App *a, int key)
         } else if (a->notices_open) {
             a->notices_open = false;
         } else if (a->page.open) {
-            life_page_close(&a->page);
+            close_story(a);
         } else {
-            inspect_stop(&a->inspect);
+            release_follow(a);
         }
         break;
     default: break;
@@ -1553,19 +1877,24 @@ static void press_button(App *a, int key)
     /* Every other button reads or changes the world (following someone from
      * the panel), or is a key, which handle_key would take it back for. */
     take_world(a);
+    if (watch_action(a, key)) {
+        return;
+    }
     switch (key) {
     case UI_KEY_FOLLOW_TOP_HUNTER:
     case UI_KEY_FOLLOW_OLDEST:
     case UI_KEY_FOLLOW_LARGEST_FAMILY:
-        follow_from_panel(a, key);
+        if (!manual_death(a)) {
+            follow_from_panel(a, key);
+        }
         break;
     /* Each page's x closes that page, whatever else is open. */
-    case UI_KEY_CLOSE_STORY: life_page_close(&a->page); break;
+    case UI_KEY_CLOSE_STORY: close_story(a); break;
     case UI_KEY_CLOSE_NOTICES: a->notices_open = false; break;
     case UI_KEY_CLOSE_COMPARE: a->compare_open = false; break;
     case UI_KEY_CLOSE_KEYS: a->keys_open = false; break;
     case UI_KEY_CLOSE_LAB: a->lab_open = false; break;
-    case UI_KEY_LET_GO: inspect_stop(&a->inspect); break;
+    case UI_KEY_LET_GO: release_follow(a); break;
     case UI_KEY_MENU_FIRST:
         say(a, sandbox_skipping(&a->sandbox) ? "skipping ahead: Esc stops it"
                                              : "close the menu first (Esc)",
@@ -1601,11 +1930,14 @@ static void handle_event(App *a, const Event *e)
         break;
     case EV_DOWN:
         a->dragging = false;
+        a->pressed_child.present = a->pressed_parent.present = false;
         a->press_x = a->mouse_x = e->x;
         a->press_y = a->mouse_y = e->y;
         /* A press on a button is the button's alone: the world and the panel
          * behind it never see it. */
         if (ui_mouse_down(&a->ui, e->x, e->y)) {
+            a->pressed_child = shown_target(a, a->ui.down_key);
+            a->pressed_parent = a->shown_watch.parent;
             a->pressed = false;
             break;
         }
@@ -1615,12 +1947,28 @@ static void handle_event(App *a, const Event *e)
         break;
     case EV_UP: {
         /* Braces: a case may declare a variable only inside a block of its own. */
+        int down_key = a->ui.down_key;
+        int over_key = ui_key_at(&a->ui, e->x, e->y);
         int key = ui_mouse_up(&a->ui, e->x, e->y);
-        if (key != UI_NONE) {
+        bool stayed = abs(e->x - a->press_x) <= CLICK_SLOP &&
+                      abs(e->y - a->press_y) <= CLICK_SLOP;
+        if (a->pressed_child.present && !world_away(a) &&
+            (over_key == down_key || stayed) &&
+            (!same_animal(a->pressed_parent, a->shown_watch.parent) ||
+             !same_animal(a->pressed_child, shown_target(a, key)))) {
+            if (down_key == UI_KEY_WATCH_FAMILY) {
+                a->child_rows_cached = 0;
+                say(a, "The family choice changed. Choose again", 2 * NOTICE_FRAMES);
+            } else {
+                child_stale(a, life_child_slot(screen_world(a), a->pressed_parent.id,
+                                               a->pressed_child.id) < 0);
+            }
+        } else if (key != UI_NONE) {
             press_button(a, key);
         } else if (a->pressed && !a->dragging) {
             click(a, e->x, e->y);
         }
+        a->pressed_child.present = a->pressed_parent.present = false;
         a->pressed = false;
         a->dragging = false;
         break;
@@ -1657,7 +2005,7 @@ static void draw_title(App *a, const Creature *followed)
     WorldTop w = world_top(a);
     int tpy = w.ticks_per_year;
     st.sandbox = a->sandbox.on;
-    st.paused = a->paused;
+    st.paused = time_held(a);
     st.game_over = w.over;
     st.split = a->branches.split;
     st.branch = a->branches.shown == 0 ? 'A' : 'B';
@@ -1669,7 +2017,7 @@ static void draw_title(App *a, const Creature *followed)
      * while it is running: a tenth under is the clock's own wobble. Never in
      * a --frames run, whose frames are not paced by the clock: its pictures
      * must be the same on every computer. */
-    if (a->opt->frames == 0 && a->ticks_rate > 0 && !a->paused &&
+    if (a->opt->frames == 0 && a->ticks_rate > 0 && !time_held(a) &&
         platform_now_ms() - a->rate_last_ms <= 250u &&
         a->ticks_rate * 10 < st.speed * 9) {
         st.real_speed = a->ticks_rate;
@@ -1870,17 +2218,16 @@ static void page_box(App *a, int x, int y, int w, int h)
 
 /* The L page over the world's area, inset by a character all round, so the
  * world keeps showing (and running) at its edges. */
-static void draw_page(App *a)
+static void draw_page(App *a, int reserved)
 {
     const Layout *l = &a->layout;
-    life_page_update(&a->page, screen_world(a));
     int x = l->view_x + FONT_W, y = l->view_y + FONT_H / 2;
     int w = l->view_w - 2 * FONT_W, h = l->view_h - FONT_H;
-    if (w < FONT_W * 20 || h < FONT_H * 4) {
+    if (w < FONT_W * 12 || h < FONT_H * 2) {
         return; /* too small to read; the world shows instead */
     }
     int cols = w / FONT_W;
-    int rows = h / FONT_H;
+    int rows = (h - reserved) / FONT_H;
     if (rows > LIFE_PAGE_MAX_LINES) {
         rows = LIFE_PAGE_MAX_LINES;
     }
@@ -1897,6 +2244,95 @@ static void draw_page(App *a)
     }
     ui_close_button_key(&a->ui, &a->canvas, x, y, w, UI_KEY_CLOSE_STORY,
                         "close the story (l)");
+}
+
+static WatchChildPage children_read(App *a, uint32_t parent, int rows, int *page)
+{
+    const Sim *s = screen_world(a);
+    if (a->child_rows_cached != rows || a->child_tick_cached != s->tick ||
+        a->child_parent_cached != parent || a->child_page_cached != *page) {
+        a->child_cache = life_children_page(s, parent, rows, page);
+        a->family_cache = (WatchFavouriteResult){0};
+        if (a->child_cache.living_count == 0 && a->death.subject.animal.present &&
+            a->death.subject.animal.id == parent) {
+            a->family_cache = watch_family(s, a->death.subject.last_lineage);
+        }
+        a->child_rows_cached = rows;
+        a->child_tick_cached = s->tick;
+        a->child_parent_cached = parent;
+        a->child_page_cached = *page;
+    }
+    return a->child_cache;
+}
+
+static void draw_watch(App *a)
+{
+    const Layout *l = &a->layout;
+    bool page = a->page.open && !(a->fall_watching && story_is_death(a));
+    if (a->page.open) {
+        life_page_update(&a->page, screen_world(a));
+    }
+    StoryWatchDraw watch = {.kind = watch_kind(a), .parent = watch_parent(a)};
+    if (watch.kind == STORY_WATCH_NONE) {
+        if (page) {
+            draw_page(a, 0);
+        }
+        return;
+    }
+    int available = l->view_h - 8;
+    if (available < 48) {
+        available = l->view_h;
+    }
+    if (watch.kind != STORY_WATCH_LINK) {
+        int first = 0;
+        bool list = watch.kind == STORY_WATCH_LIST;
+        watch.children = children_read(a, watch.parent.id,
+                                       list ? story_watch_rows(available) : 1,
+                                       list ? &a->child_page : &first);
+        if (list) {
+            watch.page = a->child_page;
+            if (a->child_focus >= watch.children.count) {
+                a->child_focus = 0;
+            }
+            watch.focus = a->child_focus;
+        }
+    }
+    char status[96];
+    int count = watch.children.living_count;
+    if (count > 0) {
+        snprintf(status, sizeof(status), "%d living %s", count, count == 1 ? "child" : "children");
+    } else {
+        snprintf(status, sizeof(status), "No living children");
+    }
+    if (manual_death(a)) {
+        size_t used = strlen(status);
+        snprintf(status + used, sizeof(status) - used,
+                 a->paused ? "  |  Stays paused" : "  |  Resumes after choice");
+    }
+    if (watch.kind == STORY_WATCH_DEATH) {
+        watch.family = a->family_cache;
+    }
+    watch.status = status;
+    watch.heading = a->death_caption;
+    int height = story_watch_height(&watch, available);
+    bool in_story = page && (watch.kind == STORY_WATCH_CHILDREN || story_is_death(a));
+    if (page && watch.kind != STORY_WATCH_LIST) {
+        draw_page(a, in_story ? height : 0);
+    }
+    int width = l->view_w - 8;
+    if (width > STORY_WATCH_WIDTH) {
+        width = STORY_WATCH_WIDTH;
+    }
+    int x = l->view_x + (in_story ? FONT_W : 4);
+    int y = l->view_y + (available == l->view_h ? 0 : 4);
+    if (in_story && watch.kind != STORY_WATCH_LIST) {
+        y = l->view_y + l->view_h - height - (available == l->view_h ? 0 : FONT_H / 2);
+    }
+    story_watch_draw(&a->ui, &a->canvas, screen_world(a), x, y, width, height, &watch);
+    /* The hit table becomes visible at ui_end. Its identities are values
+     * from the same draw and remain fixed until the next picture. */
+    watch.heading = watch.status = NULL;
+    a->shown_watch = watch;
 }
 
 /* Columns a line of UTF-8 takes on screen: one per character. A character's
@@ -2002,7 +2438,7 @@ static void tell_events(App *a, const Creature *c)
     }
     /* The camera's promise kept: a kill it picked this life for. */
     int why = a->look_last[0];
-    bool foreseen = c->id == a->look_id &&
+    bool foreseen = a->selection.origin == WATCH_FOLLOW_AUTOMATIC &&
                     ((e->kind == LIFE_KILL &&
                       (why == LOOK_FIRST_KILL || why == LOOK_MORE_KILLS ||
                        why == LOOK_DIVE || why == LOOK_SEA_HUNT)) ||
@@ -2076,7 +2512,7 @@ static void count_dull(App *a, const Creature *c, int slot)
     uint64_t now = screen_world(a)->tick;
     uint64_t passed = now > a->dull_tick ? now - a->dull_tick : 0;
     a->dull_tick = now;
-    if (c == NULL || c->id != a->look_id) {
+    if (c == NULL || a->selection.origin != WATCH_FOLLOW_AUTOMATIC) {
         a->dull_ticks = 0;
         return;
     }
@@ -2111,51 +2547,78 @@ static void update_documentary(App *a)
     count_dull(a, c, slot);
 }
 
-/* The creature being followed, moving the camera; a death here tells the user
- * and drops back to the ordinary panel. */
+/* Called after scene_update so a newly missing flyer still has its fall. */
 static const Creature *update_following(App *a, float fraction)
 {
-    /* A fall being watched: held while it shows, unless the player has
-     * followed someone else meanwhile; once over, the camera may pick. */
+    const Sim *s = screen_world(a);
     if (a->fall_watching) {
         float x, y;
-        if (!a->inspect.following &&
-            scene_fall_of(&a->scene, screen_world(a), a->fall_watch, &x, &y)) {
-            /* + 0.5f: the middle of its cell, as for a followed animal. */
+        if (scene_fall_of(&a->scene, s, a->fall_watch, &x, &y, NULL)) {
             camera_centre_on(&a->camera, x + 0.5f, y + 0.5f);
         } else {
             a->fall_watching = false;
-            a->look_now = !a->inspect.following;
+            a->look_now = !manual_death(a);
+            if (manual_death(a)) {
+                a->ticks_due = 0;
+            }
         }
     }
     bool was_following = a->inspect.following;
-    const Creature *followed =
-        scene_follow(&a->scene, &a->camera, &a->inspect, screen_world(a), fraction);
-    if (was_following && followed == NULL) {
-        uint32_t dead_id = a->inspect.id; /* before inspect_stop forgets it */
-        /* How it died, from its story when its life was kept, else plainly. */
-        const NotableLife *life = chronicle_find(&screen_world(a)->chronicle, a->inspect.id);
-        char name[16], line[160] = "";
-        name_from_id(a->inspect.id, name, sizeof(name));
-        if (life != NULL && life->events_noted > 0) {
-            const LifeEvent *e =
-                &life->events[(life->events_noted - 1) % NOTABLE_EVENTS];
-            if (e->kind == LIFE_DIED) {
-                chronicle_caption(e, name, line, sizeof(line));
+    const Creature *followed = scene_follow(&a->scene, &a->camera, &a->inspect, s,
+                                             fraction);
+    if (followed != NULL) {
+        a->selection.last_lineage = followed->lineage;
+        if (a->kept_story.id != followed->id || !a->kept_story.known ||
+            a->kept_tick != s->tick) {
+            life_page_keep(&a->kept_story, s, followed->id);
+            a->kept_tick = s->tick;
+        }
+    } else if (was_following) {
+        WatchSelection subject = a->selection;
+        uint32_t id = a->inspect.id;
+        release_follow(a);
+        /* The skip's own summary has priority. Recovery after a skip belongs
+         * to the view restoration path. */
+        if (a->sandbox.menu == SANDBOX_MENU_SUMMARY || sandbox_skipping(&a->sandbox)) {
+            a->look_now = true;
+            return NULL;
+        }
+        if (subject.origin != WATCH_FOLLOW_NONE) {
+            LifeEvent event;
+            bool known = life_death_event(s, subject.animal.id, &event);
+            char name[16];
+            name_from_id(subject.animal.id, name, sizeof(name));
+            a->child_rows_cached = 0;
+            a->death_story = a->kept_story;
+            a->death = (WatchPendingDeath){
+                .subject = subject,
+                .cause_known = known,
+                .cause = known ? (DeathCause)event.value : DEATH_COUNT,
+            };
+            if (known) {
+                chronicle_caption(&event, name, a->death_caption, sizeof(a->death_caption));
+            } else {
+                snprintf(a->death_caption, sizeof(a->death_caption), "%s died", name);
+            }
+            if (manual_death(a)) {
+                close_children(a);
             }
         }
-        inspect_stop(&a->inspect);
-        if (line[0] != '\0') {
-            snprintf(a->notice, sizeof(a->notice), "%s; the camera moves on", line);
-        } else {
-            snprintf(a->notice, sizeof(a->notice), "the creature you followed died");
-        }
-        a->notice_frames = NOTICE_FRAMES;
-        /* A body falling: watch it fall first (above); else pick at once. */
+        end_lapse(a);
         float x, y;
-        a->fall_watch = dead_id;
-        a->fall_watching = scene_fall_of(&a->scene, screen_world(a), a->fall_watch, &x, &y);
-        a->look_now = !a->fall_watching;
+        int level;
+        a->fall_watch = id;
+        a->fall_watching = scene_fall_of(&a->scene, s, id, &x, &y, &level);
+        if (a->fall_watching) {
+            /* A flyer crashes onto the surface. Its final frames are drawn
+             * there, even if the living creature was followed in the sky. */
+            a->camera.level = level;
+            a->levels.fading = false;
+            camera_centre_on(&a->camera, x + 0.5f, y + 0.5f);
+        } else if (manual_death(a)) {
+            a->ticks_due = 0;
+        }
+        a->look_now = !a->fall_watching && !manual_death(a);
     }
     return followed;
 }
@@ -2240,8 +2703,8 @@ static bool look_wanted(const App *a)
  * livelier hunting design, section 9): one the player chose stays. */
 static bool look_may_pick(const App *a, const Lookahead *look)
 {
-    bool idle = !a->paused && !a->page.open && !a->lab_open && !a->notices_open &&
-                !a->fall_watching &&
+    bool idle = !a->paused && !manual_death(a) && !a->page.open &&
+                !a->lab_open && !a->notices_open && !a->fall_watching &&
                 a->sandbox.menu == SANDBOX_MENU_NONE &&
                 (a->look_now || a->idle_frames >= LOOK_IDLE_FRAMES);
     if (!idle) {
@@ -2250,7 +2713,8 @@ static bool look_may_pick(const App *a, const Lookahead *look)
     if (!a->inspect.following) {
         return true;
     }
-    if (a->inspect.id != a->look_id) {
+    if (a->selection.origin != WATCH_FOLLOW_AUTOMATIC ||
+        inspect_creature(&a->inspect, screen_world(a)) == NULL) {
         return false;
     }
     /* Idling awake for long, the camera's pick is left whatever its season
@@ -2282,6 +2746,9 @@ static const Sim *look_source(App *a)
 
 static void update_look(App *a)
 {
+    if (manual_death(a)) {
+        return;
+    }
     if (!look_wanted(a)) {
         /* Its memory back: a whole second world is not small. */
         lookthread_drop(&a->look);
@@ -2328,7 +2795,8 @@ static void pick_from(App *a, const Lookahead *look)
     uint32_t id = lookahead_pick_among(look, screen_world(a), tired, a->look_sea_sky_last,
                                        a->look_families, n_families, &reason, why,
                                        sizeof(why));
-    if (id == LOOKAHEAD_NOBODY) {
+    int picked = id == LOOKAHEAD_NOBODY ? -1 : life_find_slot(screen_world(a), id);
+    if (picked < 0) {
         return; /* not ready yet: look_now stays, and a later frame picks */
     }
     a->look_sea_sky_last = lookahead_sea_sky_last(a->look_sea_sky_last, reason);
@@ -2338,17 +2806,14 @@ static void pick_from(App *a, const Lookahead *look)
     a->look_id = id;
     a->look_picked_at = screen_world(a)->tick;
     a->dull_ticks = 0;
-    int picked = life_find_slot(screen_world(a), id);
-    if (picked >= 0) {
-        uint32_t lineage = screen_world(a)->pool.items[picked].lineage;
-        bool known = false;
-        for (int k = 0; k < n_families; k++) {
-            known = known || a->look_families[k] == lineage;
-        }
-        if (!known) {
-            a->look_families[a->look_families_n % DOC_FAMILIES] = lineage;
-            a->look_families_n++;
-        }
+    uint32_t lineage = screen_world(a)->pool.items[picked].lineage;
+    bool known = false;
+    for (int k = 0; k < n_families; k++) {
+        known = known || a->look_families[k] == lineage;
+    }
+    if (!known) {
+        a->look_families[a->look_families_n % DOC_FAMILIES] = lineage;
+        a->look_families_n++;
     }
     /* The establishing shot: the new place from one zoom further out, the
      * player idle and on the surface, unless a fight's close-up is on. */
@@ -2364,7 +2829,7 @@ static void pick_from(App *a, const Lookahead *look)
     /* A dive is seen where it ends, on the ground: the view goes to the
      * surface and waits there for the flyer to come down. */
     a->levels.cut_level = reason == LOOK_DIVE ? LEVEL_SURFACE : -1;
-    inspect_follow(&a->inspect, screen_world(a), life_find_slot(screen_world(a), id));
+    select_follow(a, picked, WATCH_FOLLOW_AUTOMATIC);
     char line[LOOKAHEAD_WHY + 32];
     snprintf(line, sizeof(line), "camera: %s (f: camera off)", why);
     say(a, line, 3 * NOTICE_FRAMES);
@@ -2632,6 +3097,7 @@ static void draw_frame(App *a, float fraction)
     /* Every frame records its buttons afresh; ui_end makes them the ones a
      * click is tested against, so a click lands on what was last shown. */
     ui_begin(&a->ui);
+    a->shown_watch = (StoryWatchDraw){0};
     /* Nobody is followed while the world is on the ancestors' thread: it is
      * given only then (prelude_frame). */
     const Creature *followed = world_away(a) ? NULL : update_following(a, fraction);
@@ -2700,9 +3166,7 @@ static void draw_frame(App *a, float fraction)
         ui_close_button_key(&a->ui, &a->canvas, l->view_x, l->view_y, l->view_w,
                             UI_KEY_CLOSE_LAB, "close the lab (b)");
     }
-    if (a->page.open) {
-        draw_page(a);
-    }
+    draw_watch(a);
     draw_sandbox(a);
     draw_notices(a);
     draw_compare(a);
@@ -2725,7 +3189,7 @@ static void advance_weather_fx(App *a, uint64_t elapsed)
     }
     float was = a->weather_fx;
     weather_fx_fade(&a->weather_fx, active, elapsed);
-    bool still = a->paused || w.over;
+    bool still = time_held(a) || w.over;
     a->weather_fx_ms += still ? elapsed / 2 : elapsed;
     /* A paused window draws only when something changed: a fade under way
      * is a change, so it is seen to its end. Floats compared with != on
@@ -2743,7 +3207,7 @@ static void advance_clocks(App *a)
      * weather are too, so the same run draws the same picture every time. */
     uint64_t now = a->opt->frames > 0 ? a->last_ms + FIXED_FRAME_MS
                                       : platform_now_ms();
-    if (!a->paused && !world_top(a).over) {
+    if (a->fall_watching || (!time_held(a) && !world_top(a).over)) {
         a->body_ms += now - a->last_ms;
     }
     advance_weather_fx(a, now - a->last_ms);
@@ -2763,7 +3227,7 @@ static void advance_clocks(App *a)
 static bool frame_needs_drawing(App *a)
 {
     /* A dead world is as still as a paused one, so it costs as little. */
-    bool still = a->paused || world_top(a).over;
+    bool still = !a->fall_watching && (time_held(a) || world_top(a).over);
     /* Running, every frame is drawn anyway; the step only matters when still.
      * Switching between the two clocks can cost one extra frame, no more. */
     int ambient = still ? scene_paused_frame(a->last_ms)
@@ -3186,7 +3650,7 @@ static void check_stop(App *a)
     int slot = a->until == UNTIL_FALL ? -1 : until_subject(a);
     if (slot >= 0) {
         const AnimSlot *m = &a->scene.anim.slots[slot];
-        inspect_follow(&a->inspect, screen_world(a), slot);
+        select_follow(a, slot, WATCH_FOLLOW_NONE);
         if (a->until == UNTIL_GIANT) {
             /* The top line tells of the giant, whatever else came with it. */
             say(a, notices_get(&a->notices, a->giant_back)->text,
@@ -3315,11 +3779,12 @@ static void thread_frame_ticks(App *a)
         (void)tickthread_give(&a->tick, a->sim.tick);
     }
     bool over = sim_is_over(screen_world(a));
-    if (!a->paused && !over) {
+    if (!time_held(a) && !over) {
         a->ticks_due += APP_SPEEDS[a->speed];
     }
     uint64_t shown = screen_world(a)->tick;
-    uint64_t owed = (uint64_t)(a->ticks_due / FRAMES_PER_SECOND);
+    uint64_t owed = manual_death(a) && !a->fall_watching
+                        ? 0 : (uint64_t)(a->ticks_due / FRAMES_PER_SECOND);
     uint64_t moved = tickthread_newest(&a->tick, shown + owed);
     shown_moved(a, moved);
     if (tickthread_failed(&a->tick)) {
@@ -3331,9 +3796,14 @@ static void thread_frame_ticks(App *a)
     over = sim_is_over(screen_world(a));
     /* A frame runs a handful of ticks: the cast is safe. */
     after_ticks(a, (int)moved);
-    uint64_t ahead = a->paused || over ? 0 : 1;
-    tickthread_ask(&a->tick, screen_world(a)->tick +
-                                 (uint64_t)(a->ticks_due / FRAMES_PER_SECOND) + ahead);
+    /* Let the frame see a manual death and decide whether there is a fall
+     * before asking the worker to advance beyond the shown death. */
+    bool lost = a->selection.origin == WATCH_FOLLOW_PLAYER &&
+                inspect_creature(&a->inspect, screen_world(a)) == NULL;
+    uint64_t ahead = time_held(a) || over || lost ? 0 : 1;
+    uint64_t due = lost || (manual_death(a) && !a->fall_watching)
+                       ? 0 : (uint64_t)(a->ticks_due / FRAMES_PER_SECOND);
+    tickthread_ask(&a->tick, screen_world(a)->tick + due + ahead);
     if (over) {
         a->ticks_due = 0; /* nothing is on its way any more */
         a->redraw = true;
@@ -3355,7 +3825,7 @@ static void ticks_home(App *a)
  * for the world. */
 static void run_frame_ticks(App *a)
 {
-    if (a->paused || sim_is_over(screen_world(a))) {
+    if (time_held(a) || sim_is_over(screen_world(a))) {
         return;
     }
     a->ticks_due += APP_SPEEDS[a->speed];
@@ -3384,7 +3854,7 @@ static void app_frame(void *arg)
         .zoom = a->camera.zoom,
         .level = a->camera.level,
         .following = a->inspect.following,
-        .timed = !a->prelude.active && !a->paused,
+        .timed = !a->prelude.active && !time_held(a),
     };
     playlog_frame(&a->playlog, platform_now_ms(), &view);
     Event e;

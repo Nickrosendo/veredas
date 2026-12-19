@@ -17,6 +17,7 @@
 
 #include "chronicle.h"
 #include "sim.h"
+#include "watch.h"
 
 /* One line of the page as text: room for a wide window, and the '\0'. */
 #define LIFE_PAGE_LINE_BYTES 128
@@ -50,12 +51,30 @@ void life_page_close(LifePage *p);
  * table when it has an entry there, else from the creature's own ring. When
  * neither has it any more, what was read last stays, marked as dead. */
 void life_page_update(LifePage *p, const Sim *s);
+/* Keeps kept, a closed page, a copy of the living animal id's story: read
+ * afresh for a new id, updated for the same one. The window keeps one for the
+ * animal it follows, so a death the chronicle never recorded still has a
+ * story to show. */
+void life_page_keep(LifePage *kept, const Sim *s, uint32_t id);
+/* Opens the page on id as life_page_open does. When neither the living pool
+ * nor the chronicle's table knows it any more but kept is a copy of the same
+ * animal, the page shows that copy, dead and at its largest size. */
+void life_page_open_kept(LifePage *p, const LifePage *kept, const Sim *s, uint32_t id);
 
 /* The page as lines of text, at most max_lines of them, each cut to cols
  * characters. When the events do not all fit, the newest are kept and a line
  * says how many earlier ones are left out. Returns how many lines it wrote. */
 int life_page_text(const LifePage *p, int ticks_per_year, int cols,
                    char lines[][LIFE_PAGE_LINE_BYTES], int max_lines);
+
+/* Read a verified death event from the retained chronicle, if one exists. */
+bool life_death_event(const Sim *s, uint32_t id, LifeEvent *event);
+
+/* The slot of the displayed, still-living child, or -1. */
+int life_child_slot(const Sim *s, uint32_t parent, uint32_t child);
+
+/* Read one numbered page, clamping back to the last populated page. */
+WatchChildPage life_children_page(const Sim *s, uint32_t parent, int rows, int *page);
 
 /* The slot of the living creature with this id, or -1. */
 int life_find_slot(const Sim *s, uint32_t id);
