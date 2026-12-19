@@ -3,7 +3,7 @@
  * much they zigzag on the grid, for the steadier facing work (2026-12-17). A
  * measuring tool, built by "make facing", never part of "make test".
  *
- * Usage: facing_report --seed N --speed TPS --from TICK --watch SECONDS
+ * Usage: facing_report --seed N --speed TPS --from TICK --watch SECONDS [--sea]
  *
  * It runs the default world (256x144) to TICK, then plays SECONDS of the
  * window's clock at 30 frames a second with the world at TPS ticks a second,
@@ -69,6 +69,14 @@
  * any facing up or down, then ALL:
  *   ACTION species | for graze, bite, attack, stance, hurt in turn:
  *          n_ud ud% side% nocl% nolay%
+ * With --sea (2026-12-19) every count above is of the sea's bodies instead
+ * of the land's (FACING and CAUSES lines for the four sea species), and a
+ * last block follows, one line per species:
+ *   CLIP species | for every clip (rest, walk, run, graze, bite, attack,
+ *          sleep, stance, hurt, fall): n_ud side%
+ *   n_ud     frames of that clip facing up or down (moving or acting);
+ *   side%    of those, the share drawn side-on all the same: no back or
+ *            front clip for it (as art_action picks the clip shown).
  *   n_ud     frames of that action facing up or down;
  *   ud%      their share of all its frames;
  *   side%    of those, the share drawn side-on all the same, split into
@@ -152,6 +160,10 @@ typedef struct {
      * layer for it (nolay). As sprite_picture draws them: a fight clip a
      * body has no frames for stands in as art_action says. */
     double act_frames[5], act_vert[5], act_nocl[5], act_nolay[5];
+    /* Every clip (--sea): its frames facing up or down, and of those the
+     * ones drawn side-on all the same (no back or front clip for it, as
+     * art_action picks the clip shown). */
+    double clip_vert[ACTION_COUNT], clip_side[ACTION_COUNT];
     float max_off;
 } Tally;
 
@@ -182,10 +194,27 @@ static float wrapped_f(float a, float b, float size)
     return d;
 }
 
+/* --sea: count the sea's bodies instead of the land's (the sea facings
+ * work, 2026-12-19). */
+static bool sea_mode;
+
 static bool counted(const Creature *c, const Settings *set)
 {
-    return c->alive && c->up == 0 && !creature_sea_body(c) &&
+    return c->alive && c->up == 0 && creature_sea_body(c) == sea_mode &&
            c->age >= (uint32_t)set->mate_age;
+}
+
+/* Counts one frame of any clip facing up or down, and whether it is drawn
+ * side-on all the same. */
+static void note_clip(const Creature *c, const Settings *set, const AnimPose *p, Tally *k)
+{
+    if (p->facing == ART_FACING_SIDE || p->action < 0 || p->action >= ACTION_COUNT) {
+        return;
+    }
+    k->clip_vert[p->action]++;
+    SpriteBody b = sprite_body(c, set, SPRITE_BASE_NORMAL);
+    int shown = art_action(b.species, p->action, &b.traits);
+    k->clip_side[p->action] += art_clip_facing(b.species, shown, &b.traits, p->facing) == NULL;
 }
 
 /* The direction of a one-cell step, a HEADING_ value, or -1 for none. */
@@ -359,6 +388,7 @@ static void note_frame(const Sim *s, const Anim *a, Track *tr, Tally *tally,
         AnimPose p;
         anim_pose(a, s, i, fraction, body_ms, &p);
         note_action(c, &s->set, &p, k_of(tally, t));
+        note_clip(c, &s->set, &p, k_of(tally, t));
         bool walking = p.action == ACTION_WALK || p.action == ACTION_RUN;
         int state = p.facing == ART_FACING_SIDE ? (p.flip ? 3 : 0) : p.facing;
         Tally *k = &tally[t->species];
@@ -512,6 +542,9 @@ int main(int argc, char **argv)
             tps = strtol(argv[i + 1], NULL, 10);
         }
     }
+    for (int i = 1; i < argc; i++) {
+        sea_mode = sea_mode || strcmp(argv[i], "--sea") == 0;
+    }
     static Sim s;
     Settings set = settings_default();
     if (!sim_init(&s, &set, (uint64_t)seed, 256, 144)) {
@@ -541,22 +574,26 @@ int main(int argc, char **argv)
         anim_update(&a, &s, (int)tps, body_ms);
         note_frame(&s, &a, tr, tally, fraction, body_ms);
     }
-    const int SHOWN[] = {SPECIES_ZEBRA, SPECIES_DEER, SPECIES_GOAT, SPECIES_FOX,
-                         SPECIES_GAZELLE, SPECIES_WOLF};
-    printf("# seed %ld speed %ld from %ld watch %ld s\n", seed, tps, from, watch);
+    const int LAND[] = {SPECIES_ZEBRA, SPECIES_DEER, SPECIES_GOAT, SPECIES_FOX,
+                        SPECIES_GAZELLE, SPECIES_WOLF};
+    const int SEA[] = {SPECIES_SHARK, SPECIES_DOLPHIN, SPECIES_SEA_TURTLE, SPECIES_MANATEE};
+    const int *SHOWN = sea_mode ? SEA : LAND;
+    size_t shown_n = sea_mode ? 4 : 6;
+    printf("# seed %ld speed %ld from %ld watch %ld s%s\n", seed, tps, from, watch,
+           sea_mode ? " (sea bodies)" : "");
     printf("#      species  walk_s chg/s flash/m vside%% hside%% wiggle maxoff  moves turn%% "
            "zig%% aimzig%% diag%% freezig%%\n");
     Tally all = {0};
     for (int k = 0; k < SPECIES_COUNT; k++) {
         add(&all, &tally[k]);
     }
-    for (size_t k = 0; k < sizeof SHOWN / sizeof SHOWN[0]; k++) {
+    for (size_t k = 0; k < shown_n; k++) {
         print_tally(SPECIES[SHOWN[k]].name, &tally[SHOWN[k]]);
     }
     print_tally("ALL", &all);
     printf("#      species turnfl/m off>1%% off>1.5%% noart%% | glance%% turn%% step%% quarter%% headings "
            "per_walk_s wobble%% | side_runs len1%% len2%% len3+%% forced%% aim%%\n");
-    for (size_t k = 0; k < sizeof SHOWN / sizeof SHOWN[0]; k++) {
+    for (size_t k = 0; k < shown_n; k++) {
         print_causes(SPECIES[SHOWN[k]].name, &tally[SHOWN[k]]);
     }
     print_causes("ALL", &all);
@@ -583,6 +620,31 @@ int main(int argc, char **argv)
                    100 * share(k->act_nocl[j], v), 100 * share(k->act_nolay[j], v));
         }
         printf("\n");
+    }
+    if (sea_mode) {
+        static const char *const CLIP_NAMES[ACTION_COUNT] = {
+            "rest", "walk", "run", "graze", "bite", "attack", "sleep", "stance", "hurt", "fall"};
+        printf("# every clip, facing up or down: frames, side-on%%\n#      species");
+        for (int j = 0; j < ACTION_COUNT; j++) {
+            printf(" | %-6s n_ud side%%", CLIP_NAMES[j]);
+        }
+        printf("\n");
+        for (int sp = 0; sp <= SPECIES_COUNT; sp++) {
+            const Tally *k = sp < SPECIES_COUNT ? &tally[sp] : &all;
+            double any = 0;
+            for (int j = 0; j < ACTION_COUNT; j++) {
+                any += k->clip_vert[j];
+            }
+            if (any <= 0) {
+                continue;
+            }
+            printf("CLIP   %-10s", sp < SPECIES_COUNT ? SPECIES[sp].name : "ALL");
+            for (int j = 0; j < ACTION_COUNT; j++) {
+                printf(" | %6.0f %5.1f", k->clip_vert[j],
+                       100 * share(k->clip_side[j], k->clip_vert[j]));
+            }
+            printf("\n");
+        }
     }
     anim_free(&a);
     free(tr);
