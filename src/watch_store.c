@@ -4,10 +4,12 @@
 #include <math.h> /* isfinite */
 #include <stdio.h>
 #include <string.h>
-#ifndef _WIN32
+#include <fcntl.h> /* open's O_ flags: O_EXCL, the exclusive create */
 #include <sys/stat.h>
+#ifndef _WIN32
 #include <unistd.h>
 #else
+#include <io.h> /* _open, _close */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #endif
@@ -327,6 +329,37 @@ static void discard_staged(const char *path)
     }
 }
 
+/* A new file opened for writing, or NULL if anything (a file, a directory)
+ * is already at path. C11's fopen mode "wbx" says the same, but the Windows
+ * C library MSYS2's MINGW64 links against (msvcrt) does not know the x, and
+ * there every companion write failed (the Windows CI, 2026-12-19). So the
+ * file is made with open and O_EXCL, which both have, and then wrapped in a
+ * FILE with fdopen. */
+static FILE *create_new(const char *path)
+{
+#ifdef _WIN32
+    int fd = _open(path, _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY, _S_IREAD | _S_IWRITE);
+    if (fd < 0) {
+        return NULL;
+    }
+    FILE *f = _fdopen(fd, "wb");
+    if (f == NULL) {
+        _close(fd);
+    }
+#else
+    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0644);
+    if (fd < 0) {
+        return NULL;
+    }
+    /* From here the FILE owns the descriptor: fclose closes both. */
+    FILE *f = fdopen(fd, "wb");
+    if (f == NULL) {
+        close(fd);
+    }
+#endif
+    return f;
+}
+
 static bool valid_path(const char *world_path)
 {
     return world_path != NULL && world_path[0] != '\0' &&
@@ -371,7 +404,7 @@ static bool write_companion(const char *path, const char *temp, const Sim *world
     unsigned char bytes[HEADER_BYTES + PAYLOAD_MAX];
     size_t size = encode(bytes, world, view);
     discard_staged(temp);
-    FILE *f = fopen(temp, "wbx");
+    FILE *f = create_new(temp);
     if (f == NULL) {
         return false;
     }
