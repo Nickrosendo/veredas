@@ -299,6 +299,76 @@ static void test_facing_layers_in_pack(void)
     }
 }
 
+/* Whether row y of frame f has an inked pixel in columns x0..x1. */
+static bool row_inked(const ArtFrame *f, int y, int x0, int x1)
+{
+    for (int x = x0 < 0 ? 0 : x0; x <= x1 && x < f->w; x++) {
+        if (f->ink[y * f->w + x] != INK_NONE) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* The inked columns of row y, first and last, as *lo and *hi; false when the
+ * row is empty. */
+static bool row_span(const ArtFrame *f, int y, int *lo, int *hi)
+{
+    *lo = f->w;
+    *hi = -1;
+    for (int x = 0; x < f->w; x++) {
+        if (f->ink[y * f->w + x] != INK_NONE) {
+            *lo = x < *lo ? x : *lo;
+            *hi = x;
+        }
+    }
+    return *hi >= 0;
+}
+
+/* With a pack: every back and front set stands on its feet (2026-12-19). The
+ * rest's first frame's anchor row is inked, and whatever lies below it (a
+ * tail toward the viewer, the beaver's and the otter's from behind) comes
+ * down between two feet on that row: the anchor row has pixels wholly left
+ * and wholly right of every pixel below it, so the view stands where the
+ * side view's feet do, not on the tail's tip. The public build has none. */
+static void test_facing_feet_anchor(void)
+{
+    int sets = 0, hanging = 0;
+    for (int species = 0; species < SPECIES_COUNT; species++) {
+        const ArtSet *set = art_set(species);
+        for (int f = 0; set != NULL && f < 2; f++) {
+            const ArtClip *clips = set->clip_facing[f];
+            if (clips == NULL || clips[ACTION_REST].frames == 0) {
+                continue;
+            }
+            const ArtFrame *fr = &clips[ACTION_REST].frame[0];
+            sets++;
+            CHECK(fr->ay >= 0 && fr->ay < fr->h);
+            if (fr->ay < 0 || fr->ay >= fr->h) {
+                continue;
+            }
+            CHECK(row_inked(fr, fr->ay, 0, fr->w - 1));
+            int lo = fr->w, hi = -1;
+            for (int y = fr->ay + 1; y < fr->h; y++) {
+                int a, b;
+                if (row_span(fr, y, &a, &b)) {
+                    lo = a < lo ? a : lo;
+                    hi = b > hi ? b : hi;
+                }
+            }
+            if (hi < 0) {
+                continue; /* nothing below the feet */
+            }
+            hanging++;
+            CHECK(row_inked(fr, fr->ay, 0, lo - 1));
+            CHECK(row_inked(fr, fr->ay, hi + 1, fr->w - 1));
+        }
+    }
+    CHECK((sets > 0) == (content_get()->art_set_count > 0));
+    /* the beaver and the otter from behind, their tails on the ground */
+    CHECK((hanging >= 2) == (content_get()->art_set_count > 0));
+}
+
 /* Every frame of the generated data is in range: inks, sizes, eye. */
 static void test_data_in_range(void)
 {
@@ -642,6 +712,7 @@ int main(void)
     test_facing_clip();
     test_facing_layers();
     test_facing_layers_in_pack();
+    test_facing_feet_anchor();
     test_data_in_range();
     test_raster_scale();
     test_raster_outline_and_pure();

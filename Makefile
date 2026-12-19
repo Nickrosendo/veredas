@@ -207,10 +207,15 @@ $(OUT)/tests:
 test:
 	$(MAKE) MODE=test run-tests
 
-# Runs every test program, even after one fails, and fails if any did.
+# Runs every test program, even after one fails, and fails if any did; then
+# the art converter's rules (tests/test_art_tools.py, no Pillow needed) where
+# python3 is installed.
 run-tests: $(TEST_BIN) $(WTEST_BIN)
 	@failed=0; \
 	for t in $(TEST_BIN) $(WTEST_BIN); do ./$$t || failed=1; done; \
+	if command -v python3 >/dev/null 2>&1; then \
+		python3 tests/test_art_tools.py || failed=1; \
+	else echo "test_art_tools.py skipped: no python3"; fi; \
 	exit $$failed
 
 # The threaded tests again under the thread checker, which is slower and

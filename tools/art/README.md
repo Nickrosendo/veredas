@@ -345,3 +345,20 @@ filled pixel so it reads on the blue and brown buttons and the dark top line.
 
 The converter prints how many colours the table holds; `ICON_COLOUR_COUNT`
 in `src/gfx/icons.h` must be that number plus one (index 0 is "nothing").
+
+Back and front views stand on their feet (2026-12-19). Each facing set is
+drawn round one anchor, the middle of its rest's first frame; its row was the
+lowest inked row, so a tail lying toward the viewer (the otter's and the
+beaver's from behind) or a snout reaching down in front of the feet became the
+anchor, and the view stood that many pixels above the side view's ground.
+`ground.py`'s `feet_row` now finds the feet: from the lowest row up, rows of
+one narrow run each hang below the feet if the first row above them has a run
+wholly left and one wholly right of them (two feet, the tail or snout between);
+a picture whose lowest row has two runs, or with no such row within 12 rows
+(a fish, a bird in the air), keeps its lowest row. Only the beaver's and the
+otter's back sets moved (9 and 7 px down onto their feet); the side views'
+anchor is untouched. And from the front a head held low in front of a shell
+(`gen_parts.FACING_HEAD_LOW`, the armadillo) is found from its face's pixels
+(the pale inks round the middle), so its horn stands on its forehead, not on
+the shell's top. `ground.py` needs no Pillow; `tests/test_art_tools.py` tests
+it and the head rule, run by `make test` where python3 is installed.
