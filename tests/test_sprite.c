@@ -163,10 +163,10 @@ static void test_art_frames_share_pictures(void)
 }
 
 /* A body asked for seen from behind, with no such frames (the public
- * build; with a pack, a hare flinching, whose hurt from behind was never
- * made: until 2026-12-18 this asked for a wolf with parts grazing, which now
- * has its parts from behind), gets the side picture, marked as one, so the
- * scene flips it. */
+ * build; with a pack, a hare asleep: no animal has a sleep from behind.
+ * Until 2026-12-18 this asked for a wolf with parts grazing, then until
+ * 2026-12-19 for a hare flinching; both now have their clips from behind),
+ * gets the side picture, marked as one, so the scene flips it. */
 static void test_facing_falls_back_to_side(void)
 {
     SpriteCache c;
@@ -176,8 +176,8 @@ static void test_facing_falls_back_to_side(void)
     CHECK(side.facing == ART_FACING_SIDE);
     SpriteBody north = side;
     north.facing = ART_FACING_NORTH;
-    SpritePicture a = sprite_picture(&c, &side, ACTION_HURT, 0);
-    SpritePicture b = sprite_picture(&c, &north, ACTION_HURT, 0);
+    SpritePicture a = sprite_picture(&c, &side, ACTION_SLEEP, 0);
+    SpritePicture b = sprite_picture(&c, &north, ACTION_SLEEP, 0);
     CHECK(b.facing == ART_FACING_SIDE && a.facing == ART_FACING_SIDE);
     CHECK(a.ink == b.ink); /* one picture, not a second copy */
     CHECK(c.builds == 1);
