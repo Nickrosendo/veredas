@@ -1,12 +1,13 @@
 #include "notices.h"
 
 #include <stdio.h>  /* snprintf */
-#include <string.h> /* memset */
+#include <string.h> /* memset, memcpy */
 
 #include "actions.h"
 #include "chronicle.h"
 #include "creature.h" /* creature_size */
 #include "genome.h"
+#include "kind.h"     /* KIND_PLURAL */
 #include "lifepage.h" /* life_find_slot */
 #include "tactics.h"
 
@@ -586,6 +587,122 @@ static void check_fish(Notices *n, const Sim *s)
     }
 }
 
+/* ---- a new kind: its first young of two parents of it ---- */
+
+/* The table rebuilt at each check, then copied into the Notices: static, as
+ * the family counts above are, 32 KB that the stack need not hold. */
+static KindSeen kind_scratch[NOTICE_KIND_SLOTS];
+/* The table's size as a power of two: the hash keeps this many top bits. */
+#define KIND_BITS 12
+_Static_assert(NOTICE_KIND_SLOTS == 1 << KIND_BITS, "NOTICE_KIND_SLOTS is 2^KIND_BITS");
+
+/* The slot of the family and kind in table t: its own, the free one where it
+ * would go, or -1 when the table is full. */
+static int kind_slot(const KindSeen *t, uint32_t lineage, int kind)
+{
+    /* As count_slot: a large odd multiplier spreads nearby keys, and the
+     * kind is folded in first so one family's kinds land apart. */
+    uint32_t key = lineage * 32u + (uint32_t)kind;
+    uint32_t h = (key * 2654435761u) >> (32 - KIND_BITS);
+    for (int tries = 0; tries < NOTICE_KIND_SLOTS; tries++) {
+        int slot = (int)((h + (uint32_t)tries) & (NOTICE_KIND_SLOTS - 1));
+        const KindSeen *e = &t[slot];
+        if (e->flags == 0 || (e->lineage == lineage && e->kind == kind)) {
+            return slot;
+        }
+    }
+    return -1;
+}
+
+/* Builds kind_scratch from the living: each family's kinds, carrying over
+ * what the last check knew of each; a kind not there last time is fresh,
+ * unless this is the first check, which takes the world as known. */
+static void kinds_alive(const Notices *n, const Sim *s)
+{
+    memset(kind_scratch, 0, sizeof(kind_scratch));
+    int used = 0;
+    for (int i = 0; i < s->pool.capacity; i++) {
+        const Creature *c = &s->pool.items[i];
+        if (!c->alive) {
+            continue;
+        }
+        int kind = creature_kind(c);
+        int slot = kind_slot(kind_scratch, c->lineage, kind);
+        if (slot < 0 || kind_scratch[slot].flags != 0) {
+            continue; /* full, or already there */
+        }
+        if (2 * used >= NOTICE_KIND_SLOTS) {
+            continue; /* over half full: probing would slow; skip new ones */
+        }
+        int old = kind_slot(n->kinds, c->lineage, kind);
+        uint8_t flags = old >= 0 && n->kinds[old].flags != 0
+                            ? n->kinds[old].flags
+                            : (uint8_t)(KIND_USED | (n->started ? KIND_FRESH : 0));
+        kind_scratch[slot] = (KindSeen){c->lineage, (uint8_t)kind, flags};
+        used++;
+    }
+}
+
+/* Whether the creature with this id is alive and of this kind. */
+static bool parent_of_kind(const Sim *s, uint32_t id, int kind)
+{
+    int slot = life_find_slot(s, id);
+    return slot >= 0 && creature_kind(&s->pool.items[slot]) == kind;
+}
+
+/* With the same-species rule on, a young born since the last check, of a
+ * family's kind that was not alive in it at the check before it appeared,
+ * whose two parents (alive still) are of that kind too: the kind breeds true
+ * in that family for the first time. Told once per family and kind while it
+ * lives on, and at most once a NOTICE_KIND_GAP. */
+static void check_kinds(Notices *n, const Sim *s)
+{
+    if (!s->set.mate_same_kind) {
+        n->kinds_next_id = s->pool.next_id;
+        return;
+    }
+    kinds_alive(n, s);
+    uint32_t now = (uint32_t)s->tick;
+    bool may_tell = n->started &&
+                    (!n->kind_told || now - n->kind_last >= NOTICE_KIND_GAP);
+    for (int i = 0; i < s->pool.capacity && may_tell; i++) {
+        const Creature *c = &s->pool.items[i];
+        if (!c->alive || c->id < n->kinds_next_id ||
+            (c->tally.flags & TALLY_FOUNDER)) {
+            continue;
+        }
+        int kind = creature_kind(c);
+        int slot = kind_slot(kind_scratch, c->lineage, kind);
+        if (slot < 0 || kind_scratch[slot].flags == 0) {
+            continue; /* not followed: the table was full */
+        }
+        KindSeen *e = &kind_scratch[slot];
+        if (!(e->flags & KIND_FRESH) || (e->flags & KIND_TOLD) ||
+            !parent_of_kind(s, c->tally.parents[0], kind) ||
+            !parent_of_kind(s, c->tally.parents[1], kind)) {
+            continue;
+        }
+        e->flags = (uint8_t)(e->flags | KIND_TOLD);
+        n->kind_told = true;
+        n->kind_last = now;
+        may_tell = false;
+        char family[16], text[NOTICE_TEXT], small[40] = "";
+        name_from_id(c->lineage, family, sizeof(family));
+        /* The kind is the rule's, before any size swap: a young hippo,
+         * elephant or rhino is drawn as another animal until it grows, and
+         * the followed young would otherwise not match the words. */
+        int drawn = creature_kind_drawn(c, &s->set);
+        if (drawn != kind) {
+            snprintf(small, sizeof(small), " (%s while small)", KIND_PLURAL[drawn]);
+        }
+        snprintf(text, sizeof(text), "a new kind: the first %s of the %s family%s",
+                 KIND_PLURAL[kind], family, small);
+        notices_add(n, s->tick, c->id, text);
+    }
+    memcpy(n->kinds, kind_scratch, sizeof(n->kinds));
+    n->kinds_next_id = s->pool.next_id;
+}
+
 void notices_check(Notices *n, const Sim *s)
 {
     if (n->started && s->stats.tick == n->last_sample) {
@@ -602,5 +719,6 @@ void notices_check(Notices *n, const Sim *s)
     check_crossing(n, s, true);
     check_hunts(n, s);
     check_fish(n, s);
+    check_kinds(n, s);
     n->started = true;
 }

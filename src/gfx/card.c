@@ -9,6 +9,7 @@
 #include "icons.h"
 #include "palette.h"
 #include "panel.h"     /* panel_hue_band, panel_band_name */
+#include "partners.h"  /* PARTNERS_LINE */
 #include "species.h"
 #include "sprite.h"
 #include "text.h"
@@ -145,6 +146,20 @@ static int draw_bars(Canvas *c, int x, int y, int w, const Sim *s,
                         PALETTE_HEALTH);
 }
 
+/* Under its young: the same-species rule keeps it from having more, with
+ * nobody of its kind in sight (partners.h). The words wrap onto a second line
+ * on the card's narrow width. */
+static int draw_lonely(Canvas *c, int x, int y, int w)
+{
+    char one[64], two[64];
+    int lines = wrap_two(PARTNERS_LINE, w - 2 * PAD, one, two, sizeof(one));
+    line_cut(c, x + PAD, y, w - 2 * PAD, one, PALETTE_FRUIT);
+    if (lines == 2) {
+        line_cut(c, x + PAD, y + LINE_H, w - 2 * PAD, two, PALETTE_FRUIT);
+    }
+    return y + lines * LINE_H;
+}
+
 static int draw_counts(Canvas *c, int x, int y, int w, const Creature *f)
 {
     line_cut(c, x + PAD, y, w - 2 * PAD,
@@ -258,7 +273,8 @@ static int draw_lately(Canvas *c, int x, int y, int w, int bottom, const Sim *s,
 
 void card_draw(Ui *u, Scene *sc, Canvas *c, int x, int y, int w, int h,
                const Sim *s, const Families *f, const Creature *followed,
-               uint64_t body_ms, bool sandbox, const CardStars *stars)
+               uint64_t body_ms, bool sandbox, const CardStars *stars,
+               bool lonely)
 {
     /* A dead body's slot keeps its old contents until a newborn takes it
      * (pool_kill): drawn, it would show a card for an animal that is gone,
@@ -293,6 +309,9 @@ void card_draw(Ui *u, Scene *sc, Canvas *c, int x, int y, int w, int h,
     }
     if (fits(at, 2 * LINE_H, bottom)) {
         at = draw_counts(c, x, at, w, followed);
+        if (lonely && fits(at, 2 * LINE_H, bottom)) {
+            at = draw_lonely(c, x, at, w);
+        }
     }
     at = draw_lately(c, x, at, w, bottom, s, followed);
     at = draw_traits(c, x, at, w, bottom, followed);

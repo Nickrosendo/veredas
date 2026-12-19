@@ -30,6 +30,23 @@ const int KIND_ROLE[SPECIES_COUNT] = {
     [SPECIES_OWL] = ROLE_AIR_WATCHER,
 };
 
+/* Words only, never read by a rule: the notices name a kind with these. */
+const char *const KIND_PLURAL[SPECIES_COUNT] = {
+    [SPECIES_WOLF] = "wolves",         [SPECIES_LION] = "lions",
+    [SPECIES_TIGER] = "tigers",        [SPECIES_OTTER] = "otters",
+    [SPECIES_BEAVER] = "beavers",      [SPECIES_HIPPO] = "hippos",
+    [SPECIES_ELEPHANT] = "elephants",  [SPECIES_RHINO] = "rhinos",
+    [SPECIES_ARMADILLO] = "armadillos", [SPECIES_HARE] = "hares",
+    [SPECIES_GAZELLE] = "gazelles",    [SPECIES_FOX] = "foxes",
+    [SPECIES_FENNEC] = "fennecs",      [SPECIES_LEMUR] = "lemurs",
+    [SPECIES_DEER] = "deer",           [SPECIES_ZEBRA] = "zebras",
+    [SPECIES_GOAT] = "goats",          [SPECIES_SHARK] = "sharks",
+    [SPECIES_DOLPHIN] = "dolphins",    [SPECIES_SEA_TURTLE] = "sea turtles",
+    [SPECIES_MANATEE] = "manatees",    [SPECIES_EAGLE] = "eagles",
+    [SPECIES_VULTURE] = "vultures",    [SPECIES_PARROT] = "parrots",
+    [SPECIES_OWL] = "owls",
+};
+
 BodyTraits species_traits(const Genome *g)
 {
     /* The body shows whichever plant food it digests better. */

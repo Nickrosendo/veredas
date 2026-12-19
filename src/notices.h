@@ -4,7 +4,9 @@
  * giant and each new record size, a tactic seen for the first time, a big family gone, a trait the player gave
  * spreading past NOTICE_GIFT_SPREAD carriers or dying out, and a family taking
  * to the sea by evolution, and hunts from the air and at sea, at most one a
- * NOTICE_HUNT_GAP.
+ * NOTICE_HUNT_GAP, and, under the same-species rule, a new kind's first
+ * young born of two parents of that kind ("a new kind: the first sharks of
+ * the Varo family").
  *
  * Like the chronicle and the tactic watch, it only reads the world: it takes a
  * const Sim *, draws no random number and allocates nothing, so checking can
@@ -67,6 +69,28 @@ enum { NOTICE_GENES = 9 };
  * (creature.h) as bits 0 and 1, and the first fish meal as bit 2. */
 #define NOTICE_FIRST_FISH (1u << HUNT_KINDS)
 
+/* The kinds of each family alive (a family name and a creature_kind), the
+ * same-species plan's slice 4: room for this many at once, a power of two.
+ * Measured 2026-12-19, worlds 1 to 5 to year 23 (make showing): at most 630
+ * alive at a check; past half full, new ones are not followed. */
+#define NOTICE_KIND_SLOTS 4096
+/* At most one new-kind notice in this many ticks (a year at the default 600
+ * ticks a year); the first of a world always shows. */
+#define NOTICE_KIND_GAP 600u
+
+/* One family's kind seen alive at the last check. flags: KIND_ bits. */
+typedef struct {
+    uint32_t lineage;
+    uint8_t kind;  /* a SPECIES_ value (kind.h) */
+    uint8_t flags; /* 0: the entry is unused */
+} KindSeen;
+
+enum {
+    KIND_USED = 1 << 0,  /* the entry holds a kind */
+    KIND_FRESH = 1 << 1, /* it appeared after the notices' first check */
+    KIND_TOLD = 1 << 2   /* its first young of two parents of it was told */
+};
+
 /* Notice.creature for a notice about nobody to follow. Not 0: the first
  * creature of a world has id 0. Ids count up from there, one per birth, and
  * a world would need four billion births to reach this one. */
@@ -124,6 +148,15 @@ typedef struct {
     /* Families told to have found the shoals, as for the sea and the air. */
     uint32_t fish_told[NOTICE_SEA_FAMILIES];
     uint32_t fish_told_total;
+    /* New kinds: each family's kinds alive at the last check, in an open
+     * table (a slot from a hash of the two, then the next free one); the
+     * pool's next id then, so ids from it on were born since; and the low 32
+     * bits of the tick of the last new-kind notice, meaningful once kind_told
+     * is set. */
+    KindSeen kinds[NOTICE_KIND_SLOTS];
+    uint32_t kinds_next_id;
+    uint32_t kind_last;
+    bool kind_told;
 } Notices;
 
 /* Empty, as for a new world: the next check tells nothing. */

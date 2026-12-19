@@ -21,9 +21,25 @@
 
 /* One line of the page as text: room for a wide window, and the '\0'. */
 #define LIFE_PAGE_LINE_BYTES 128
-/* How many lines life_page_text can make at most: a heading of 7 lines, every
- * event a notable life keeps, and the closing line. */
-#define LIFE_PAGE_MAX_LINES (8 + NOTABLE_EVENTS)
+/* How many partners the page's "young by partner" names; more are summed in
+ * one line. */
+#define LIFE_PAGE_PARTNERS 4
+/* The lines of that part at most: its title, a line per partner named, one for
+ * the other partners and one for young whose partner was not kept. */
+#define LIFE_PAGE_PARTNER_LINES (LIFE_PAGE_PARTNERS + 3)
+/* How many lines life_page_text can make at most: a heading of 7 lines, the
+ * young by partner, every event a notable life keeps, and the closing line. */
+#define LIFE_PAGE_MAX_LINES (8 + LIFE_PAGE_PARTNER_LINES + NOTABLE_EVENTS)
+
+
+
+/* One partner the life had young with, from its kept LIFE_CHILD events and
+ * the pool's ring of births (creature.h, BirthNote). */
+typedef struct {
+    uint32_t id;
+    int how;   /* a PARTNER_ value (creature.h), as at the first young */
+    int young; /* young with this partner among the kept events */
+} LifePartner;
 
 typedef struct {
     bool open;
@@ -39,7 +55,21 @@ typedef struct {
     uint32_t events_noted; /* every event of the life, kept or not */
     int n_events;          /* how many are in events[], oldest first */
     LifeEvent events[NOTABLE_EVENTS];
+    /* Its young by partner, read with the events: each kept LIFE_CHILD
+     * event's child looked up in the pool's ring of births. The partners in
+     * the order of their first young; young_kept is how many young these
+     * name, the rest of tally.children being older than the ring or than
+     * the events kept. Kept as they were once the life and the births are
+     * gone. */
+    int n_partners;
+    LifePartner partners[NOTABLE_EVENTS];
+    uint32_t young_kept;
 } LifePage;
+
+/* Fills p's partners from its events and the births in s's pool (called by
+ * life_page_update; a test can call it on a page made by hand). A page with
+ * none of its children's births kept leaves what it had. */
+void life_page_partners(LifePage *p, const Sim *s);
 
 /* Opens the page on the life with this id and reads it at once. */
 void life_page_open(LifePage *p, const Sim *s, uint32_t id);
