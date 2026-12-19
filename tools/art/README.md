@@ -355,7 +355,9 @@ anchor, and the view stood that many pixels above the side view's ground.
 one narrow run each hang below the feet if the first row above them has a run
 wholly left and one wholly right of them (two feet, the tail or snout between);
 a picture whose lowest row has two runs, or with no such row within 12 rows
-(a fish, a bird in the air), keeps its lowest row. Only the beaver's and the
+(a fish, a bird in the air), keeps its lowest row; the sea's four swimmers
+(`SWIMMERS`) always keep it: from the front the dolphin's flippers either
+side of its narrow body would read as feet. Only the beaver's and the
 otter's back sets moved (9 and 7 px down onto their feet); the side views'
 anchor is untouched. And from the front a head held low in front of a shell
 (`gen_parts.FACING_HEAD_LOW`, the armadillo) is found from its face's pixels

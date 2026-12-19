@@ -873,6 +873,10 @@ def write_clip_table(w, cname, clips):
     w("};")
 
 
+# The sea's bodies, whose back and front sets stand on their lowest row.
+SWIMMERS = {"shark", "dolphin", "sea_turtle", "manatee"}
+
+
 def feet_row(im):
     """The canvas row a back or front standing picture's feet are on
     (ground.feet_row on its inked pixels)."""
@@ -907,7 +911,11 @@ def facing_tables(w, root, name, air):
             sys.exit("%s: no idle, walk or run to stand on" % folder)
         stand = frames_of(os.path.join(folder, first), (0, 0), name in GREEN_IS_FUR)[0]
         x0, y0, x1, y1 = stand.getbbox()
-        feet = feet_row(stand)
+        # A swimmer has no feet: seen from the front a dolphin's flippers
+        # stand out either side of its narrow body, which the feet rule would
+        # take for a tail between two feet (2026-12-19). It keeps its lowest
+        # row, as every set did before.
+        feet = y1 - 1 if name in SWIMMERS else feet_row(stand)
         spans = dict(FACING_FRAMES, **FACING_CUSTOM) if name in CUSTOM_FACINGS else FACING_FRAMES
         if air:
             # the glide keeps its first three frames, wings up, as the side's
