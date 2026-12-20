@@ -27,6 +27,23 @@ TERM_PROGRAM =
 WINDOW_LDFLAGS = -mwindows -static-libgcc
 endif
 
+# Building for Windows on Linux (make check-windows, tools/check_windows.sh): the
+# mingw cross-compiler, SDL's Windows files through their own sdl2-config, and
+# RUN, what starts each test program here: wine, through tools/wine_run.sh,
+# which makes it behave as MSYS2's shell does. The tools come from
+# tools/windows_toolchain.sh, which also writes the env.sh that puts them on
+# the PATH. In MSYS2 on Windows none of this applies and RUN stays empty.
+ifeq ($(PLATFORM), windows)
+ifeq ($(shell uname -s), Linux)
+# Objects of its own, so they never mix with the Linux build's in build/test.
+OUT = build/windows-$(MODE)
+CC = x86_64-w64-mingw32-gcc
+SDL2_CONFIG ?= x86_64-w64-mingw32-sdl2-config
+RUN ?= $(CURDIR)/tools/wine_run.sh
+endif
+endif
+RUN ?=
+
 ifeq ($(PLATFORM), web)
 # make web sets these; the objects stay apart so build/web holds only the page.
 # The page is the browser demo (VEREDAS_DEMO): Sandbox has the weather only, and
@@ -129,8 +146,9 @@ release:
 # tests with no SDL installed. = (not :=) means sdl2-config runs only when a
 # rule actually uses these. -isystem is -I for headers that are not ours, so
 # our strict warnings are not applied to SDL's own code.
-SDL_CFLAGS = $(patsubst -I%,-isystem %,$(shell sdl2-config --cflags))
-SDL_LIBS = $(shell sdl2-config --libs)
+SDL2_CONFIG ?= sdl2-config
+SDL_CFLAGS = $(patsubst -I%,-isystem %,$(shell $(SDL2_CONFIG) --cflags))
+SDL_LIBS = $(shell $(SDL2_CONFIG) --libs)
 
 ifeq ($(PLATFORM), web)
 # Emscripten carries its own SDL: this flag fetches and links it.
@@ -165,7 +183,7 @@ test-window:
 	$(MAKE) MODE=test run-window-smoke
 
 run-window-smoke: $(TERM_PROGRAM) $(OUT)/veredas-window$(EXE)
-	sh tests/window_smoke.sh $(OUT)
+	RUN='$(RUN)' sh tests/window_smoke.sh $(OUT)
 
 $(OUT)/veredas: $(OBJ)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDLIBS)
@@ -212,7 +230,7 @@ test:
 # python3 is installed.
 run-tests: $(TEST_BIN) $(WTEST_BIN)
 	@failed=0; \
-	for t in $(TEST_BIN) $(WTEST_BIN); do ./$$t || failed=1; done; \
+	for t in $(TEST_BIN) $(WTEST_BIN); do $(RUN) ./$$t || failed=1; done; \
 	if command -v python3 >/dev/null 2>&1; then \
 		python3 tests/test_art_tools.py || failed=1; \
 	else echo "test_art_tools.py skipped: no python3"; fi; \
@@ -228,7 +246,7 @@ test-threads:
 
 run-thread-tests: $(THREAD_TESTS)
 	@failed=0; \
-	for t in $(THREAD_TESTS); do ./$$t || failed=1; done; \
+	for t in $(THREAD_TESTS); do $(RUN) ./$$t || failed=1; done; \
 	exit $$failed
 
 test-slow:
@@ -236,7 +254,7 @@ test-slow:
 
 run-slow-tests: $(SLOW_BIN)
 	@failed=0; \
-	for t in $(SLOW_BIN); do ./$$t || failed=1; done; \
+	for t in $(SLOW_BIN); do $(RUN) ./$$t || failed=1; done; \
 	exit $$failed
 
 # The measuring tool for balance runs: optimised, because a run is 20,000 ticks
@@ -358,6 +376,13 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/share/doc/veredas/veredas.conf.example
 	-rmdir $(DESTDIR)$(PREFIX)/share/doc/veredas
 
+# The Windows check on Linux, as the windows-latest CI job did it: cross-built,
+# tested under wine, packaged as the zip players get and started from it
+# (tools/check_windows.sh; the tools set themselves up on first use). With
+# CONTENT=, the pack's build and the playtest kit's launcher.
+check-windows:
+	sh tools/check_windows.sh $(if $(CONTENT),--content $(CONTENT))
+
 clean:
 	rm -rf build
 
@@ -366,4 +391,4 @@ clean:
 .SECONDARY:
 
 .PHONY: all release balance speed ticks snapshots camera follow hunters alarm fight herd goal facing mating showing window web test-window run-window-smoke test run-tests test-threads run-thread-tests test-slow run-slow-tests install uninstall \
-	clean
+	check-windows clean
