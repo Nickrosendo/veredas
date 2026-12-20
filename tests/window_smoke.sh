@@ -10,6 +10,17 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 failed=0
 
+# Cross-built for Windows on Linux (make check-windows): RUN names the program
+# that starts a Windows program here (wine). A stand-in veredas-window in the
+# temporary folder starts the .exe through it, so every line below runs as is.
+if [ -n "$RUN" ]; then
+    exe="$(cd "$OUT" && pwd)/veredas-window.exe"
+    mkdir "$TMP/run"
+    printf '#!/bin/sh\nexec %s "%s" "$@"\n' "$RUN" "$exe" >"$TMP/run/veredas-window"
+    chmod +x "$TMP/run/veredas-window"
+    OUT=$TMP/run
+fi
+
 # True when two files hold the same bytes. cksum, not cmp: Windows' MSYS2 has
 # coreutils (cksum) but not diffutils (cmp). Read from stdin, so the file's
 # name is not part of the line.

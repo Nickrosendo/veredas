@@ -161,6 +161,23 @@ MSYS2's MINGW64 shell with `mingw-w64-x86_64-gcc`, `mingw-w64-x86_64-SDL2` and
 make window MODE=release PLATFORM=windows
 ```
 
+To build and check the Windows program from Linux (Debian or Ubuntu), with no
+Windows machine and no root:
+
+```sh
+make check-windows                                # or tools/check_windows.sh
+make check-windows CONTENT=../veredas-content     # with the content pack, as the playtest kit is built
+```
+
+It cross-compiles with mingw-w64, runs `make test` and `make test-window` under
+wine, builds the release program, packages `build/windows/veredas-window-windows.zip`
+with the DLLs it needs and starts the program from the unpacked zip alone; it
+exits non-zero if any step fails. On first use `tools/windows_toolchain.sh` sets
+up the tools in `~/.local/opt/veredas-windows`: Debian's mingw-w64 compiler and
+wine, unpacked from their packages, and SDL's Windows files from libsdl.org.
+`--quick` skips the tests. To use the tools by hand: `. ~/.local/opt/veredas-windows/env.sh`,
+then `make test PLATFORM=windows` (objects in `build/windows-test`).
+
 Only the window program exists on Windows; the terminal program needs POSIX. It
 is a windowed program with no console, so `--help` shows nothing when run from
 `cmd`: use `veredas-window --help | more`. A save or a seed's world made on one
