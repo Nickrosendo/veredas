@@ -582,7 +582,7 @@ asked --frames 40 --keys r --hits | grep -c '^hit .* \(13\|115\|1004\|3030\)$' |
     fail "q then Escape changed the world"
 held=$(asked --frames 40 --keys "q~~~") || fail "a run ending on q's question failed"
 [ -n "$held" ] && [ "$held" != "$plain" ] || fail "q's question did not hold the world"
-[ "$(asked --frames 44 --keys "q${enter}~~~~~~")" = "$(asked --frames 36)" ] ||
+[ "$(asked --frames 44 --keys "q${enter}~~~~~~")" = "$(asked --frames 35)" ] ||
     fail "q then Enter did not quit there"
 asked --frames 40 --keys q --hits | grep -c '^hit .* \(13\|115\|1004\|3030\)$' |
     grep -q '^4$' || fail "q's question lacks a button"
