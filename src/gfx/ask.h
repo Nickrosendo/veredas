@@ -17,7 +17,7 @@
 
 typedef struct {
     const char *title; /* the question */
-    const char *line;  /* what is lost, or how a save went; cut to fit */
+    const char *line;  /* what is lost, or why a save failed; cut to fit */
     const char *go;     /* the button that goes on, naming Enter */
     const char *go_tip; /* its hover label */
     const char *save;   /* the button that saves first, naming s */

@@ -248,7 +248,7 @@ static const char WINDOW_USAGE[] =
 static const char WINDOW_KEYS[] =
     "keys: space pause, +/- speed, r new world, s save, q quit, arrows move,\n"
     "      (r, q, d, o and closing the window ask first when a world would be\n"
-    "      lost: Enter goes on, s saves first, Esc keeps watching)\n"
+    "      lost: Enter goes on, s saves and goes on, Esc keeps watching)\n"
     "      [ and ] zoom, Esc lets go of a creature, n new world after game over,\n"
     "      < and > (or , and ., Page Up and Page Down) go up and down the\n"
     "      levels: the sky, the surface and underwater; at Close, ] or the\n"
@@ -444,7 +444,7 @@ typedef struct {
     /* The question before this world ends (ask.h): open or not, what for, and
      * whether the last frame drew it, since Enter answers only a question that
      * has been seen. While it is open the world waits (time_held). ask_line is
-     * its second line: what would be lost, or how the save asked for went.
+     * its second line: what would be lost, or why the save asked for failed.
      * ask_can_save: whether it offers to save this world first. */
     bool asking, ask_shown, ask_can_save;
     AskFor ask_for;
@@ -1003,10 +1003,10 @@ static const char *ask_first_line(const App *a, AskFor what)
     if (what == ASK_QUIT && save_file) {
         return "The branch shown gets saved. The other one is lost.";
     }
-    if (what == ASK_CODE && save_file) {
+    if ((what == ASK_CODE || what == ASK_NEW_WORLD) && save_file) {
         return "Quitting later saves the new world over this one.";
     }
-    if (what != ASK_NEW_WORLD && a->branches.split) {
+    if (a->branches.split) {
         return "Saving keeps only the branch shown.";
     }
     return "Any time you have not saved is lost.";
@@ -2491,35 +2491,20 @@ static void ask_go_on(App *a)
 }
 
 /* s in the question: the world is saved, and then what was asked about
- * happens. Before a new world the question stays open instead, and its line
- * says how the save went (the top line says where, as for s anywhere). A save
- * that failed always leaves it open, saying why. */
+ * happens. A save that failed leaves the question open, saying why. */
 static void ask_save(App *a)
 {
     claim_world(a);
     bool saved = save_current_world(a, a->notice, sizeof(a->notice));
     a->notice_frames = NOTICE_FRAMES;
-    if (saved && a->ask_for == ASK_QUIT) {
-        a->left_saved = true;
-        a->running = false;
-        return;
-    }
-    if (saved && a->ask_for != ASK_NEW_WORLD) {
-        ask_go_on(a);
-        return;
-    }
     if (!saved) {
         ask_not_saved(a);
-        return;
+    } else if (a->ask_for == ASK_QUIT) {
+        a->left_saved = true;
+        a->running = false;
+    } else {
+        ask_go_on(a);
     }
-    const char *line = "Saved. This world can be continued later.";
-    if (a->branches.split) {
-        line = "This branch is saved. The other one is lost.";
-    } else if (a->opt->save_path != NULL) {
-        /* --save writes on quitting too, to the same file. */
-        line = "Saved, but quitting later saves the new world over it.";
-    }
-    snprintf(a->ask_line, sizeof(a->ask_line), "%s", line);
 }
 
 /* Every key and click while the question is open. The key that opened it is
@@ -2539,9 +2524,9 @@ static void ask_key(App *a, int key)
         close_ask(a);
         break;
     case 's':
-        /* Before a new world it only saves; elsewhere it ends this world, so
-         * the question must have been seen, as for Enter. */
-        if (a->ask_can_save && (a->ask_shown || a->ask_for == ASK_NEW_WORLD)) {
+        /* It ends this world, so the question must have been seen, as for
+         * Enter. */
+        if (a->ask_can_save && a->ask_shown) {
             ask_save(a);
         }
         break;
@@ -4091,7 +4076,7 @@ static const struct {
     [ASK_NEW_WORLD] = {{"Start a new world? This one ends.",
                         "Start a new world? Both branches end."},
                        "start (Enter)", "start a new world (Enter)",
-                       "save first (s)"},
+                       "save, then start (s)"},
     [ASK_QUIT] = {{"Quit Veredas?", "Quit Veredas? Both branches end."},
                   "quit (Enter)", "quit (Enter)", "save, then quit (s)"},
     [ASK_CONTINUE] = {{"Open your latest save? This world ends.",

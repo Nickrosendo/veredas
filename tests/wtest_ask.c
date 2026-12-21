@@ -360,31 +360,6 @@ static void menu_row(long n)
     }
 }
 
-/* ---- Saving first ----------------------------------------------------- */
-
-#define SAVE_FILE "wtest_ask.save"
-
-static void saves(long n)
-{
-    if (n == 10) {
-        remove(SAVE_FILE);
-        key('r');
-    }
-    if (n == 11) {
-        press('s');
-    }
-    if (n == 12) {
-        CHECK(app->asking && app->sim.seed == 3);
-        CHECK(strstr(app->ask_line, "Saved") != NULL);
-        FILE *f = fopen(SAVE_FILE, "rb");
-        CHECK(f != NULL);
-        if (f != NULL) {
-            fclose(f);
-        }
-        key(KEY_ESCAPE);
-    }
-}
-
 /* ---- The open window, its world on a thread of its own ---------------- */
 
 static void live(long n)
@@ -432,7 +407,7 @@ static void test_sizes(void)
             AskBox box = {"Start a new world? This one ends.",
                           "Any time you have not saved is lost.",
                           "start (Enter)", "start a new world (Enter)",
-                          "save first (s)", save == 1};
+                          "save, then start (s)", save == 1};
             ui_begin(&u);
             while (ui_add_hit(&u, 0, 0, 4, 4, 'k')) { /* a full list behind it */
             }
@@ -469,7 +444,9 @@ static void test_sizes(void)
     }
 }
 
-/* ---- q, d and o: the same question -------------------------------------- */
+/* ---- r, n, q, d and o: the same question -------------------------------- */
+
+#define SAVE_FILE "wtest_ask.save"
 
 #define DATA "wtest-ask-data"
 #ifdef _WIN32
@@ -555,13 +532,18 @@ static void make_worlds(void)
 }
 
 /* Which question a script below opens, and how. */
-static int ask_with;   /* 'q', 'd' or 'o' */
+static int ask_with;   /* 'r', 'n', 'q', 'd' or 'o' */
 static bool with_menu; /* by the World menu's row, else by the key */
 static bool with_mouse; /* answered on its buttons, else by keys */
 
 static AskFor expected(void)
 {
-    return ask_with == 'q' ? ASK_QUIT : ask_with == 'd' ? ASK_CONTINUE : ASK_CODE;
+    switch (ask_with) {
+    case 'q': return ASK_QUIT;
+    case 'd': return ASK_CONTINUE;
+    case 'o': return ASK_CODE;
+    default: return ASK_NEW_WORLD;
+    }
 }
 
 /* Opens the question in frame at; the menu is opened the frame before. */
@@ -647,6 +629,11 @@ static void check_went_on(long n)
         return;
     }
     CHECK(n > 0 && !app->asking && !app->next.ready);
+    if (expected() == ASK_NEW_WORLD) {
+        /* Neither seed the runs below start from. */
+        CHECK(app->sim.seed != 3 && app->sim.seed != 8 && !sim_is_over(&app->sim));
+        return;
+    }
     CHECK(sum_now() == (ask_with == 'd' ? old_sum : code_sum));
     CHECK(ask_with == 'd' || app->sim.tick == code_tick);
 }
@@ -682,6 +669,57 @@ static void saves_and_goes_on(long n)
     }
     if (n == 22) {
         check_went_on(n);
+    }
+}
+
+/* r with --save: the box warns from the start that the file will be written
+ * again on quitting; s saves this world there and starts the new one. */
+static void new_over_file(long n)
+{
+    ask_at(n, 20);
+    if (n == 21) {
+        check_question();
+        CHECK(app->ask_can_save);
+        CHECK(strcmp(app->ask_line,
+                     "Quitting later saves the new world over this one.") == 0);
+        held_sum = sum_now();
+        answer('s');
+    }
+    if (n == 22) {
+        check_went_on(n);
+        static Sim back;
+        char line[512];
+        bool read = save_read(&back, SAVE_FILE, line, sizeof(line));
+        CHECK(read);
+        if (read) {
+            CHECK(sim_checksum(&back) == held_sum);
+            sim_free(&back);
+        }
+    }
+}
+
+/* n where the branch shown has died out and the other lives: s saves the one
+ * shown and goes on at once too. */
+static void n_saves(long n)
+{
+    switch (n) {
+    case 2: key(KEY_ESCAPE); break; /* the setup screen */
+    case 4: key('x'); break;
+    case 6:
+        app->sim.pool.count = 0;
+        world_changed(app, true);
+        key('n');
+        break;
+    case 7:
+        check_question();
+        CHECK(app->ask_can_save);
+        key('s');
+        break;
+    case 8:
+        check_went_on(n);
+        CHECK(!app->branches.split);
+        break;
+    default: break;
     }
 }
 
@@ -865,11 +903,7 @@ static void split(long n)
         break;
     case 7:
         CHECK(app->asking && app->sim.seed == 3);
-        if (ask_with == 'n') {
-            CHECK(app->ask_for == ASK_NEW_WORLD);
-        } else {
-            check_question();
-        }
+        check_question();
         CHECK(!shown_dies || strstr(app->ask_line, "still lives") != NULL);
         key(KEY_ESCAPE);
         break;
@@ -1004,12 +1038,12 @@ static bool there(const char *path)
 
 static void test_quit_continue_code(void)
 {
-    static const int KEYS[] = {'q', 'd', 'o'};
+    static const int KEYS[] = {'q', 'd', 'o', 'r'};
     make_worlds();
     clipboard = code_text;
     run(WORLD "--frames 56", remember);
     uint64_t plain = sum0;
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
         ask_with = KEYS[i];
         for (int way = 0; way < 2; way++) {
             with_menu = with_mouse = way == 1;
@@ -1062,6 +1096,22 @@ static void test_quit_continue_code(void)
     remove(SAVE_FILE);
     remove(SAVE_FILE ".view");
 
+    /* r with --save, and n's s on a split world. */
+    ask_with = 'r';
+    for (int way = 0; way < 2; way++) {
+        with_menu = with_mouse = way == 1;
+        run(WORLD "--frames 24 --save " SAVE_FILE, new_over_file);
+        remove(SAVE_FILE);
+        remove(SAVE_FILE ".view");
+    }
+    with_menu = with_mouse = false;
+    ask_with = 'n';
+    CHECK(newest_sum() == old_sum);
+    run(WORLD "--sandbox --frames 10", n_saves);
+    CHECK(newest_sum() != old_sum);
+    only_old_save();
+    ask_with = 'd';
+
     /* Nothing to open. */
     run(WORLD "--frames 23 --save wtest-none.save", nothing_to_open);
     remove("wtest-none.save");
@@ -1078,10 +1128,8 @@ static void test_quit_continue_code(void)
     for (int i = 0; i < 5; i++) {
         ask_with = SPLIT_KEYS[i];
         shown_dies = ask_with == 'n';
-        if (ask_with != 'r') {
-            run(WORLD "--sandbox --frames 10", split);
-        }
-        if (ask_with != 'r' && ask_with != 'n') {
+        run(WORLD "--sandbox --frames 10", split);
+        if (ask_with != 'n') {
             shown_dies = true;
             run(WORLD "--sandbox --frames 10", split);
         }
@@ -1143,9 +1191,6 @@ int main(void)
     dead_key = 'n';
     run("--seed 6 --size 40x20 --speed 120 --window 160x96 --frames 5000", died);
     run(WORLD "--frames 25", menu_row);
-    run(WORLD "--frames 15 --save " SAVE_FILE, saves);
-    remove(SAVE_FILE);
-    remove(SAVE_FILE ".view");
     run("--seed 3 --size 64x32 --speed 120 --window 480x270 --ancestors 0", live);
     test_quit_continue_code();
     TEST_SUMMARY();
