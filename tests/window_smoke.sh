@@ -362,6 +362,8 @@ fi
 
 # 13. Continue in the live map. Scripted frames finish the ancestors before
 # drawing, so the startup button and menu clicks are checked interactively.
+# With a world to lose, d asks first and Enter opens the save (17, below).
+enter=$(printf '\r')
 data="$TMP/continue profile"
 saves_dir="$data/veredas/saves"
 continue_window() {
@@ -372,7 +374,7 @@ control=$(continue_window --seed 3 --speed 30) || fail "Continue control failed"
 empty=$(continue_window --seed 3 --speed 30 --keys d) || fail "empty Continue failed"
 [ -n "$control" ] && [ "$empty" = "$control" ] ||
     fail "Continue without a save changed the running world"
-continue_window --seed 3 --keys "sd++--" >/dev/null || fail "s then d failed"
+continue_window --seed 3 --keys "sd${enter}++--" >/dev/null || fail "s then d failed"
 saves=$(ls "$saves_dir" 2>/dev/null | grep -c '^world-.*\.save$')
 [ "$saves" = 1 ] || fail "s made $saves saves in the saves folder, not 1"
 
@@ -385,12 +387,12 @@ newer="$saves_dir/world-2026-12-15-160000.save"
 old_sum=$(continue_window --seed 4 --speed 30 --save "$older") || fail "older fixture failed"
 new_sum=$(continue_window --seed 5 --speed 30 --save "$newer") || fail "newer fixture failed"
 
-loaded=$(continue_window --seed 3 --paused --keys d) || fail "latest Continue failed"
+loaded=$(continue_window --seed 3 --paused --keys "d${enter}") || fail "latest Continue failed"
 [ -n "$new_sum" ] && [ "$old_sum" != "$new_sum" ] && [ "$loaded" = "$new_sum" ] ||
     fail "Continue did not load the newest dated file"
 explicit="$TMP/explicit save.save"
 cp "$older" "$explicit" || fail "could not copy the explicit fixture"
-loaded=$(continue_window --seed 3 --paused --save "$explicit" --keys D) ||
+loaded=$(continue_window --seed 3 --paused --save "$explicit" --keys "D${enter}") ||
     fail "explicit Continue failed"
 [ -n "$old_sum" ] && [ "$loaded" = "$old_sum" ] && same_file "$older" "$explicit" ||
     fail "Continue did not use the explicit path without changing the saved world"
@@ -439,7 +441,7 @@ fresh=$(watched --load "$TMP/watch.save" --frames 3) || fail "--load of a watch 
     fail "--load did not bring the watch back: '$saved', then '$fresh'"
 cp "$TMP/watch.save" "$TMP/in place.save" && cp "$TMP/watch.save.view" "$TMP/in place.save.view" ||
     fail "could not copy the watch fixture"
-placed=$(watched --size 64x32 --seed 5 --speed 30 --frames 20 --save "$TMP/in place.save" --keys "D~~") ||
+placed=$(watched --size 64x32 --seed 5 --speed 30 --frames 20 --save "$TMP/in place.save" --keys "D${enter}~") ||
     fail "Continue in place of a watch failed"
 [ "$(core "$placed")" = "$(core "$fresh")" ] && [ "$(sum_of "$placed")" = "$(sum_of "$saved")" ] ||
     fail "Continue in place and --load differ: '$placed', then '$fresh'"
@@ -558,7 +560,6 @@ printf '%s\n' "$dead" | grep -q '^hit .* 3130$' &&
 # 16. r asks before it ends the world (ask.h): with --keys the question is one
 # frame long per key, the world waiting meanwhile, and only Enter starts a new
 # one. Every way through it is in tests/wtest_ask.c.
-enter=$(printf '\r')
 asked() {
     "$OUT/veredas-window" --seed 3 --size 64x32 --speed 30 --window 480x270 --checksum "$@"
 }
@@ -572,6 +573,30 @@ new=$(asked --frames 44 --keys "r${enter}~~") || fail "r then Enter failed"
     fail "r then Enter gave two different worlds"
 asked --frames 40 --keys r --hits | grep -c '^hit .* \(13\|115\|1004\|3030\)$' |
     grep -q '^4$' || fail "r's question lacks a button"
+
+# 17. q asks too, and the run still ends at its last frame with nobody to
+# answer; Enter quits early. A live window is asked once by SIGTERM and closed
+# by the second (SDL turns the signal into the X button's quit). Not under
+# wine, whose programs get no signals.
+[ "$(asked --frames 44 --keys "qq~~${esc}")" = "$plain" ] ||
+    fail "q then Escape changed the world"
+held=$(asked --frames 40 --keys "q~~~") || fail "a run ending on q's question failed"
+[ -n "$held" ] && [ "$held" != "$plain" ] || fail "q's question did not hold the world"
+[ "$(asked --frames 44 --keys "q${enter}~~~~~~")" = "$(asked --frames 35)" ] ||
+    fail "q then Enter did not quit there"
+asked --frames 40 --keys q --hits | grep -c '^hit .* \(13\|115\|1004\|3030\)$' |
+    grep -q '^4$' || fail "q's question lacks a button"
+if [ -z "$RUN" ] && [ $HAVE_VEREDAS -eq 1 ]; then
+    XDG_DATA_HOME=$TMP/data "$OUT/veredas-window" --seed 3 --size 64x32 --ancestors 0 \
+        --window 480x270 >/dev/null 2>&1 &
+    live=$!
+    sleep 4
+    kill -TERM $live 2>/dev/null || fail "the live window did not start"
+    sleep 2
+    kill -0 $live 2>/dev/null || fail "one SIGTERM closed a window with a world to lose"
+    kill -TERM $live 2>/dev/null
+    wait $live || fail "the second SIGTERM did not close the window properly"
+fi
 
 [ $failed -eq 0 ] && echo "window_smoke: all passed"
 exit $failed

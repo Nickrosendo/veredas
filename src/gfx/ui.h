@@ -53,7 +53,7 @@ enum {
 /* The card's "let go": lets go of the followed animal whatever page is open
  * (Escape would close the page first). */
 enum { UI_KEY_LET_GO = 3025 };
-/* Everywhere outside the question r asks (ask.h): a click there keeps the
+/* Everywhere outside the question before a world ends (ask.h): a click there keeps the
  * world, as Escape does, and reaches nothing behind the question. */
 enum { UI_KEY_ASK_KEEP = 3030 };
 

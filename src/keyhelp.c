@@ -43,7 +43,8 @@ static int watching(unsigned flags, const char **lines, int max)
     add(lines, max, &n, "  ? or h     this list (Esc closes it too)");
     /* A page cannot write files or close its own tab. */
     if ((flags & KEYHELP_PAGE) == 0) {
-        add(lines, max, &n, "  s  d  q    save, continue latest save, quit");
+        add(lines, max, &n, "  s  d  q    save, continue latest save, quit; d and q");
+        add(lines, max, &n, "             ask first if time would be lost");
     }
     return n;
 }
@@ -83,7 +84,7 @@ static int changing(unsigned flags, const char **lines, int max)
                             ? "  c          copy a link to this world: whoever opens"
                             : "  c          copy this world's code: whoever opens");
     add(lines, max, &n, "             it sees it again, with all you did to it");
-    add(lines, max, &n, "  o          open a code (or a link holding one)");
+    add(lines, max, &n, "  o          open a code (or a link); asks first");
     add(lines, max, &n, "");
     add(lines, max, &n, (flags & KEYHELP_SANDBOX) != 0 ? "Sandbox tools"
                                                         : "Sandbox tools (m first)");
