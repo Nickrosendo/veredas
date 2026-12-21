@@ -7,6 +7,8 @@
 # and the comparison, so every screen that reads the world is drawn. A skip is
 # left out: it runs as many ticks a frame as fit in a time budget, so even one
 # build gives a different world each run (5d090f1 too, checked 2026-12-06).
+# The new world is asked for once the old one has died out: r starts it at once
+# there, and asks first anywhere else since 2026-12-21, which older commits do not.
 #
 # Usage: bash tests/same_pictures.sh [COMMIT]
 #   CONTENT set: both builds with that pack (make CONTENT=...), else public.
@@ -40,7 +42,7 @@ SCENES=(
     "card-story-notices|--seed 5 --size 96x54 --speed 30 --window 480x270 --frames 400 --keys j~~~~~~l~~~~~~${ESC}~~e~~~~${ESC}~~~"
     "sandbox-weather-gift|--seed 6 --size 96x54 --speed 30 --window 480x270 --frames 400 --sandbox --keys ${ESC}~~j~~w~1~~~~~~g~1~~~~~~~~"
     "sandbox-split-compare|--seed 6 --size 96x54 --speed 30 --window 480x270 --frames 500 --sandbox --keys ${ESC}~~x~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~v~~~~~~"
-    "paused-new-world|--seed 7 --size 96x54 --speed 30 --window 480x270 --frames 200 --keys ~~~~~~r~~~~~~~~~~~~~~~~~~~~~~~~~~~~~"
+    "new-world|--seed 6 --size 40x20 --speed 120 --window 480x270 --frames 400 --keys r~~~~~~~~~~~~~~~~~~~~~~~~~~~~~"
 )
 failed=0
 for scene in "${SCENES[@]}"; do

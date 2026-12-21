@@ -555,5 +555,23 @@ printf '%s\n' "$dead" | grep -q '^hit .* 3130$' &&
     printf '%s\n' "$dead" | grep -q ' stars 2 a0 f0$' ||
     fail "the dead favourite's row is wrong: $dead"
 
+# 16. r asks before it ends the world (ask.h): with --keys the question is one
+# frame long per key, the world waiting meanwhile, and only Enter starts a new
+# one. Every way through it is in tests/wtest_ask.c.
+enter=$(printf '\r')
+asked() {
+    "$OUT/veredas-window" --seed 3 --size 64x32 --speed 30 --window 480x270 --checksum "$@"
+}
+plain=$(asked --frames 40) || fail "the control for r's question failed"
+kept=$(asked --frames 44 --keys "rr~~${esc}") || fail "r then Escape failed"
+[ -n "$plain" ] && [ "$kept" = "$plain" ] ||
+    fail "r then Escape changed the world: $kept, not $plain"
+new=$(asked --frames 44 --keys "r${enter}~~") || fail "r then Enter failed"
+[ -n "$new" ] && [ "$new" != "$plain" ] || fail "r then Enter kept the old world"
+[ "$(asked --frames 44 --keys "r${enter}~~")" = "$new" ] ||
+    fail "r then Enter gave two different worlds"
+asked --frames 40 --keys r --hits | grep -c '^hit .* \(13\|115\|1004\|3030\)$' |
+    grep -q '^4$' || fail "r's question lacks a button"
+
 [ $failed -eq 0 ] && echo "window_smoke: all passed"
 exit $failed
