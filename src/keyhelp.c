@@ -24,7 +24,7 @@ static int watching(unsigned flags, const char **lines, int max)
     add(lines, max, &n, "  arrows     move the view (or drag it)");
     add(lines, max, &n, "  f          the camera: follows whoever has the most");
     add(lines, max, &n, "             coming this season (on in Documentary)");
-    add(lines, max, &n, "  r          a new world (n, after one has died out)");
+    add(lines, max, &n, "  r          a new world; asks first (n after one died out)");
     add(lines, max, &n, "");
     add(lines, max, &n, "Following");
     add(lines, max, &n, "  click      follow a creature; bare ground lets go");

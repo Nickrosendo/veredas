@@ -263,7 +263,7 @@ void bar_world_menu_draw(Ui *u, Canvas *c, int right_x, int bottom_y, bool page,
 {
     /* A struct array initialised in place; page has the first four only. */
     UiButton rows[] = {
-        {-1, "new world", "a new world (r)", 'r', false, false, false},
+        {-1, "new world", "a new world, asks first (r)", 'r', false, false, false},
         {-1, "copy code", "copy this world's code (c)", 'c', false, false, false},
         {-1, "open code", "open a world's code (o)", 'o', false, false, false},
         {-1, "favourites", "favourite animals and families (i)", UI_KEY_FAVOURITES,

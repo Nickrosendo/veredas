@@ -11,6 +11,7 @@
 #include <time.h>     /* time */
 
 #include "app.h"
+#include "ask.h"
 #include "bars.h"
 #include "branch.h"
 #include "camera.h"
@@ -226,7 +227,8 @@ static const char WINDOW_USAGE[] =
 /* The keys, apart from the options: ISO C promises only 4095 characters in
  * one string literal, and the two together are longer. */
 static const char WINDOW_KEYS[] =
-    "keys: space pause, +/- speed, r new seed, s save, q quit, arrows move,\n"
+    "keys: space pause, +/- speed, r new world (asks first: Enter starts it,\n"
+    "      Esc keeps this one), s save, q quit, arrows move,\n"
     "      [ and ] zoom, Esc lets go of a creature, n new world after game over,\n"
     "      < and > (or , and ., Page Up and Page Down) go up and down the\n"
     "      levels: the sky, the surface and underwater; at Close, ] or the\n"
@@ -419,6 +421,12 @@ typedef struct {
      * split, and a second x keeps the world shown. */
     Branches branches;
     bool keep_asked;
+    /* r's question before a new world (ask.h): open or not, and whether the
+     * last frame drew it, since Enter answers only a question that has been
+     * seen. While it is open the world waits (time_held). ask_line is its
+     * second line: what would be lost, or how the save asked for went. */
+    bool asking, ask_shown;
+    char ask_line[256];
     /* The look-ahead camera (lookahead.h): a copy a season ahead, stepped on
      * a thread of its own (lookthread.h), and whether the camera may pick who
      * to follow. On by default in Documentary, off in Sandbox; f switches it.
@@ -655,7 +663,7 @@ static bool manual_death(const App *a)
 
 static bool time_held(const App *a)
 {
-    return a->paused || (manual_death(a) && !a->fall_watching);
+    return a->paused || a->asking || (manual_death(a) && !a->fall_watching);
 }
 
 static void release_follow(App *a)
@@ -879,6 +887,7 @@ static void forget_old_world(App *a)
     /* r replaces the world on screen; its other branch goes with it. */
     branch_free(&a->branches);
     a->keep_asked = false;
+    a->asking = a->ask_shown = false;
     a->compare_open = false;
     sandbox_weather_forget(&a->sandbox);
     /* The copy was of the old world; the new one gets picked for at once.
@@ -922,6 +931,27 @@ static void start_world(App *a, uint64_t seed)
 static void new_world(App *a)
 {
     start_world(a, rng_next(&a->seed_source));
+}
+
+/* r: the question first, when there is a world to lose. One that has died out
+ * has nothing left to watch, so the next starts at once, unless it is one of
+ * two branches and the other still lives. */
+static void ask_new_world(App *a)
+{
+    bool split = a->branches.split;
+    if (sim_is_over(screen_world(a)) && !(split && !sim_is_over(&a->branches.other))) {
+        new_world(a);
+        return;
+    }
+    a->asking = true;
+    a->ask_shown = false;
+    snprintf(a->ask_line, sizeof(a->ask_line), "%s",
+             PLATFORM_IS_PAGE ? "Its time so far is lost."
+                              : "Any time you have not saved is lost.");
+    a->world_menu_open = false;
+    /* A press or drag under way on the map ends here. */
+    a->pressed = a->dragging = false;
+    a->ui.down_key = UI_NONE;
 }
 
 /* The shown world's ticks owed this frame, within what the frame has left
@@ -2273,8 +2303,62 @@ static bool screen_key(const App *a, int key)
     }
 }
 
+/* s in r's question: the world saved, the question still open, and its line
+ * says how it went (the top line says where, as for s anywhere). */
+static void ask_save(App *a)
+{
+    bool saved = save_current_world(a, a->notice, sizeof(a->notice));
+    a->notice_frames = NOTICE_FRAMES;
+    const char *line = "Saved. This world can be continued later.";
+    if (!saved) {
+        line = a->notice; /* why not */
+    } else if (a->branches.split) {
+        line = "This branch is saved. The other one is lost.";
+    } else if (a->opt->save_path != NULL) {
+        /* --save writes on quitting too, to the same file. */
+        line = "Saved, but quitting later saves the new world over it.";
+    }
+    snprintf(a->ask_line, sizeof(a->ask_line), "%s", line);
+}
+
+/* Every key and click while r's question is open. A second r is not an
+ * answer, so a held or doubled key never ends a world; nor is any key not
+ * named here. q still quits, as it does from everywhere. */
+static void ask_key(App *a, int key)
+{
+    a->redraw = true;
+    switch (key) {
+    case '\r':
+        if (a->ask_shown) {
+            claim_world(a);
+            new_world(a); /* closes the question (forget_old_world) */
+        }
+        break;
+    case KEY_ESCAPE:
+    case UI_KEY_ASK_KEEP:
+        a->asking = a->ask_shown = false;
+        break;
+    case 's':
+        if (!PLATFORM_IS_PAGE) {
+            claim_world(a);
+            ask_save(a);
+        }
+        break;
+    case 'q':
+        if (!PLATFORM_IS_PAGE) {
+            a->running = false;
+        }
+        break;
+    default: break;
+    }
+}
+
 static void handle_key(App *a, int key)
 {
+    if (a->asking) {
+        ask_key(a, key);
+        return;
+    }
     bool resume = !PLATFORM_IS_PAGE && (key == UI_KEY_CONTINUE || key == 'D');
     bool in_setup = a->sandbox.menu == SANDBOX_MENU_SETUP;
     /* A key may read or change the world, so it comes back from
@@ -2421,7 +2505,7 @@ static void handle_key(App *a, int key)
         }
         break;
     case 'r':
-        new_world(a);
+        ask_new_world(a);
         break;
     case 'n': /* only here, where it cannot end a living world by a slip */
         if (sim_is_over(screen_world(a))) {
@@ -2578,6 +2662,12 @@ static void handle_event(App *a, const Event *e)
     if (e->kind == EV_KEY || e->kind == EV_DOWN || e->kind == EV_WHEEL ||
         (e->kind == EV_MOVE && a->pressed)) {
         a->idle_frames = 0;
+    }
+    /* The mouse against a question no frame has drawn yet: what is on screen
+     * is still the picture without it, whose buttons must not answer. */
+    if (a->asking && !a->ask_shown &&
+        (e->kind == EV_DOWN || e->kind == EV_UP || e->kind == EV_WHEEL)) {
+        return;
     }
     switch (e->kind) {
     case EV_QUIT:
@@ -3403,7 +3493,7 @@ static bool look_wanted(const App *a)
  * livelier hunting design, section 9): one the player chose stays. */
 static bool look_may_pick(const App *a, const Lookahead *look)
 {
-    bool idle = !a->paused && !manual_death(a) && !a->page.open &&
+    bool idle = !a->paused && !a->asking && !manual_death(a) && !a->page.open &&
                 !a->notices_open && !a->fall_watching &&
                 a->sandbox.menu == SANDBOX_MENU_NONE &&
                 (a->look_now || a->idle_frames >= LOOK_IDLE_FRAMES);
@@ -3792,6 +3882,21 @@ static void draw_prelude(App *a)
                         y + h - parade_y);
 }
 
+/* r's question, over everything else, the bars too: only it can be answered. */
+static void draw_ask(App *a)
+{
+    if (!a->asking) {
+        return;
+    }
+    AskBox box = {.title = a->branches.split
+                               ? "Start a new world? Both branches end."
+                               : "Start a new world? This one ends.",
+                  .line = a->ask_line,
+                  .can_save = !PLATFORM_IS_PAGE};
+    ask_draw(&a->ui, &a->canvas, &box);
+    a->ask_shown = true;
+}
+
 static void draw_frame(App *a, float fraction)
 {
     /* Every frame records its buttons afresh; ui_end makes them the ones a
@@ -3799,6 +3904,7 @@ static void draw_frame(App *a, float fraction)
     ui_begin(&a->ui);
     a->shown_watch = (StoryWatchDraw){0};
     a->shown_fav = (FavPanelDraw){0};
+    a->ask_shown = false;
     /* Nobody is followed while the world is on the ancestors' thread: it is
      * given only then (prelude_frame). */
     const Creature *followed = world_away(a) ? NULL : update_following(a, fraction);
@@ -3869,6 +3975,7 @@ static void draw_frame(App *a, float fraction)
     draw_title(a, followed);
     draw_panel(a, followed);
     draw_bottom(a);
+    draw_ask(a);
     ui_tip(&a->ui, &a->canvas, platform_now_ms());
     ui_end(&a->ui);
 }
@@ -4487,7 +4594,9 @@ static void thread_frame_ticks(App *a)
         a->ticks_due += APP_SPEEDS[a->speed];
     }
     uint64_t shown = screen_world(a)->tick;
-    uint64_t owed = manual_death(a) && !a->fall_watching
+    /* r's question holds the world too; what was owed is kept for after. */
+    bool held = a->asking || (manual_death(a) && !a->fall_watching);
+    uint64_t owed = held
                         ? 0 : (uint64_t)(a->ticks_due / FRAMES_PER_SECOND);
     uint64_t moved = tickthread_newest(&a->tick, shown + owed);
     shown_moved(a, moved);
@@ -4505,7 +4614,7 @@ static void thread_frame_ticks(App *a)
     bool lost = a->selection.origin == WATCH_FOLLOW_PLAYER &&
                 inspect_creature(&a->inspect, screen_world(a)) == NULL;
     uint64_t ahead = time_held(a) || over || lost ? 0 : 1;
-    uint64_t due = lost || (manual_death(a) && !a->fall_watching)
+    uint64_t due = lost || held
                        ? 0 : (uint64_t)(a->ticks_due / FRAMES_PER_SECOND);
     tickthread_ask(&a->tick, screen_world(a)->tick + due + ahead);
     if (over) {
