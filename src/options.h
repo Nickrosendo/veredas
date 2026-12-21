@@ -56,7 +56,8 @@ typedef struct {
      * stops on the moment, as without it. */
     long after;
     bool paused;             /* --paused: start as if space were pressed */
-    bool no_art;             /* --no-art: start with the drawn frames off (a key) */
+    bool no_art;             /* --no-art: draw animals from the skeleton */
+    bool fps;                /* --fps: the frames a second on the top line (fps.h) */
     bool sandbox;            /* --sandbox: the window starts in Sandbox mode (m) */
     /* --code: a world code, or a link holding one, that the window opens at
      * the start instead of a new world. Points into argv. */

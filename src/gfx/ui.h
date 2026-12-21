@@ -48,8 +48,7 @@ enum {
     UI_KEY_CLOSE_STORY = 3020,
     UI_KEY_CLOSE_NOTICES = 3021,
     UI_KEY_CLOSE_COMPARE = 3022,
-    UI_KEY_CLOSE_KEYS = 3023,
-    UI_KEY_CLOSE_LAB = 3024
+    UI_KEY_CLOSE_KEYS = 3023
 };
 /* The card's "let go": lets go of the followed animal whatever page is open
  * (Escape would close the page first). */

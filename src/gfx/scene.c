@@ -11,7 +11,7 @@
 #include "climate.h" /* climate_region, climate_region_hue */
 #include "flora.h"   /* plant_gives_shade, plant_is_bare */
 #include "gfx_hash.h"
-#include "lab.h"     /* lab_draw_ground, LAB_GROUND_ROWS */
+#include "ground_strip.h" /* ground_strip_draw, GROUND_STRIP_ROWS */
 #include "levels.h"  /* LEVEL_UNDERWATER */
 #include "text.h"    /* text_draw, text_width, text_cut */
 #include "content.h" /* content_get: the pack's effect pictures */
@@ -3539,8 +3539,7 @@ void scene_draw_names(Scene *sc, Canvas *c, const Camera *cam,
 
 /* ---- The panel's bodies: the enlarged view and the family strip ----
  *
- * Both stand their animals on a strip of the lab's ground, so a body looks the
- * same in the panel as on the species lab page. */
+ * Both stand their animals on a strip of ground (ground_strip.h). */
 
 /* The largest scale, up to max_scale, at which the resting picture fits the
  * box with a pixel of air each side and the ground under it; else 1. Worked
@@ -3550,7 +3549,7 @@ static int scale_to_fit(const SpritePicture *rest, int w, int h, int max_scale)
 {
     int ink_w = rest->x1 - rest->x0, ink_h = rest->y1 - rest->y0;
     for (int scale = max_scale; scale > 1; scale--) {
-        if ((ink_w + 2) * scale <= w && (ink_h + LAB_GROUND_ROWS + 1) * scale <= h) {
+        if ((ink_w + 2) * scale <= w && (ink_h + GROUND_STRIP_ROWS + 1) * scale <= h) {
             return scale;
         }
     }
@@ -3568,7 +3567,7 @@ static void draw_on_ground(Canvas *c, BodyDraw *d, const SpritePicture *rest, in
                            int salt, int x, int y, int w, int h)
 {
     CanvasClip clip = {x, y, w, h};
-    int line_y = lab_draw_ground(c, x, y, w, h, d->scale, salt, clip);
+    int line_y = ground_strip_draw(c, x, y, w, h, d->scale, salt, clip);
     if (rest->x1 <= rest->x0 || d->pic.x1 <= d->pic.x0) {
         return; /* an empty picture */
     }
@@ -3650,7 +3649,7 @@ void scene_draw_sample(Scene *sc, Canvas *c, const FamilySample *sample,
     d.scale = scale_to_fit(&rest, SCENE_ENLARGED_W, SCENE_ENLARGED_H, 2);
     d.flip = false;
     d.eyes = pose_eyes(now_ms, lineage);
-    d.keep = 256; /* the lab draws every body clear */
+    d.keep = 256; /* the panel draws every body clear */
     draw_on_ground(c, &d, &rest, 0, b.species, x, y, SCENE_ENLARGED_W, SCENE_ENLARGED_H);
 }
 

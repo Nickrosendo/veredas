@@ -317,7 +317,7 @@ void scene_draw_world(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
 /* The followed creature, doing what it does in the world this moment (its
  * action, frame, blinks, facing and flash), from the detailed pictures at
  * scale 2, or 1 when its resting picture would not fit, standing on a strip of
- * the lab's ground with its shadow. A SCENE_ENLARGED_W by SCENE_ENLARGED_H box,
+ * ground (ground_strip.h) with its shadow. A SCENE_ENLARGED_W by SCENE_ENLARGED_H box,
  * top left corner at (x, y). */
 void scene_draw_followed(Scene *sc, Canvas *c, const Sim *s,
                          const Creature *followed, uint64_t now_ms, int x, int y);
@@ -326,7 +326,7 @@ void scene_draw_followed(Scene *sc, Canvas *c, const Sim *s,
  * member's is picked. now_ms is the body clock: it breathes and blinks. */
 void scene_draw_sample(Scene *sc, Canvas *c, const FamilySample *sample,
                        uint32_t lineage, uint64_t now_ms, int x, int y);
-/* A family's bodies over time, resting at Normal size on the lab's ground,
+/* A family's bodies over time, resting at Normal size on a strip of ground,
  * oldest first, in cells of SCENE_STRIP_CELL_W by SCENE_STRIP_CELL_H: as many
  * columns as fit in w (at most SCENE_STRIP_COLUMNS), then the next line, for
  * at most SCENE_STRIP_LINES lines. Nothing when the family has no record. */

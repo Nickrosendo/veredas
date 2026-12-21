@@ -28,7 +28,7 @@
 int sprite_tiles_for(float size);
 
 /* Which picture size: the world at Normal (Close doubles it), the world at Far,
- * and the detailed pictures of the lab and the panel. K is multiplied by 1, 0.5
+ * and the detailed pictures of the panel and the parade (ground_strip.h). K is multiplied by 1, 0.5
  * and 1.6. Normal and Far use the small grid, detail the large one; Far skips
  * the marks. */
 enum { SPRITE_BASE_NORMAL, SPRITE_BASE_FAR, SPRITE_BASE_DETAIL, SPRITE_BASES };
@@ -48,8 +48,8 @@ typedef struct {
     Shape shape;
 } SpriteBody;
 
-/* From plain traits, a chosen species and a real size: the lab (task 9) and the
- * family strip use it. traits are rounded inside. */
+/* From plain traits, a chosen species and a real size: the parade
+ * (ground_strip.h) and the family strip use it. traits are rounded inside. */
 SpriteBody sprite_body_of(const BodyTraits *traits, int species, float real_size, int base);
 /* A living creature's: species_traits of its genome, the role from the rounded
  * traits, species_pick(lineage, role, creature_size), then sprite_body_of. */
@@ -90,7 +90,7 @@ typedef struct { uint32_t ink[INK_COUNT]; } SpritePalette;
 /* A creature's colours: the hue is render_display_hue(hue), the family's hue as
  * the design says (section 5.2); saturation and lightness from the species' look. */
 void sprite_palette(SpritePalette *out, int species, float hue);
-/* The species' own look colour, hue included: the lab. */
+/* The species' own look colour, hue included: the parade's animals. */
 void sprite_palette_look(SpritePalette *out, int species);
 /* in with every colour flash (0..1) of the way to white: a creature being hit. */
 void sprite_palette_flash(SpritePalette *out, const SpritePalette *in, float flash);
@@ -161,7 +161,7 @@ typedef struct {
 
 typedef struct {
     /* trimmed: small-grid pictures of up to SPRITE_TRIMMED_BYTES once cut;
-     * small: the bigger ones; large: the detailed grid's (the panel, the lab). */
+     * small: the bigger ones; large: the detailed grid's (the panel, the parade). */
     SpriteStore trimmed, small, large;
     SpriteStanding *standing;  /* SPRITE_STANDING_ENTRIES of them */
     SkeletonRaster *raster;  /* the scratch every picture is drawn in: 22 KB */

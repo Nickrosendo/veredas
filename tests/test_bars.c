@@ -286,7 +286,7 @@ static void test_top_line(void)
     CHECK(strcmp(text, "1 animal") == 0);
 }
 
-/* The counter (F3) sits left of "following", inside the line, and leaves the
+/* The counter (--fps) sits left of "following", inside the line, and leaves the
  * "following" box where it was; with fps "" the line is as without it. */
 static void test_top_line_fps(void)
 {

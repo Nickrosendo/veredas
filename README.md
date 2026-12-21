@@ -71,8 +71,10 @@ make window MODE=release
 The default world is 256x144 cells. `--seed`, `--size`, `--speed`, `--no-floor`,
 `--config`, `--save` and `--load` work as they do below, and save files are shared
 by both programs. `--zoom close|normal|far|world` picks the starting zoom.
-`--paused` starts paused. `--keys TEXT`, with `--frames`, presses those keys one a
-frame in the last frames, for tests and screenshots:
+`--paused` starts paused. `--fps` shows the frames a second on the top line.
+`--no-art` draws the animals from the skeleton, not their drawn frames.
+`--keys TEXT`, with `--frames`, presses those keys one a frame in the last
+frames, for tests and screenshots:
 `--frames 300 --keys l --screenshot page.ppm`. `--window WxH` sets the window's
 starting size in pixels (default 1280x720), so `--window 1920x1080` makes a full
 HD screenshot. `--until pounce` or `--until giant`, after `--frames`, goes on
@@ -101,7 +103,6 @@ page is open (`l`) have their names under them; nobody else is named.
 | `l` | the life story page of the followed creature, or, following nobody, of the most notable life recorded; `l` or Esc closes it. The world keeps running behind it |
 | `j` | follow the animal in the newest notice, or the living subject of an open Story |
 | `y` | show living children from Story or a death card. Use Left and Right for pages, Up and Down to choose, Enter or 1–5 to follow, and Esc to go back |
-| `b` | the species lab: every animal in rows by role, each on a strip of ground with its name, from the detailed pictures; `b` or Esc closes it. While it is open `1` to `6` choose the action shown: walk, run, rest, graze, bite (on which the hunters attack a deer instead), sleep. The world keeps running behind it |
 | Esc, clicking bare ground, moving the view | let go |
 | `r` | a new world from a new seed |
 | `n` | a new world, after game over |

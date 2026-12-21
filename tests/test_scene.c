@@ -11,8 +11,8 @@
 #include "content.h"
 #include "flora.h"
 #include "family.h"
+#include "ground_strip.h"
 #include "inspect.h"
-#include "lab.h"
 #include "levels.h"
 #include "palette.h"
 #include "scene.h"
@@ -470,12 +470,12 @@ static void test_known_world_pixels(void)
         }
         /* The pinned pictures are the public build's: a pack with frames of
          * its own (make CONTENT=...) draws its species differently, so only
-         * the checks after the pin apply to it (test_lab.c checks that the
+         * the checks after the pin apply to it (test_content.c checks that the
          * pack's frames are the ones used). */
         bool pinned = content_get()->art_set_count == 0;
 #ifndef _WIN32
-        /* Linux only: the water and grass use sinf (see test_lab.c). Re-pinned
-         * on 2026-11-07: Far changed because a creature in deep sleep is now
+        /* Linux only: the water and grass use sinf, whose last bits
+         * may differ on another C library. Re-pinned on 2026-11-07: Far changed because a creature in deep sleep is now
          * drawn lying down; looked at by eye in the window and the lab.
          * Re-pinned again the same day: Far changed because creatures now
          * walk, run, breathe, graze and bite in cycles (the animation stage's
@@ -948,10 +948,10 @@ static void test_big_body_fits_the_enlarged_box(void)
     Canvas c;
     CHECK(canvas_init(&c, SCENE_ENLARGED_W, SCENE_ENLARGED_H));
     scene_draw_followed(&sc, &c, &s, cr, 0, 0, 0);
-    uint32_t sky = lab_sky();
+    uint32_t sky = ground_strip_sky();
     CHECK(count_not(&c, 0, 0, SCENE_ENLARGED_W, 1, sky) == 0);  /* the top row */
     /* Above the ground and a shadow's height over it, at scale 2 or 1. */
-    int above_ground = SCENE_ENLARGED_H - LAB_GROUND_ROWS * 2 - 8;
+    int above_ground = SCENE_ENLARGED_H - GROUND_STRIP_ROWS * 2 - 8;
     CHECK(count_not(&c, 0, 0, 1, above_ground, sky) == 0);     /* the left column */
     CHECK(count_not(&c, SCENE_ENLARGED_W - 1, 0, 1, above_ground, sky) == 0);
     /* And it is there at all. */
@@ -1343,7 +1343,7 @@ static int place_body(Sim *s, int x, int y, float grown)
  * Draws the world with nobody in it and again with one body, into a canvas
  * with a border of `border` pixels round the view, and gives the box (in
  * canvas pixels) holding every pixel that changed. False when nothing did.
- * art false draws every body from its skeleton, as the a key does.
+ * art false draws every body from its skeleton, as --no-art does.
  */
 typedef struct {
     int left, top, right, bottom; /* right and bottom are the last pixels */

@@ -22,8 +22,8 @@
 #include "fps.h"
 #include "frame_log.h"
 #include "font.h"
+#include "ground_strip.h"
 #include "inspect.h"
-#include "lab.h"
 #include "levels.h"
 #include "lifepage.h"
 #include "story_watch.h"
@@ -200,8 +200,9 @@ static const char WINDOW_USAGE[] =
     "  --record PATH     with --frames: write every frame there, PPM pictures\n"
     "                    one after another, for a video tool to read\n"
     "  --paused          start paused, as if space were pressed first\n"
-    "  --no-art          start with the animals drawn from the skeleton, not their\n"
-    "                    drawn frames (the a key switches)\n"
+    "  --no-art          draw the animals from the skeleton, not their drawn frames\n"
+    "  --fps             show the frames a second on the top line, and how long\n"
+    "                    each one's work took\n"
     "  --sandbox         start in Sandbox mode, with the tools (the m key switches)\n"
     "  --code TEXT       open this world code (or a link holding one) and replay\n"
     "                    it up to where it was copied, instead of a new world\n"
@@ -214,8 +215,8 @@ static const char WINDOW_USAGE[] =
     "                    long the ticks, the camera's look-ahead, drawing and\n"
     "                    showing took (for finding stutter)\n"
     "  --keys TEXT       with --frames: press these keys, one a frame, in the\n"
-    "                    last frames (\"l\" shows the life story page, \"b\" the\n"
-    "                    species lab, \"~\" presses nothing for a frame)\n"
+    "                    last frames (\"l\" shows the life story page, \"~\" presses\n"
+    "                    nothing for a frame)\n"
     "  --hits            on leaving, print where the last frame drew each button,\n"
     "                    and a line on whom the window watches\n"
     "                    and the key it presses (for tests)\n"
@@ -242,11 +243,6 @@ static const char WINDOW_KEYS[] =
     "      e lists the notices (rare bodies, giants, tactics first seen, big\n"
     "      families gone, a given trait spreading or gone); 1 to 9 or a\n"
     "      click on one follows who it is about.\n"
-    "      b opens the species lab, every animal side by side, and closes it\n"
-    "      again; in it 1 to 6 choose the action shown (walk, run, rest,\n"
-    "      graze, bite, sleep), and p puts every painted part (plates, a\n"
-    "      horn, a fin) on its species.\n"
-    "      a switches the animals between their drawn frames and the skeleton.\n"
     "      Continue latest save (d) works on the ancestors screen or from\n"
     "      World. It opens --save if given, or the newest in your saves folder.\n"
     "      f switches the camera that looks a season ahead and, when nobody is\n"
@@ -345,9 +341,6 @@ typedef struct {
     LifePage kept_story;
     uint64_t kept_tick;
     LifePage death_story; /* kept_story as it was when the subject died */
-    bool lab_open;     /* the species lab (b), drawn over the world while open */
-    int lab_action;    /* the ACTION_ value it shows */
-    bool lab_parts;    /* p: the lab shows every painted part on its species */
     /* Rare things as they happen (notices.h): for the world shown, and for
      * the other branch while split. The screen's, not the world's. */
     Notices notices, other_notices;
@@ -511,10 +504,9 @@ typedef struct {
     int weather_fx_kind;
     uint64_t weather_fx_ms;
     /* The frames-a-second counter (fps.h): always measuring, drawn on the top
-     * line only while fps_on (F3). Off at the start, so screenshots, the
-     * trailer and the pinned pictures never show it. */
+     * line only with --fps, so screenshots, the trailer and the pinned
+     * pictures never show it. */
     FpsMeter fps;
-    bool fps_on;
     /* The levels (levels.h): the one shown is a->camera.level; this holds
      * whether a level key won over the followed animal's level, and the fade
      * of a camera's cut between levels. */
@@ -1348,7 +1340,6 @@ static void restore_watch(App *a, WatchStoreLoadResult got, const WatchViewSnaps
 {
     /* Pages over the map start closed on a world just loaded. */
     a->keys_open = false;
-    a->lab_open = false;
     bool story_gone = got == WATCH_STORE_VALID && apply_view(a, view);
     restore_options(a);
     const char *prefix = loaded != NULL ? loaded : "";
@@ -1713,8 +1704,7 @@ static bool watch_action(App *a, int key)
 static bool watch_key(App *a, int key)
 {
     if (a->keys_open || a->world_menu_open || a->compare_open || a->notices_open ||
-        a->lab_open || a->sandbox.menu != SANDBOX_MENU_NONE ||
-        sandbox_skipping(&a->sandbox)) {
+        a->sandbox.menu != SANDBOX_MENU_NONE || sandbox_skipping(&a->sandbox)) {
         return false;
     }
     StoryWatchKind kind = watch_kind(a);
@@ -1769,7 +1759,7 @@ static bool watch_key(App *a, int key)
 static bool fav_active(const App *a)
 {
     return a->favourites_open && !a->page.open && !manual_death(a) &&
-           !a->prelude.active && !a->keys_open && !a->lab_open && !a->compare_open &&
+           !a->prelude.active && !a->keys_open && !a->compare_open &&
            !a->world_menu_open && a->sandbox.menu == SANDBOX_MENU_NONE &&
            !sandbox_skipping(&a->sandbox);
 }
@@ -1801,7 +1791,7 @@ static void fav_toggle_panel(App *a)
     }
     a->favourites_open = true;
     close_story(a);
-    a->notices_open = a->keys_open = a->lab_open = a->compare_open = false;
+    a->notices_open = a->keys_open = a->compare_open = false;
     a->world_menu_open = false;
     fav_refresh(a);
 }
@@ -2060,7 +2050,7 @@ static bool fav_action(App *a, int key)
 
 /* The panel's keys while it is up: arrows choose a row or a page, 1-8 and
  * Enter act on a row, Delete or Backspace removes the chosen row, Esc and
- * i close. Another page's key (e, b, ?) closes it and goes on to open that
+ * i close. Another page's key (e, ?, v) closes it and goes on to open that
  * page. Every other key keeps its meaning: space, + and -, t and z. */
 static bool fav_key(App *a, int key)
 {
@@ -2073,7 +2063,7 @@ static bool fav_key(App *a, int key)
     case 'i': case 'I':
         fav_close(a);
         return true;
-    case 'e': case 'E': case 'b': case 'B': case '/': case '?': case 'h': case 'H':
+    case 'e': case 'E': case '/': case '?': case 'h': case 'H':
     case 'v': case 'V':
         fav_close(a);
         return false;
@@ -2267,10 +2257,10 @@ static bool screen_key(const App *a, int key)
     case ' ': case '+': case '=': case '-': case ']': case '[':
     case ',': case '<': case KEY_PAGE_UP: case '.': case '>': case KEY_PAGE_DOWN:
     case KEY_LEFT: case KEY_RIGHT: case KEY_UP: case KEY_DOWN:
-    case 'l': case 'L': case 'j': case 'e': case 'E': case 'b': case 'B':
+    case 'l': case 'L': case 'j': case 'e': case 'E':
     case 'y': case 'Y': case '\r':
-    case '/': case '?': case 'h': case 'H': case 'p': case 'P':
-    case 'f': case 'F': case 'a': case 'A': case KEY_ESCAPE:
+    case '/': case '?': case 'h': case 'H':
+    case 'f': case 'F': case KEY_ESCAPE:
     /* The favourites are the window's, never the world's. */
     case 'i': case 'I': case 't': case 'T': case 'z': case 'Z': case '\b': case 127:
     case '1': case '2': case '3': case '4': case '5': case '6':
@@ -2287,14 +2277,7 @@ static void handle_key(App *a, int key)
 {
     bool resume = !PLATFORM_IS_PAGE && (key == UI_KEY_CONTINUE || key == 'D');
     bool in_setup = a->sandbox.menu == SANDBOX_MENU_SETUP;
-    /* F3 first: it only shows or hides the counter, so it works on every
-     * screen and must not also end the prelude or reach a menu. */
-    if (key == KEY_F3) {
-        a->fps_on = !a->fps_on;
-        a->redraw = true;
-        return;
-    }
-    /* Every other key may read or change the world, so it comes back from
+    /* A key may read or change the world, so it comes back from
      * the ancestors' thread first: this waits for the tick under way. A key
      * that ends the prelude (below) then ends it where that tick left it. */
     take_world(a);
@@ -2331,8 +2314,7 @@ static void handle_key(App *a, int key)
         return;
     }
     if (manual_death(a) && a->sandbox.menu == SANDBOX_MENU_NONE &&
-        (key == 'e' || key == 'E' || key == 'b' || key == 'B' ||
-         key == 'k' || key == 'K' ||
+        (key == 'e' || key == 'E' || key == 'k' || key == 'K' ||
          key == 'g' || key == 'G' || key == 'w' || key == 'W' ||
          key == 'u' || key == 'U')) {
         say(a, "choose a child or return to the world first", NOTICE_FRAMES);
@@ -2344,8 +2326,8 @@ static void handle_key(App *a, int key)
         a->redraw = true;
         return;
     }
-    /* The mode and the Sandbox tools first: an open menu takes the number
-     * keys, which the lab would otherwise read. q always reaches the switch. */
+    /* The mode and the Sandbox tools first: an open menu takes every key.
+     * q always reaches the switch. */
     /* A screen key is never a Sandbox tool's (screen_key), so the tools are
      * asked only when the world is here. */
     if (key != 'q' && !a->tick.away) {
@@ -2489,10 +2471,6 @@ static void handle_key(App *a, int key)
             say(a, "no notices yet", NOTICE_FRAMES);
         }
         break;
-    case 'b':
-    case 'B':
-        a->lab_open = !a->lab_open;
-        break;
     case '/': /* the ? key: SDL gives the key, not the character shift makes */
     case '?':
     case 'h':
@@ -2511,12 +2489,6 @@ static void handle_key(App *a, int key)
     case 'Z':
         star_key(a, WATCH_FAMILY);
         break;
-    case 'p':
-    case 'P':
-        if (a->lab_open) {
-            a->lab_parts = !a->lab_parts;
-        }
-        break;
     case 'c':
     case 'C':
         copy_code(a);
@@ -2531,20 +2503,6 @@ static void handle_key(App *a, int key)
         say(a, a->look_on ? "camera on: it picks who to follow when you let go"
                           : "camera off: follow by hand", NOTICE_FRAMES);
         break;
-    case 'a':
-    case 'A':
-        /* The drawn frames (art.h) on or off: the pictures kept are
-         * forgotten, and the next frame draws them the other way. */
-        sprite_cache_set_art(&a->scene.sprites, !a->scene.sprites.art);
-        a->redraw = true;
-        break;
-    case '1': case '2': case '3': case '4': case '5': case '6':
-        /* The action keys only mean something on the lab page. Characters are
-         * numbers in C, so key - '0' is the key's number: '3' - '0' is 3. */
-        if (a->lab_open) {
-            a->lab_action = lab_action_of_key(key - '0');
-        }
-        break;
     case KEY_ESCAPE:
         /* The pages first, so Esc never lets go of a creature behind them. */
         if (a->world_menu_open) {
@@ -2553,8 +2511,6 @@ static void handle_key(App *a, int key)
             a->keys_open = false;
         } else if (a->compare_open) {
             a->compare_open = false;
-        } else if (a->lab_open) {
-            a->lab_open = false;
         } else if (a->notices_open) {
             a->notices_open = false;
         } else if (a->page.open) {
@@ -2605,7 +2561,6 @@ static void press_button(App *a, int key)
     case UI_KEY_CLOSE_NOTICES: a->notices_open = false; break;
     case UI_KEY_CLOSE_COMPARE: a->compare_open = false; break;
     case UI_KEY_CLOSE_KEYS: a->keys_open = false; break;
-    case UI_KEY_CLOSE_LAB: a->lab_open = false; break;
     case UI_KEY_LET_GO: release_follow(a); break;
     case UI_KEY_MENU_FIRST:
         say(a, sandbox_skipping(&a->sandbox) ? "skipping ahead: Esc stops it"
@@ -2747,7 +2702,7 @@ static void draw_title(App *a, const Creature *followed)
     }
     snprintf(st.level, sizeof(st.level), "%s", levels_name(a->camera.level));
     snprintf(st.notice, sizeof(st.notice), "%s", a->notice);
-    if (a->fps_on) {
+    if (a->opt->fps) {
         fps_text(&a->fps, st.fps, sizeof(st.fps));
     }
     bar_top_draw(&a->ui, &a->canvas, a->canvas.w, &st);
@@ -3449,7 +3404,7 @@ static bool look_wanted(const App *a)
 static bool look_may_pick(const App *a, const Lookahead *look)
 {
     bool idle = !a->paused && !manual_death(a) && !a->page.open &&
-                !a->lab_open && !a->notices_open && !a->fall_watching &&
+                !a->notices_open && !a->fall_watching &&
                 a->sandbox.menu == SANDBOX_MENU_NONE &&
                 (a->look_now || a->idle_frames >= LOOK_IDLE_FRAMES);
     if (!idle) {
@@ -3758,7 +3713,7 @@ static void draw_prelude(App *a)
     bool resume = !PLATFORM_IS_PAGE && !a->prelude.replay &&
                   !a->sandbox.before_start;
     int button_space = resume ? UI_BUTTON_H + FONT_H / 2 : 0;
-    int strip_h = lab_parade_height(w);
+    int strip_h = ground_strip_parade_height(w);
     /* Centre the progress, Continue button and parade as one block.
      * At short heights the button stays visible. */
     int block = 6 * FONT_H + strip_h + button_space;
@@ -3793,8 +3748,8 @@ static void draw_prelude(App *a)
                   wait, colour_pixel(PALETTE_TEXT));
         text_draw(&a->canvas, x + (w - text_width(how)) / 2, top + 4 * FONT_H, how,
                   colour_faded(PALETTE_TEXT, 170));
-        lab_draw_parade(&a->scene.sprites, &a->canvas, ms, x, top + 6 * FONT_H, w,
-                        y + h - (top + 6 * FONT_H));
+        ground_strip_parade(&a->scene.sprites, &a->canvas, ms, x, top + 6 * FONT_H, w,
+                            y + h - (top + 6 * FONT_H));
         return;
     }
     char line[64];
@@ -3833,8 +3788,8 @@ static void draw_prelude(App *a)
                           a->save_available);
         parade_y += button_space;
     }
-    lab_draw_parade(&a->scene.sprites, &a->canvas, ms, x, parade_y, w,
-                    y + h - parade_y);
+    ground_strip_parade(&a->scene.sprites, &a->canvas, ms, x, parade_y, w,
+                        y + h - parade_y);
 }
 
 static void draw_frame(App *a, float fraction)
@@ -3903,14 +3858,6 @@ static void draw_frame(App *a, float fraction)
                              PLATFORM_IS_PAGE ? "n new world"
                                               : "n new world | q quit",
                              l->view_x, l->view_y, l->view_w, l->view_h);
-    }
-    if (a->lab_open) {
-        lab_draw(&a->scene.sprites, &a->canvas, a->lab_action, a->lab_parts, a->body_ms,
-                 l->view_x, l->view_y, l->view_w, l->view_h);
-        /* The lab covers the whole map: a click on it reaches nothing behind. */
-        ui_add_hit(&a->ui, l->view_x, l->view_y, l->view_w, l->view_h, UI_KEY_BLOCK);
-        ui_close_button_key(&a->ui, &a->canvas, l->view_x, l->view_y, l->view_w,
-                            UI_KEY_CLOSE_LAB, "close the lab (b)");
     }
     draw_watch(a);
     draw_sandbox(a);
@@ -4438,8 +4385,7 @@ static void check_stop(App *a)
 /* --keys: in the last strlen(keys) frames of --frames, one key a frame, so the
  * frame the screenshot keeps comes after the last of them. A ~ presses
  * nothing: frames of waiting, say for a skip to end. The Escape character
- * (27, $'\e' in a shell) is the Escape key, which is KEY_ESCAPE here, and
- * the character 3 ($'\003') is F3, which has no character of its own. */
+ * (27, $'\e' in a shell) is the Escape key, which is KEY_ESCAPE here. */
 static void pretend_keys(App *a)
 {
     const char *keys = a->opt->keys;
@@ -4450,9 +4396,7 @@ static void pretend_keys(App *a)
     long len = (long)strlen(keys);
     long k = a->frames_done - (a->opt->frames - 1 - len);
     if (k >= 0 && k < len && keys[k] != '~') {
-        int key = keys[k] == 27  ? KEY_ESCAPE
-                  : keys[k] == 3 ? KEY_F3
-                                 : keys[k];
+        int key = keys[k] == 27 ? KEY_ESCAPE : keys[k];
         playlog_key(&a->playlog, key);
         handle_key(a, key);
         a->input_serial++;

@@ -81,8 +81,10 @@ static const char *const Z_ROWS[5] = {"###", "..#", ".#.", "#..", "###"};
 /* The heart's rows. */
 static const char *const HEART_ROWS[4] = {"##.##", "#####", ".###.", "..#.."};
 
-void particle_paint(const Particle *p, Canvas *c, int x, int y, int scale,
-                    CanvasClip clip)
+/* One particle at its age, with its top left art pixel at canvas (x, y), each
+ * art pixel scale by scale. */
+static void particle_paint(const Particle *p, Canvas *c, int x, int y, int scale,
+                           CanvasClip clip)
 {
     if (p->kind == PARTICLE_Z) {
         for (int r = 0; r < 5; r++) {

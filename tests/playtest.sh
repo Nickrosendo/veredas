@@ -14,7 +14,7 @@
 #       --name NAME      names its screenshots and frame log (default play)
 #       any other option is passed to veredas-window (--zoom far, ...)
 #   key KEY...           presses keys, xdotool names: space Escape plus minus
-#                        bracketleft bracketright period comma F3 a-z 0-9 ...
+#                        bracketleft bracketright period comma a-z 0-9 ...
 #   click X Y            clicks the window at X, Y (the screen is 1280x720)
 #   shot NAME            the whole screen to OUT/NAME.png; prints the path
 #   crop NAME WxH+X+Y    part of the screen, e.g. the card: 160x400+1120+20
@@ -192,29 +192,28 @@ cmd_auto() {
     mkdir -p "$OUT"
     rm -f "$OUT"/*.png
 
-    # Documentary: the camera picks; zoom, the life story, the lab, the levels,
-    # the notices.
-    cmd_start --seed "$seed" --name doc
+    # Documentary: the camera picks; zoom, the life story, the levels, the
+    # notices.
+    cmd_start --seed "$seed" --name doc --fps
     k() { cmd_key "$@"; }
     s() { cmd_shot "doc-$1" >/dev/null; }
-    k F3; sleep 6; s 01-start
+    sleep 6; s 01-start
     sleep 15; s 02-running
     k plus plus plus; sleep 15; s 03-faster
     k bracketright; sleep 6; s 04-close
     k bracketleft bracketleft bracketleft; sleep 6; s 05-far
     k bracketright l; sleep 3; s 06-life-story; k l
-    k b; sleep 3; s 07-lab; k 5; sleep 2; s 08-lab-bite; k b
-    k period; sleep 4; s 09-underwater; k comma comma; sleep 4; s 10-sky; k period
-    k e; sleep 2; s 11-notices; k Escape
-    sleep 20; s 12-end
+    k period; sleep 4; s 07-underwater; k comma comma; sleep 4; s 08-sky; k period
+    k e; sleep 2; s 09-notices; k Escape
+    sleep 20; s 10-end
     cmd_report >"$OUT/doc-report.txt"
     cmd_stop >/dev/null
 
     # Sandbox: the start screen, weather, a skip, a split; a gift needs a
     # creature clicked, which only someone looking can do (start ... --sandbox).
-    cmd_start --seed "$seed" --name sandbox --sandbox
+    cmd_start --seed "$seed" --name sandbox --sandbox --fps
     s() { cmd_shot "sandbox-$1" >/dev/null; }
-    k F3; sleep 6; s 01-start-screen; k Escape; sleep 1
+    sleep 6; s 01-start-screen; k Escape; sleep 1
     sleep 15; s 02-running
     k plus plus plus; sleep 15; s 03-faster
     k w; sleep 1; s 04-weather-menu; k 2; sleep 12; s 05-weather

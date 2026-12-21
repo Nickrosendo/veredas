@@ -290,8 +290,8 @@ attack) the shell runs along an upright back or misses it.
    as needed; give it a `HORN` and a `TRUNK` entry in `gen_parts.py`;
    regenerate, preview (`preview_art.py OUT.png NAME_weapon` shows its horn
    over every frame).
-4. `make test`: the lab test's pinned picture changes; look at the lab (`b`)
-   and re-pin it.
+4. `make test`: test_scene's pinned pictures may change; look at the new
+   animal in the window program (`make window MODE=release`) and re-pin them.
 
 ## What the converter does to every frame
 

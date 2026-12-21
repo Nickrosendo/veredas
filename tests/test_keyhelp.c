@@ -48,8 +48,8 @@ static void test_desktop_lists_every_key(void)
     const char *all[2 * KEYHELP_MAX_LINES];
     int n = both(KEYHELP_SANDBOX, all, 2 * KEYHELP_MAX_LINES);
     const char *keys[] = {"space", "+ -", "[ ] wheel", "arrows", "f", "r", "click",
-                          "Esc", "l", "e", "j", "b", "a", "? or h", "s  d  q", "m",
-                          "c", "o", "w", "g", "k", "x", "Tab", "v", "u", "F3",
+                          "Esc", "l", "e", "j", "? or h", "s  d  q", "m",
+                          "c", "o", "w", "g", "k", "x", "Tab", "v", "u",
                           "< >", "t  z", "i"};
     for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
         if (!lists_key(all, n, keys[i])) {

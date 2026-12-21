@@ -40,14 +40,11 @@ static int watching(unsigned flags, const char **lines, int max)
     add(lines, max, &n, "  j          follow who the newest notice is about");
     add(lines, max, &n, "");
     add(lines, max, &n, "Pages");
-    add(lines, max, &n, "  b          the species lab (1-6 actions, p parts)");
-    add(lines, max, &n, "  a          animals drawn from frames, or skeletons");
     add(lines, max, &n, "  ? or h     this list (Esc closes it too)");
     /* A page cannot write files or close its own tab. */
     if ((flags & KEYHELP_PAGE) == 0) {
         add(lines, max, &n, "  s  d  q    save, continue latest save, quit");
     }
-    add(lines, max, &n, "  F3         frames a second, top right");
     return n;
 }
 
