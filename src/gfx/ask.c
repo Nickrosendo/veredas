@@ -26,10 +26,10 @@ void ask_draw(Ui *u, Canvas *c, const AskBox *box)
 {
     UiButton b[MAX_BUTTONS];
     int n = 0;
-    b[n++] = (UiButton){-1, "start (Enter)", "start a new world (Enter)", '\r',
+    b[n++] = (UiButton){-1, box->go, box->go_tip, '\r',
                         false, false, false};
     if (box->can_save) {
-        b[n++] = (UiButton){-1, "save first (s)", "save this world (s)", 's',
+        b[n++] = (UiButton){-1, box->save, "save this world (s)", 's',
                             false, false, false};
     }
     b[n++] = (UiButton){-1, "keep watching (Esc)", "keep this world (Esc)",

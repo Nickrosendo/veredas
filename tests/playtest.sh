@@ -176,6 +176,9 @@ cmd_settle() {
 cmd_stop() {
     [ -f "$STATE" ] || { echo "nothing running"; return 0; }
     . "$STATE"
+    # Twice: the first may only open the question about quitting (ask.h).
+    kill "$PT_GAME" 2>/dev/null
+    sleep 1
     kill "$PT_GAME" 2>/dev/null
     sleep 1
     kill "$PT_XVFB" 2>/dev/null

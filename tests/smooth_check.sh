@@ -163,7 +163,9 @@ fi
 
 # ---------------------------------------------------------------------------
 # Bars 3 and 4: the window live, for a set time, then asked to quit (SIGTERM,
-# which SDL turns into a quit, so the frame log is closed properly).
+# which SDL turns into a quit, so the frame log is closed properly). Twice: the
+# first asks whether to quit when a world would be lost, the second quits; a
+# window already gone by then is no error.
 # live LOG SECONDS ARGS...
 live() {
     local log=$1 secs=$2
@@ -171,6 +173,8 @@ live() {
     "$WINDOW" --window 1920x1080 --frame-log "$log" "$@" >/dev/null 2>&1 &
     local pid=$!
     sleep "$secs"
+    kill -TERM $pid 2>/dev/null
+    sleep 1
     kill -TERM $pid 2>/dev/null
     wait $pid 2>/dev/null
 }

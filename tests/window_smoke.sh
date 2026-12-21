@@ -573,5 +573,29 @@ new=$(asked --frames 44 --keys "r${enter}~~") || fail "r then Enter failed"
 asked --frames 40 --keys r --hits | grep -c '^hit .* \(13\|115\|1004\|3030\)$' |
     grep -q '^4$' || fail "r's question lacks a button"
 
+# 17. q asks too, and the run still ends at its last frame with nobody to
+# answer; Enter quits early. A live window is asked once by SIGTERM and closed
+# by the second (SDL turns the signal into the X button's quit). Not under
+# wine, whose programs get no signals.
+[ "$(asked --frames 44 --keys "qq~~${esc}")" = "$plain" ] ||
+    fail "q then Escape changed the world"
+held=$(asked --frames 40 --keys "q~~~") || fail "a run ending on q's question failed"
+[ -n "$held" ] && [ "$held" != "$plain" ] || fail "q's question did not hold the world"
+[ "$(asked --frames 44 --keys "q${enter}~~~~~~")" = "$(asked --frames 36)" ] ||
+    fail "q then Enter did not quit there"
+asked --frames 40 --keys q --hits | grep -c '^hit .* \(13\|115\|1004\|3030\)$' |
+    grep -q '^4$' || fail "q's question lacks a button"
+if [ -z "$RUN" ] && [ $HAVE_VEREDAS -eq 1 ]; then
+    XDG_DATA_HOME=$TMP/data "$OUT/veredas-window" --seed 3 --size 64x32 --ancestors 0 \
+        --window 480x270 >/dev/null 2>&1 &
+    live=$!
+    sleep 4
+    kill -TERM $live 2>/dev/null || fail "the live window did not start"
+    sleep 2
+    kill -0 $live 2>/dev/null || fail "one SIGTERM closed a window with a world to lose"
+    kill -TERM $live 2>/dev/null
+    wait $live || fail "the second SIGTERM did not close the window properly"
+fi
+
 [ $failed -eq 0 ] && echo "window_smoke: all passed"
 exit $failed

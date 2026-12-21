@@ -156,6 +156,25 @@ enum { UNTIL_NONE, UNTIL_POUNCE, UNTIL_GIANT, UNTIL_FIGHT, UNTIL_SEA_FIGHT,
 #define DOC_FAMILIES 8
 #define DOC_ESTABLISH_FRAMES (2 * FRAMES_PER_SECOND)
 
+/* What the open question (ask.h) is about. */
+typedef enum { ASK_NEW_WORLD, ASK_QUIT, ASK_CONTINUE, ASK_CODE } AskFor;
+
+/* A world read aside, ready to take the place of the one on screen: the
+ * latest save (d) or a code's (o). Read before the player is asked, so a file
+ * or code that will not open is said at once, and saving the present world
+ * first cannot change which save is opened. */
+typedef struct {
+    bool ready;  /* world is a whole world, ours to free */
+    Sim world;
+    bool replay; /* a code's: run again up to tick until */
+    uint64_t until;
+    /* A save's: its file, the view beside it, and the loader's line. */
+    AppSavePath path;
+    WatchStoreLoadResult view_read;
+    WatchViewSnapshot view;
+    char line[256];
+} NextWorld;
+
 /* The first-minute hints, one bit each in App.hints: after the ancestors,
  * after the first click on a creature, with the first notice. */
 enum {
@@ -227,8 +246,9 @@ static const char WINDOW_USAGE[] =
 /* The keys, apart from the options: ISO C promises only 4095 characters in
  * one string literal, and the two together are longer. */
 static const char WINDOW_KEYS[] =
-    "keys: space pause, +/- speed, r new world (asks first: Enter starts it,\n"
-    "      Esc keeps this one), s save, q quit, arrows move,\n"
+    "keys: space pause, +/- speed, r new world, s save, q quit, arrows move,\n"
+    "      (r, q, d, o and closing the window ask first when a world would be\n"
+    "      lost: Enter goes on, s saves first, Esc keeps watching)\n"
     "      [ and ] zoom, Esc lets go of a creature, n new world after game over,\n"
     "      < and > (or , and ., Page Up and Page Down) go up and down the\n"
     "      levels: the sky, the surface and underwater; at Close, ] or the\n"
@@ -421,12 +441,19 @@ typedef struct {
      * split, and a second x keeps the world shown. */
     Branches branches;
     bool keep_asked;
-    /* r's question before a new world (ask.h): open or not, and whether the
-     * last frame drew it, since Enter answers only a question that has been
-     * seen. While it is open the world waits (time_held). ask_line is its
-     * second line: what would be lost, or how the save asked for went. */
-    bool asking, ask_shown;
-    char ask_line[256];
+    /* The question before this world ends (ask.h): open or not, what for, and
+     * whether the last frame drew it, since Enter answers only a question that
+     * has been seen. While it is open the world waits (time_held). ask_line is
+     * its second line: what would be lost, or how the save asked for went.
+     * ask_can_save: whether it offers to save this world first. */
+    bool asking, ask_shown, ask_can_save;
+    AskFor ask_for;
+    char ask_line[280]; /* a notice (256) and "Could not save: " */
+    /* The world d or o will open, read before the question about it. */
+    NextWorld next;
+    /* Quitting with --save failed to write it: the next yes quits anyway. */
+    bool leave_unsaved;
+    bool left_saved; /* the --save file is written: app_leave need not */
     /* The look-ahead camera (lookahead.h): a copy a season ahead, stepped on
      * a thread of its own (lookthread.h), and whether the camera may pick who
      * to follow. On by default in Documentary, off in Sandbox; f switches it.
@@ -860,6 +887,18 @@ static void follow_from_panel(App *a, int key)
     }
 }
 
+/* Closes the question, if one is open, and drops the world it was about to
+ * open. */
+static void close_ask(App *a)
+{
+    a->asking = a->ask_shown = false;
+    a->leave_unsaved = false;
+    if (a->next.ready) {
+        sim_free(&a->next.world);
+        a->next.ready = false;
+    }
+}
+
 /* Everything on the screen that was about the old world, made fresh for a new
  * one in a->sim: the drawing, the followed creature, the pages, the menus, the
  * branch and the look-ahead copy. */
@@ -887,7 +926,7 @@ static void forget_old_world(App *a)
     /* r replaces the world on screen; its other branch goes with it. */
     branch_free(&a->branches);
     a->keep_asked = false;
-    a->asking = a->ask_shown = false;
+    close_ask(a);
     a->compare_open = false;
     sandbox_weather_forget(&a->sandbox);
     /* The copy was of the old world; the new one gets picked for at once.
@@ -933,25 +972,74 @@ static void new_world(App *a)
     start_world(a, rng_next(&a->seed_source));
 }
 
-/* r: the question first, when there is a world to lose. One that has died out
- * has nothing left to watch, so the next starts at once, unless it is one of
- * two branches and the other still lives. */
-static void ask_new_world(App *a)
+/* Whether the branch behind the one on screen is there and alive. */
+static bool other_lives(const App *a)
 {
-    bool split = a->branches.split;
-    if (sim_is_over(screen_world(a)) && !(split && !sim_is_over(&a->branches.other))) {
-        new_world(a);
-        return;
+    return a->branches.split && !sim_is_over(&a->branches.other);
+}
+
+/* Whether there is anything on screen to lose. Not on the ancestors' screen,
+ * and not once the world has died out, unless it is one of two branches and
+ * the other still lives. */
+static bool world_to_lose(const App *a)
+{
+    return !a->prelude.active && (!sim_is_over(screen_world(a)) || other_lives(a));
+}
+
+/* The question's second line as it opens: what going on would cost. Every one
+ * fits a window 480 pixels wide. */
+static const char *ask_first_line(const App *a, AskFor what)
+{
+    bool save_file = a->opt->save_path != NULL;
+    if (PLATFORM_IS_PAGE) {
+        return "Its time so far is lost.";
     }
+    if (what == ASK_CONTINUE && save_file) {
+        return "Saving first is off: it would replace that save.";
+    }
+    if (sim_is_over(screen_world(a)) && other_lives(a)) {
+        return "This branch has died out; the other one still lives.";
+    }
+    if (what == ASK_QUIT && save_file) {
+        return "The branch shown gets saved. The other one is lost.";
+    }
+    if (what == ASK_CODE && save_file) {
+        return "Quitting later saves the new world over this one.";
+    }
+    if (what != ASK_NEW_WORLD && a->branches.split) {
+        return "Saving keeps only the branch shown.";
+    }
+    return "Any time you have not saved is lost.";
+}
+
+/* Opens the question about what; one already open is replaced. */
+static void open_ask(App *a, AskFor what)
+{
     a->asking = true;
     a->ask_shown = false;
-    snprintf(a->ask_line, sizeof(a->ask_line), "%s",
-             PLATFORM_IS_PAGE ? "Its time so far is lost."
-                              : "Any time you have not saved is lost.");
+    a->ask_for = what;
+    /* With --save, d would open the very file s writes, and quitting writes
+     * it anyway. */
+    a->ask_can_save = !PLATFORM_IS_PAGE &&
+                      !(a->opt->save_path != NULL &&
+                        (what == ASK_CONTINUE || what == ASK_QUIT));
+    snprintf(a->ask_line, sizeof(a->ask_line), "%s", ask_first_line(a, what));
     a->world_menu_open = false;
     /* A press or drag under way on the map ends here. */
     a->pressed = a->dragging = false;
     a->ui.down_key = UI_NONE;
+    a->redraw = true;
+}
+
+/* r, and n once the world shown has died out: the question first, when there
+ * is a world to lose; else the next starts at once. */
+static void ask_new_world(App *a)
+{
+    if (world_to_lose(a)) {
+        open_ask(a, ASK_NEW_WORLD);
+    } else {
+        new_world(a);
+    }
 }
 
 /* The shown world's ticks owed this frame, within what the frame has left
@@ -1400,34 +1488,54 @@ static void restore_watch(App *a, WatchStoreLoadResult got, const WatchViewSnaps
     a->redraw = true;
 }
 
-/*
- * d: the newest save (the --save file, if one was given, else the newest in
- * the player's saves folder) becomes the world on screen, as it was saved:
- * no ancestors, no replay, and the view saved beside it (restore_watch).
- * Read aside first, so a save that cannot be read leaves the old world and
- * its view running and the top line says why.
- */
-static void load_newest(App *a)
+/* The world read aside (a->next) becomes the one on screen: a save as it was
+ * saved, with no ancestors, no replay and the view saved beside it
+ * (restore_watch); a code's replayed from its first tick in slices (the
+ * prelude's run) up to where it was copied. */
+static void open_next(App *a)
 {
-    Sim fresh;
-    AppSavePath loaded;
-    char line[256];
-    if (!app_load_now_resolved(&fresh, a->opt->save_path, line, sizeof(line),
-                               &loaded)) {
-        a->save_available = app_continue_available(a->opt->save_path);
-        say(a, line, 2 * NOTICE_FRAMES);
-        return;
-    }
-    a->save_available = true;
-    /* Read against the world just read, before it replaces the one shown. */
-    WatchViewSnapshot view;
-    WatchStoreLoadResult got = watch_store_load(loaded.path, &fresh, &view);
+    NextWorld *next = &a->next;
+    Sim fresh = next->world;
+    next->ready = false; /* adopt_world owns it now; the rest stays readable */
     if (!adopt_world(a, &fresh)) {
+        return; /* out of memory: the frame loop ends */
+    }
+    if (next->replay) {
+        app_prelude_replay(&a->prelude, &a->sim, next->until);
+        if (a->opt->frames > 0) {
+            app_prelude_finish(&a->prelude, &a->sim);
+        }
+        world_changed(a, true);
+    } else {
+        app_prelude_start(&a->prelude, &a->sim, 0); /* a saved world has lived */
+        world_changed(a, true);
+        restore_watch(a, next->view_read, &next->view, next->line);
+    }
+    a->redraw = true;
+}
+
+/* d: the newest save (the --save file, if one was given, else the newest in
+ * the player's saves folder) is read aside, so one that cannot be read leaves
+ * the old world and its view running and the top line says why. Then it is
+ * opened, after the question when there is a world to lose. */
+static void continue_newest(App *a)
+{
+    NextWorld *next = &a->next;
+    if (!app_load_now_resolved(&next->world, a->opt->save_path, next->line,
+                               sizeof(next->line), &next->path)) {
+        a->save_available = app_continue_available(a->opt->save_path);
+        say(a, next->line, 2 * NOTICE_FRAMES);
         return;
     }
-    app_prelude_start(&a->prelude, &a->sim, 0); /* a saved world has lived */
-    world_changed(a, true);
-    restore_watch(a, got, &view, line);
+    next->ready = true;
+    next->replay = false;
+    a->save_available = true;
+    next->view_read = watch_store_load(next->path.path, &next->world, &next->view);
+    if (world_to_lose(a)) {
+        open_ask(a, ASK_CONTINUE);
+    } else {
+        open_next(a);
+    }
 }
 
 /* Both S and the explicit --save on exit write through this path: the
@@ -1440,6 +1548,13 @@ static bool save_current_world(App *a, char *notice, size_t size)
     if (!app_save_path(a->opt->save_path, &chosen, notice, size)) {
         return false;
     }
+    /* A new save is named by the second: one made in the same second as the
+     * save about to be opened would replace it. */
+    if (a->next.ready && !a->next.replay &&
+        strcmp(chosen.path, a->next.path.path) == 0) {
+        snprintf(notice, size, "cannot save over the save to open: try again");
+        return false;
+    }
     WatchViewSnapshot view = view_snapshot(a);
     if (watch_store_save(chosen.path, &a->sim, &view, notice, size) ==
         WATCH_STORE_WORLD_FAILED) {
@@ -1449,38 +1564,34 @@ static bool save_current_world(App *a, char *notice, size_t size)
     return true;
 }
 
-/*
- * text's world (a code, or a link holding one) becomes the world on screen,
- * replayed from its first tick in slices (the prelude's run) up to where it
- * was copied. The new world is built aside first, so a code that cannot be
- * built leaves the old one running and says why in err.
- */
-static bool open_code_text(App *a, const char *text, char *err, size_t len)
+/* text's world (a code, or a link holding one) is built aside into a->next,
+ * so a code that cannot be built leaves the old one running and says why in
+ * err. */
+static bool read_code_world(App *a, const char *text, char *err, size_t len)
 {
     WorldCode code;
     if (!read_code(text, &code, err, len)) {
         return false;
     }
-    Sim fresh;
-    bool built = worldcode_start(&fresh, &code, err, len);
-    uint64_t until = code.until;
+    a->next.ready = worldcode_start(&a->next.world, &code, err, len);
+    a->next.replay = true;
+    a->next.until = code.until;
     worldcode_free(&code);
-    if (!built) {
+    return a->next.ready;
+}
+
+/* --code: text's world becomes the one on screen, with nothing to ask. */
+static bool open_code_text(App *a, const char *text, char *err, size_t len)
+{
+    if (!read_code_world(a, text, err, len)) {
         return false;
     }
-    if (!adopt_world(a, &fresh)) {
-        return true; /* the code was fine; the frame loop ends */
-    }
-    app_prelude_replay(&a->prelude, &a->sim, until);
-    if (a->opt->frames > 0) {
-        app_prelude_finish(&a->prelude, &a->sim);
-    }
-    world_changed(a, true);
-    a->redraw = true;
+    open_next(a);
     return true;
 }
 
-/* o: the clipboard's code (or a link holding one) becomes the world shown. */
+/* o: the clipboard's code (or a link holding one) becomes the world shown,
+ * after the question when there is a world to lose. */
 static void open_code(App *a)
 {
     char *text = platform_clipboard_get();
@@ -1489,8 +1600,12 @@ static void open_code(App *a)
         return;
     }
     char err[128];
-    if (!open_code_text(a, text, err, sizeof(err))) {
+    if (!read_code_world(a, text, err, sizeof(err))) {
         say(a, err, 2 * NOTICE_FRAMES);
+    } else if (world_to_lose(a)) {
+        open_ask(a, ASK_CODE);
+    } else {
+        open_next(a);
     }
     free(text);
 }
@@ -2303,16 +2418,102 @@ static bool screen_key(const App *a, int key)
     }
 }
 
-/* s in r's question: the world saved, the question still open, and its line
- * says how it went (the top line says where, as for s anywhere). */
+/* The question's line after a save that failed, its reason in a->notice: only
+ * the reason, since the file's whole path before it would push it off the
+ * box. The top line has both. */
+static void ask_not_saved(App *a)
+{
+    const char *why = a->notice;
+    for (const char *c = strstr(why, ": "); c != NULL; c = strstr(why, ": ")) {
+        why = c + 2;
+    }
+    snprintf(a->ask_line, sizeof(a->ask_line), "Could not save: %s", why);
+}
+
+/* Leaves the program. With --save the world is written first, while there is
+ * still a world to go back to: when that fails, the question says why, and
+ * only a yes to that quits without it. The ancestors' screen and a world that
+ * has died out leave at once, and app_leave writes the file. */
+static void leave(App *a)
+{
+    if (a->opt->save_path != NULL && !a->leave_unsaved && world_to_lose(a)) {
+        claim_world(a);
+        if (!save_current_world(a, a->notice, sizeof(a->notice))) {
+            a->notice_frames = NOTICE_FRAMES;
+            open_ask(a, ASK_QUIT);
+            a->ask_can_save = true; /* to try again */
+            a->leave_unsaved = true;
+            ask_not_saved(a);
+            return;
+        }
+        a->left_saved = true;
+    }
+    a->running = false;
+}
+
+/* q: the question first, when quitting loses something. With --save nothing
+ * is, unless the world is split: only the branch shown is saved. */
+static void ask_quit(App *a)
+{
+    close_ask(a); /* another question, and the world it was to open */
+    if (world_to_lose(a) && (a->opt->save_path == NULL || other_lives(a))) {
+        open_ask(a, ASK_QUIT);
+    } else {
+        leave(a);
+    }
+}
+
+/* The window's X, Alt+F4, a logout or a signal. The first asks, as q does,
+ * also in place of another question; one that comes while the quit question
+ * is open quits, so the window can always be closed. A --frames run is never
+ * asked: its own end arrives here too. */
+static void close_request(App *a)
+{
+    if (PLATFORM_IS_PAGE || a->opt->frames > 0 ||
+        (a->asking && a->ask_for == ASK_QUIT)) {
+        a->running = false;
+    } else {
+        ask_quit(a);
+    }
+}
+
+/* Enter in the question: what it asked about happens. */
+static void ask_go_on(App *a)
+{
+    claim_world(a);
+    switch (a->ask_for) {
+    /* These three close the question too (forget_old_world). */
+    case ASK_NEW_WORLD: new_world(a); break;
+    case ASK_CONTINUE:
+    case ASK_CODE: open_next(a); break;
+    case ASK_QUIT: leave(a); break;
+    }
+}
+
+/* s in the question: the world is saved, and then what was asked about
+ * happens. Before a new world the question stays open instead, and its line
+ * says how the save went (the top line says where, as for s anywhere). A save
+ * that failed always leaves it open, saying why. */
 static void ask_save(App *a)
 {
+    claim_world(a);
     bool saved = save_current_world(a, a->notice, sizeof(a->notice));
     a->notice_frames = NOTICE_FRAMES;
-    const char *line = "Saved. This world can be continued later.";
+    if (saved && a->ask_for == ASK_QUIT) {
+        a->left_saved = true;
+        a->running = false;
+        return;
+    }
+    if (saved && a->ask_for != ASK_NEW_WORLD) {
+        ask_go_on(a);
+        return;
+    }
     if (!saved) {
-        line = a->notice; /* why not */
-    } else if (a->branches.split) {
+        ask_not_saved(a);
+        return;
+    }
+    const char *line = "Saved. This world can be continued later.";
+    if (a->branches.split) {
         line = "This branch is saved. The other one is lost.";
     } else if (a->opt->save_path != NULL) {
         /* --save writes on quitting too, to the same file. */
@@ -2321,32 +2522,32 @@ static void ask_save(App *a)
     snprintf(a->ask_line, sizeof(a->ask_line), "%s", line);
 }
 
-/* Every key and click while r's question is open. A second r is not an
- * answer, so a held or doubled key never ends a world; nor is any key not
- * named here. q still quits, as it does from everywhere. */
+/* Every key and click while the question is open. The key that opened it is
+ * not an answer, so a held or doubled key never ends a world; nor is any key
+ * not named here. q in another question asks about quitting instead. */
 static void ask_key(App *a, int key)
 {
     a->redraw = true;
     switch (key) {
     case '\r':
         if (a->ask_shown) {
-            claim_world(a);
-            new_world(a); /* closes the question (forget_old_world) */
+            ask_go_on(a);
         }
         break;
     case KEY_ESCAPE:
     case UI_KEY_ASK_KEEP:
-        a->asking = a->ask_shown = false;
+        close_ask(a);
         break;
     case 's':
-        if (!PLATFORM_IS_PAGE) {
-            claim_world(a);
+        /* Before a new world it only saves; elsewhere it ends this world, so
+         * the question must have been seen, as for Enter. */
+        if (a->ask_can_save && (a->ask_shown || a->ask_for == ASK_NEW_WORLD)) {
             ask_save(a);
         }
         break;
     case 'q':
-        if (!PLATFORM_IS_PAGE) {
-            a->running = false;
+        if (!PLATFORM_IS_PAGE && a->ask_for != ASK_QUIT) {
+            ask_quit(a);
         }
         break;
     default: break;
@@ -2443,7 +2644,7 @@ static void handle_key(App *a, int key)
         }
     }
     if (resume) {
-        load_newest(a);
+        continue_newest(a);
         return;
     }
     /* Any key but a second x takes back a first x's question. */
@@ -2481,7 +2682,7 @@ static void handle_key(App *a, int key)
     switch (key) {
     case 'q':
         if (!PLATFORM_IS_PAGE) { /* stopping a page would only freeze it */
-            a->running = false;
+            ask_quit(a);
         }
         break;
     case ' ':
@@ -2509,7 +2710,7 @@ static void handle_key(App *a, int key)
         break;
     case 'n': /* only here, where it cannot end a living world by a slip */
         if (sim_is_over(screen_world(a))) {
-            new_world(a);
+            ask_new_world(a); /* the other branch may still live */
         }
         break;
     case 's':
@@ -2671,7 +2872,7 @@ static void handle_event(App *a, const Event *e)
     }
     switch (e->kind) {
     case EV_QUIT:
-        a->running = false;
+        close_request(a);
         break;
     case EV_KEY:
         playlog_key(&a->playlog, e->key);
@@ -3882,17 +4083,39 @@ static void draw_prelude(App *a)
                         y + h - parade_y);
 }
 
-/* r's question, over everything else, the bars too: only it can be answered. */
+/* The question's words, by AskFor. ends[0] is for one world, ends[1] for one
+ * split in two. */
+static const struct {
+    const char *ends[2], *go, *go_tip, *save;
+} ASK_WORDS[] = {
+    [ASK_NEW_WORLD] = {{"Start a new world? This one ends.",
+                        "Start a new world? Both branches end."},
+                       "start (Enter)", "start a new world (Enter)",
+                       "save first (s)"},
+    [ASK_QUIT] = {{"Quit Veredas?", "Quit Veredas? Both branches end."},
+                  "quit (Enter)", "quit (Enter)", "save, then quit (s)"},
+    [ASK_CONTINUE] = {{"Open your latest save? This world ends.",
+                       "Open your latest save? Both branches end."},
+                      "open (Enter)", "open the latest save (Enter)",
+                      "save this, then open (s)"},
+    [ASK_CODE] = {{"Open the copied world code? This world ends.",
+                   "Open the copied world code? Both branches end."},
+                  "open (Enter)", "open the code's world (Enter)",
+                  "save this, then open (s)"},
+};
+
+/* The question, over everything else, the bars too: only it can be answered. */
 static void draw_ask(App *a)
 {
     if (!a->asking) {
         return;
     }
-    AskBox box = {.title = a->branches.split
-                               ? "Start a new world? Both branches end."
-                               : "Start a new world? This one ends.",
+    AskBox box = {.title = ASK_WORDS[a->ask_for].ends[a->branches.split ? 1 : 0],
                   .line = a->ask_line,
-                  .can_save = !PLATFORM_IS_PAGE};
+                  .go = ASK_WORDS[a->ask_for].go,
+                  .go_tip = ASK_WORDS[a->ask_for].go_tip,
+                  .save = ASK_WORDS[a->ask_for].save,
+                  .can_save = a->ask_can_save};
     ask_draw(&a->ui, &a->canvas, &box);
     a->ask_shown = true;
 }
@@ -3915,6 +4138,7 @@ static void draw_frame(App *a, float fraction)
                   followed != NULL ? levels_home(followed) : a->camera.level, a->last_ms);
     if (a->layout.too_small) {
         draw_too_small(a);
+        draw_ask(a); /* or q would wait for an answer nobody can see */
         ui_end(&a->ui);
         return;
     }
@@ -4594,7 +4818,7 @@ static void thread_frame_ticks(App *a)
         a->ticks_due += APP_SPEEDS[a->speed];
     }
     uint64_t shown = screen_world(a)->tick;
-    /* r's question holds the world too; what was owed is kept for after. */
+    /* The question holds the world too; what was owed is kept for after. */
     bool held = a->asking || (manual_death(a) && !a->fall_watching);
     uint64_t owed = held
                         ? 0 : (uint64_t)(a->ticks_due / FRAMES_PER_SECOND);
@@ -4671,7 +4895,8 @@ static void app_frame(void *arg)
     };
     playlog_frame(&a->playlog, platform_now_ms(), &view);
     Event e;
-    while (platform_poll(&e)) {
+    /* Not past a quit: --save may have been written for it already. */
+    while (a->running && platform_poll(&e)) {
         handle_event(a, &e);
         a->input_serial++;
     }
@@ -4714,10 +4939,12 @@ static void app_frame(void *arg)
         /* A skip runs like the prelude, a slice a frame, paused or not. */
         /* Split, the other branch gets half the frame (below), so both
          * move ahead together and the skip covers both. */
-        sandbox_skip_step(&a->sandbox, &a->sim, platform_now_ms,
-                          a->branches.split ? APP_PRELUDE_FRAME_MS / 2
-                                            : APP_PRELUDE_FRAME_MS);
-        world_changed(a, false);
+        if (!a->asking) { /* q can ask during a skip: it waits, too */
+            sandbox_skip_step(&a->sandbox, &a->sim, platform_now_ms,
+                              a->branches.split ? APP_PRELUDE_FRAME_MS / 2
+                                                : APP_PRELUDE_FRAME_MS);
+            world_changed(a, false);
+        }
         a->ticks_due = 0;
         a->redraw = true;
     } else if (a->opt->frames > 0) {
@@ -4952,7 +5179,7 @@ static int app_leave(App *a)
             result = EXIT_FAILED;
         }
     }
-    if (!a->failed && a->opt->save_path != NULL &&
+    if (!a->failed && a->opt->save_path != NULL && !a->left_saved &&
         !save_current_world(a, err, sizeof(err))) {
         platform_error(err);
         result = EXIT_FAILED;
@@ -5212,6 +5439,7 @@ int main(int argc, char **argv)
      * saved or fingerprinted, where the worker's last tick left it; and from
      * the world's own thread, where its last tick left it. */
     claim_world(&app);
+    close_ask(&app); /* a window closed on the question about another world */
     int result = app_leave(&app);
     frame_log_close(&app.frame_log);
     platform_close();

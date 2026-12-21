@@ -105,10 +105,11 @@ page is open (`l`) have their names under them; nobody else is named.
 | `y` | show living children from Story or a death card. Use Left and Right for pages, Up and Down to choose, Enter or 1–5 to follow, and Esc to go back |
 | Esc, clicking bare ground, moving the view | let go |
 | `r` | a new world from a new seed. It asks first, and the world waits meanwhile: Enter starts the new one, Esc or a click outside the box keeps this one, `s` saves it first. After a world has died out it starts at once |
-| `n` | a new world, after game over |
+| `n` | a new world, after game over. If the world is split and the other branch still lives, it asks first, as `r` does |
 | `s` | save: to the `--save` file, or else to a new file in your saves folder (Linux: `~/.local/share/veredas/saves`, or `$XDG_DATA_HOME/veredas/saves`; Windows: `%APPDATA%\veredas\saves`); the top line says where. Beside the world it writes `<file>.view`: whom you follow, Documentary or Sandbox, the open Story, zoom, level, speed and pause. Open it again with `d` or `--load` and the watch comes back as it was; move or copy both files together, since a world without its `.view` opens on its own |
-| `d` | Continue latest save from the ancestors screen, the World menu or the map. Opens the `--save` file when given, otherwise the newest in your saves folder. The top line shows the result |
-| `q`, the window's X | quit (and save, if started with `--save`) |
+| `d` | Continue latest save from the ancestors screen, the World menu or the map. Opens the `--save` file when given, otherwise the newest in your saves folder. The top line shows the result. It asks first, as `r` does, when a world is being watched; `s` there saves this world and then opens the save that was the latest before it. With `--save` both are the same file, so saving first is not offered |
+| `o` | open the world code on the clipboard, replayed up to where it was copied. A code that cannot be opened is said on the top line; a good one asks first, as `r` does, and `s` saves this world, then opens the code |
+| `q`, the window's X | quit. It asks first, as `r` does: Enter quits, `s` saves and then quits, Esc or a click outside keeps watching. It does not ask with `--save`, which saves on quitting (unless the world is split, since only the branch shown is saved, or the file cannot be written), nor on the ancestors screen or after the world has died out. Closing the window again while it asks always quits; a second `q` does not |
 
 When an animal you chose dies, any fall plays before the death decision. Enter
 follows its oldest living child in one step. Children can belong to different
