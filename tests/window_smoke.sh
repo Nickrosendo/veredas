@@ -223,22 +223,11 @@ if [ $HAVE_VEREDAS -eq 1 ]; then
     [ $? -eq 2 ] || fail "veredas accepted --keys"
 fi
 
-# 8. The species lab is only looking: pressing b leaves the world exactly as a run
-# without keys, and the picture is the right size.
-lab=$("$OUT/veredas-window" --seed 3 --size 64x32 --speed 30 --frames 500 \
-    --keys b --screenshot "$TMP/lab.ppm" --checksum) ||
-    fail "the run with the lab open failed"
-[ -n "$lab" ] && [ "$lab" = "$window" ] ||
-    fail "opening the lab changed the world: '$lab' against '$window'"
-[ "$(head -c 16 "$TMP/lab.ppm" | tr '\n' ' ')" = "P6 1280 720 255 " ] ||
-    fail "the screenshot with the lab open has the wrong header"
-
-# 8b. The frames-a-second counter (F3, the character 3 in --keys) is only
-# looking, and in a --frames run it counts on the fixed clock, so two runs draw
-# the very same picture.
+# 8. The frames-a-second counter (--fps) is only looking, and in a --frames run
+# it counts on the fixed clock, so two runs draw the very same picture.
 for take in 1 2; do
     shown=$("$OUT/veredas-window" --seed 3 --size 64x32 --speed 30 --frames 500 \
-        --keys "$(printf '\003')" --screenshot "$TMP/fps$take.ppm" --checksum) ||
+        --fps --screenshot "$TMP/fps$take.ppm" --checksum) ||
         fail "the run with the counter on failed"
     [ -n "$shown" ] && [ "$shown" = "$window" ] ||
         fail "the counter changed the world: '$shown' against '$window'"
@@ -248,7 +237,18 @@ same_file "$TMP/fps1.ppm" "$TMP/fps2.ppm" ||
 "$OUT/veredas-window" --seed 3 --size 64x32 --speed 30 --frames 500 \
     --screenshot "$TMP/nofps.ppm" >/dev/null || fail "the run without the counter failed"
 same_file "$TMP/fps1.ppm" "$TMP/nofps.ppm" &&
-    fail "F3 drew nothing: the picture is the same as without it"
+    fail "--fps drew nothing: the picture is the same as without it"
+
+# 8b. The keys of the debugging views taken away on 2026-12-20 (a the skeletons,
+# b the species lab, p its parts, and the lab's 1 to 6) do nothing: the same
+# world and the very same picture as a run without keys.
+freed=$("$OUT/veredas-window" --seed 3 --size 64x32 --speed 30 --frames 500 \
+    --keys "aAbBpP123456b" --screenshot "$TMP/freed.ppm" --checksum) ||
+    fail "the run with the freed keys failed"
+[ -n "$freed" ] && [ "$freed" = "$window" ] ||
+    fail "a freed key changed the world: '$freed' against '$window'"
+same_file "$TMP/freed.ppm" "$TMP/nofps.ppm" ||
+    fail "a freed key (a, b, p or 1 to 6) changed the picture"
 
 # 8c. The level keys only look too: > goes under the water, a picture of its
 # own and the same world; > then < comes back to the very picture of the
@@ -278,6 +278,8 @@ if [ $HAVE_VEREDAS -eq 1 ]; then
     [ $? -eq 2 ] || fail "veredas accepted --paused"
     "$OUT/veredas" --no-art >/dev/null 2>&1
     [ $? -eq 2 ] || fail "veredas accepted --no-art"
+    "$OUT/veredas" --fps >/dev/null 2>&1
+    [ $? -eq 2 ] || fail "veredas accepted --fps"
 else
     zero=$("$OUT/veredas-window" --seed 3 --size 64x32 --frames 1 --paused --checksum)
 fi

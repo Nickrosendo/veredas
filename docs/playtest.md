@@ -30,9 +30,9 @@ bash tests/playtest.sh auto
 
 It plays seed 4 in both modes and leaves everything in `build/playtest/auto`.
 
-- **Documentary**, 12 screenshots (`doc-*.png`): the start, faster speed,
-  close and far zoom, the life story, the species lab, underwater, the sky,
-  and the notices.
+- **Documentary**, 10 screenshots (`doc-*.png`): the start, faster speed,
+  close and far zoom, the life story, underwater, the sky, and the
+  notices.
 - **Sandbox**, 10 screenshots (`sandbox-*.png`): the before-start screen, a
   hard winter, a 5-year skip and its summary, a split, and the comparison.
 - **Contact sheets** of each mode: `doc-sheet.png` and `sandbox-sheet.png`.
@@ -47,8 +47,7 @@ A gift needs a creature that someone chose by looking. So do the checks on
 what the card says. Drive the game step by step:
 
 ```bash
-bash tests/playtest.sh start --sandbox            # or no --sandbox: Documentary
-bash tests/playtest.sh key F3                     # frames a second, top right
+bash tests/playtest.sh start --sandbox --fps      # no --sandbox: Documentary; --fps: frames a second, top right
 bash tests/playtest.sh key Escape                 # Sandbox: start the world
 bash tests/playtest.sh settle                     # until its ancestors have evolved
 bash tests/playtest.sh key plus plus plus         # speed up
@@ -77,7 +76,7 @@ The screen is 1280x720.
 
 | Area | Where | What it shows |
 |---|---|---|
-| Title bar | top | mode, year and season, animals, speed, the newest notice, frames a second (after F3) |
+| Title bar | top | mode, year and season, animals, speed, the newest notice, frames a second (with `--fps`) |
 | Side panel | right, x 1120 to 1280 | Documentary and Sandbox: counts, tactics, the map legend, family colours. Following a creature: its card (picture, kind, what it is doing, energy, health, traits) |
 | Buttons | bottom row | the same actions as the keys |
 
@@ -93,11 +92,9 @@ playtest uses:
 | `bracketright` / `bracketleft` | zoom in / out |
 | `period` / `comma` | down a level (underwater) / up a level (the sky) |
 | `l` | the followed creature's life story |
-| `b` | the species lab (`1` to `6` play actions) |
 | `e` | notices (`Escape` closes) |
 | `j` | follow who the newest notice is about |
 | `m` | switch Documentary and Sandbox |
-| `F3` | frames a second |
 | `w` | Sandbox: weather for a season (`1` drought, `2` hard winter, `3` warm year) |
 | `k` | Sandbox: skip (`1` 1 year, `2` 5 years, `3` 20 years) |
 | `x` | Sandbox: split the world in two |

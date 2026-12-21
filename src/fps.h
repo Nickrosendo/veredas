@@ -1,5 +1,5 @@
 /*
- * fps: the frames-a-second counter (F3 in the window). It is told when each
+ * fps: the frames-a-second counter (--fps, the window program). It is told when each
  * frame is shown and how long the frame's work took, and gives back averages
  * over the last half second or so, so the number on screen changes twice a
  * second instead of flickering every frame. It reads no clock itself: the

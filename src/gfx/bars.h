@@ -55,7 +55,7 @@ typedef struct {
     char weather_label[48];   /* "drought, ends in summer" */
     char following[24];       /* the followed animal's name, "" when nobody */
     char level[24];           /* the level shown, "" on the surface (levels.h) */
-    char fps[24];             /* the frames-a-second counter (F3), "" when off */
+    char fps[24];             /* the frames-a-second counter (--fps), "" when off */
     char notice[256];         /* the message of the moment, "" for none */
 } TopState;
 

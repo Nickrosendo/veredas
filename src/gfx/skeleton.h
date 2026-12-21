@@ -18,7 +18,7 @@
 /* Two grids. The small one holds every world picture (Normal and Far): its
  * size and ground point are this plan's own, v9's proportions shrunk to fit a
  * three-tile body (plan's call). The large one holds the detailed pictures of
- * the lab and the panel (task 8): it is v9's own grid, 120 by 90 with the ground
+ * the panel and the parade (task 8): it is v9's own grid, 120 by 90 with the ground
  * point at (54, 82) (v9:129). */
 #define SKELETON_W 64
 #define SKELETON_H 56

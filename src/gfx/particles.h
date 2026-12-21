@@ -57,10 +57,6 @@ void particle_position(const Particle *p, float age, float *x, float *y);
 /* Ages every particle by the body time since the last step, and drops those
  * past their life. The same body_ms twice (paused): nothing changes. */
 void particles_step(Particles *ps, uint64_t body_ms);
-/* One particle at its age, with its top left art pixel at canvas (x, y), each
- * art pixel scale by scale. The lab draws its own particles with it. */
-void particle_paint(const Particle *p, Canvas *c, int x, int y, int scale,
-                    CanvasClip clip);
 /* Every particle in the camera's view, the view's corner at (view_x, view_y),
  * inside clip. Nothing at the World zoom, where bodies are squares. */
 void particles_draw(const Particles *ps, Canvas *c, const Camera *cam, int view_x,
