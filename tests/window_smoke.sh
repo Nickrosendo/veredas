@@ -504,6 +504,19 @@ printf '%s\n' "$died" | grep -q '^watch .* following -1 .* story 0 death 0 ' &&
     [ "$(core "$again")" = "$(core "$died")" ] && [ "$(sum_of "$again")" = "$(sum_of "$died")" ] &&
     printf '%s\n' "$again" | grep -q '^hit .* 3050$' ||
     fail "the death card did not come back: '$died', then '$again'"
+# With Story closed the card stands over the map, the large one (2026-12-22):
+# the whole card a block 520 wide (no click goes through), Follow the child
+# (3050), all children (3041) and Back to world (3042) inside it.
+esc0=$(printf '\033')
+"$OUT/veredas-window" --seed 6 --size 40x20 --speed 30 --frames 100 --keys "lj$esc0" \
+    --save "$TMP/card.save" >/dev/null || fail "the death card fixture failed"
+card=$("$OUT/veredas-window" --load "$TMP/card.save" --speed 120 --frames 400 --hits) ||
+    fail "the run to the death card failed"
+printf '%s\n' "$card" | grep -q '^watch .* following -1 .* story -1 death 0 ' &&
+    printf '%s\n' "$card" | grep -q '^hit [0-9]* [0-9]* 520 [0-9]* 3010$' &&
+    printf '%s\n' "$card" | grep -q '^hit .* 3050$' &&
+    printf '%s\n' "$card" | grep -q '^hit .* 3042$' ||
+    fail "the large death card is not over the map: $card"
 
 # Sandbox comes back as Sandbox, and --paused on the command line wins.
 esc=$(printf '\033')
