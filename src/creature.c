@@ -356,6 +356,11 @@ float creature_size(const Creature *c, const Settings *s)
     return s->size_min + gene * (s->birth_size_max - s->size_min) + c->grown;
 }
 
+bool creature_grown(const Creature *c)
+{
+    return c->age >= CREATURE_GROWN_AGE;
+}
+
 int bite_steps(float size)
 {
     /* Compared as a float before converting: converting a float too large for

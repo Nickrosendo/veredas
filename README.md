@@ -89,7 +89,10 @@ speeds up through 5, 10, 15, 30, 60 and 120, and `--speed` starts at any of them
 
 When a creature first grows to giant size (`giant_size`, 6 by default) the title
 line announces it, with its name, family and year, for ten seconds; `j` jumps to
-it. At the two closest zooms, the followed creature and the one whose life story
+it. Only a grown animal counts, 150 ticks old and no longer drawn as a young one:
+a newborn of two giants can be born with energy enough to pass giant size at
+once, and is told of on the tick it is grown. The same holds for "the largest
+yet" and for the largest alive in the life stories. At the two closest zooms, the followed creature and the one whose life story
 page is open (`l`) have their names under them; nobody else is named.
 
 | Key or mouse | What it does |
@@ -365,8 +368,8 @@ for the build that wrote them; a build with a different format refuses them.
     the season.
 17. Every creature's life is written down as it happens, and only what happened:
     its birth and parents, children, fights it came through, heavy wounds, kills,
-    relatives dying near it, settling in another region, becoming the largest or
-    oldest alive, growing to giant size, and its death. Nothing in the world reads
+    relatives dying near it, settling in another region, becoming the largest
+    grown or the oldest alive, growing to giant size once grown, and its death. Nothing in the world reads
     these records, so keeping them (the `chronicle` setting) changes nothing. Names
     come from a creature's number and titles from its deeds ("the Giant",
     "Breaker of Hunters", "the Slayer", ...). The panel, in both programs, shows a

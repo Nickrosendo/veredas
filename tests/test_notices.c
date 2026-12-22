@@ -178,11 +178,21 @@ static int largest_living(const Sim *s)
     return best;
 }
 
+/* Makes every living creature grown (creature_grown), so the records may
+ * name any of them. */
+static void all_grown(Sim *s)
+{
+    for (int i = 0; i < s->pool.capacity; i++) {
+        s->pool.items[i].age = CREATURE_GROWN_AGE;
+    }
+}
+
 static void test_giant_once(void)
 {
     Settings set = settings_default();
     Sim s;
     CHECK(sim_init(&s, &set, 3, 64, 32));
+    all_grown(&s);
     Notices n;
     notices_reset(&n);
     notices_check(&n, &s);
@@ -217,6 +227,46 @@ static void test_giant_once(void)
     next_sample(&s);
     notices_check(&n, &s);
     CHECK(n.total == 2);
+    sim_free(&s);
+}
+
+/* A young body far past the record is not the largest yet until it is grown;
+ * then the notice comes once, not at every sample after (the owner's request,
+ * 2026-12-22). */
+static void test_record_waits_until_grown(void)
+{
+    Settings set = settings_default();
+    Sim s;
+    CHECK(sim_init(&s, &set, 3, 64, 32));
+    all_grown(&s);
+    Notices n;
+    notices_reset(&n);
+    notices_check(&n, &s);
+    int slot = largest_living(&s);
+    s.chronicle.giants++;
+    s.chronicle.newest_giant = s.pool.items[slot].id;
+    next_sample(&s);
+    notices_check(&n, &s);
+    CHECK(n.total == 1 && newest_has(&n, "first giant"));
+    int calf = first_living(&s) == slot ? slot + 1 : first_living(&s);
+    while (!s.pool.items[calf].alive) {
+        calf++;
+    }
+    s.pool.items[calf].age = 0;
+    s.pool.items[calf].grown += 50.0f;
+    for (int k = 0; k < 3; k++) {
+        next_sample(&s);
+        notices_check(&n, &s);
+    }
+    CHECK(n.total == 1); /* young: no record */
+    s.pool.items[calf].age = CREATURE_GROWN_AGE;
+    for (int k = 0; k < 3; k++) {
+        next_sample(&s);
+        notices_check(&n, &s);
+    }
+    CHECK(n.total == 2);
+    CHECK(newest_has(&n, "largest yet"));
+    CHECK(notices_newest(&n)->creature == s.pool.items[calf].id);
     sim_free(&s);
 }
 
@@ -468,6 +518,7 @@ int main(void)
     test_small_family_is_quiet();
     test_many_unlike_is_quiet();
     test_giant_once();
+    test_record_waits_until_grown();
     test_tactic_once();
     test_family_gone_once();
     test_given_trait_spread_and_gone();

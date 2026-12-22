@@ -732,6 +732,19 @@ bool creature_upkeep_paying(Creature *c, const Settings *s, float pay);
  * and sight in cells come from the genes alone. */
 float creature_size(const Creature *c, const Settings *s);
 
+/* Ticks of life after which a creature counts as grown for the records: the
+ * first giant and each new one, the largest alive and the record notice
+ * (2026-12-22, the owner's request). It is the age at which the window stops
+ * drawing it as a young one (ANIM_YOUNG_UNTIL in gfx/anim.h is this), so a
+ * record is never shown as a calf. No rule reads it: it changes the life
+ * stories and the notices only, never the world. A newborn of two well fed
+ * giants is given a large share of their energy and can grow past giant
+ * size in its first ticks: before this, it was the record at once. */
+#define CREATURE_GROWN_AGE 150u
+
+/* Whether c is grown, by CREATURE_GROWN_AGE. */
+bool creature_grown(const Creature *c);
+
 /* Which animal it is drawn as (kind.h; defined in kind.c). Its role, from its
  * rounded genes (a ROLE_ value). */
 int creature_role(const Creature *c);

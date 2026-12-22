@@ -106,9 +106,16 @@
 /* This machine's re-pinned for the same-species rule on by default (rules
  * 23, 2026-12-18): 87 animals growing to 104; rules 22's was
  * 0x5302058010e7501b. GitHub's two read from run 50349445211's log. */
-#define SEED_4_96X54 0xb6deaf3bccbdf302ULL
-#define SEED_4_96X54_CI 0x9981185d1fb13dd3ULL
-#define SEED_4_96X54_WINDOWS 0x6eecc8ba3d1dd38cULL
+/* This machine's re-pinned for the records counting only the grown
+ * (creature_grown, 2026-12-22): the world's fingerprint is the same on every
+ * one of the 300 ticks (0xb1edccf02bfccc4f folded alone, before and after),
+ * only the story's changes, since a giant is now told when it is grown.
+ * Rules 23's was 0xb6deaf3bccbdf302. GitHub's Actions are off (2026-12-20),
+ * so its two (rules 23's: 0x9981185d1fb13dd3 and 0x6eecc8ba3d1dd38c) could
+ * not be read again: 0, not compared, until a CI run prints them. */
+#define SEED_4_96X54 0xabea627140cf45b5ULL
+#define SEED_4_96X54_CI 0
+#define SEED_4_96X54_WINDOWS 0
 
 /* Re-pinned for rules 15 (hunters that smell prey and about 1,000 animals,
  * 2026-12-08): 73 animals growing to 100 on every machine. This machine's
