@@ -384,6 +384,22 @@ void canvas_darken_clip(Canvas *c, int keep, CanvasClip clip)
     }
 }
 
+/* On row dy of an ellipse centred on 0 (rx2 and ry2 its squared radii), the
+ * largest whole m with m^2 ry2 + dy^2 rx2 <= rx2 ry2: the row's inside runs
+ * from -m to m. -1 when the row is outside the ellipse altogether. */
+static long long ellipse_half_row(int rx, long long rx2, long long ry2, long long dy)
+{
+    long long room = rx2 * ry2 - dy * dy * rx2;
+    if (room < 0) {
+        return -1;
+    }
+    long long m = rx;
+    while (m > 0 && m * m * ry2 > room) {
+        m--;
+    }
+    return m;
+}
+
 void canvas_darken_ellipse(Canvas *c, int cx, int cy, int rx, int ry, int keep,
                            CanvasClip clip)
 {
@@ -411,19 +427,50 @@ void canvas_darken_ellipse(Canvas *c, int cx, int cy, int rx, int ry, int keep,
          * the same pixels; then darkened as one run, four at a time
          * (darken_row), instead of testing every pixel of the box
          * (hundreds of shadows a frame, 2026-12-06). */
-        long long room = rx2 * ry2 - dy * dy * rx2;
-        if (room < 0) {
+        long long m = ellipse_half_row(rx, rx2, ry2, dy);
+        if (m < 0) {
             continue;
-        }
-        long long m = rx;
-        while (m > 0 && m * m * ry2 > room) {
-            m--;
         }
         int from = cx - (int)m, to = cx + (int)m + 1; /* one past */
         from = from > x0 ? from : x0;
         to = to < x1 ? to : x1;
         if (from < to) {
             darken_row(&c->px[py * c->w + from], to - from, keep);
+        }
+    }
+}
+
+void canvas_darken_outside_ellipse(Canvas *c, int cx, int cy, int rx, int ry, int keep,
+                                   CanvasClip clip)
+{
+    keep = keep < 0 ? 0 : (keep > 256 ? 256 : keep);
+    if (keep == 256) {
+        return;
+    }
+    int x0 = clip.x < 0 ? 0 : clip.x;
+    int y0 = clip.y < 0 ? 0 : clip.y;
+    int x1 = clip.x + clip.w > c->w ? c->w : clip.x + clip.w;
+    int y1 = clip.y + clip.h > c->h ? c->h : clip.y + clip.h;
+    long long rx2 = (long long)rx * rx, ry2 = (long long)ry * ry;
+    for (int py = y0; py < y1; py++) {
+        uint32_t *row = &c->px[py * c->w];
+        /* No ellipse (a radius of 0) leaves no hole: the whole row. */
+        long long m = rx > 0 && ry > 0 ? ellipse_half_row(rx, rx2, ry2, py - cy) : -1;
+        if (m < 0) {
+            if (x0 < x1) {
+                darken_row(&row[x0], x1 - x0, keep);
+            }
+            continue;
+        }
+        /* Left of the hole, then right of it, each cut to the clip. */
+        int from = cx - (int)m, to = cx + (int)m + 1; /* the hole, one past */
+        int left_end = from < x1 ? from : x1;
+        if (x0 < left_end) {
+            darken_row(&row[x0], left_end - x0, keep);
+        }
+        int right_start = to > x0 ? to : x0;
+        if (right_start < x1) {
+            darken_row(&row[right_start], x1 - right_start, keep);
         }
     }
 }

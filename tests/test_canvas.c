@@ -344,6 +344,42 @@ static void test_darken_ellipse(void)
     canvas_free(&c);
 }
 
+/* The pool of light: every pixel the ellipse darkening would touch is left
+ * as it was, every other pixel in the clip darkened; outside the clip and off
+ * the canvas nothing. A radius of 0 darkens the whole clip. */
+static void test_darken_outside_ellipse(void)
+{
+    Canvas c, inside;
+    CHECK(canvas_init(&c, 20, 20) && canvas_init(&inside, 20, 20));
+    uint32_t grey = 0xFFC8C8C8u, dark = 0xFF6E6E6Eu;
+    canvas_fill(&c, grey);
+    canvas_fill(&inside, grey);
+    canvas_darken_outside_ellipse(&c, 10, 10, 5, 3, 141, whole(&c));
+    canvas_darken_ellipse(&inside, 10, 10, 5, 3, 141, whole(&inside));
+    int wrong = 0;
+    for (int y = 0; y < 20; y++) {
+        for (int x = 0; x < 20; x++) {
+            /* exactly one of the two darkened each pixel */
+            bool in = pixel(&inside, x, y) == dark;
+            wrong += pixel(&c, x, y) != (in ? grey : dark);
+        }
+    }
+    CHECK(wrong == 0);
+    canvas_fill(&c, grey);
+    CanvasClip clip = {0, 0, 10, 20};
+    canvas_darken_outside_ellipse(&c, 10, 10, 5, 3, 141, clip);
+    CHECK(pixel(&c, 0, 0) == dark && pixel(&c, 9, 10) == grey);
+    CHECK(pixel(&c, 10, 0) == grey && pixel(&c, 19, 19) == grey);
+    canvas_fill(&c, grey);
+    canvas_darken_outside_ellipse(&c, 10, 10, 0, 0, 141, whole(&c));
+    CHECK(pixel(&c, 10, 10) == dark && pixel(&c, 0, 0) == dark);
+    canvas_fill(&c, grey);
+    canvas_darken_outside_ellipse(&c, 10, 10, 5, 3, 256, whole(&c));
+    CHECK(pixel(&c, 0, 0) == grey);
+    canvas_free(&c);
+    canvas_free(&inside);
+}
+
 /* Night's darkening, two pixels a multiply, against the plain formula: each
  * colour byte times keep / 256 rounded down, the top byte kept. Random
  * pixels, every keep, a clip starting and ending on odd columns so the last
@@ -464,6 +500,7 @@ int main(void)
     test_picture_clips_each_edge();
     test_picture_scale();
     test_darken_ellipse();
+    test_darken_outside_ellipse();
     test_darken_clip_matches_plain();
     test_pixel_clips();
     test_mix_rect();

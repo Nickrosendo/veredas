@@ -72,6 +72,33 @@ static void test_draw_stays_in_its_box(void)
     canvas_free(&c);
 }
 
+/* Twice the size: twice as wide, inside its doubled box, each ink pixel a
+ * two by two square (the top left of "A" at 1 matches its 2x2 block at 2). */
+static void test_scaled(void)
+{
+    Canvas small, big;
+    CHECK(canvas_init(&small, 40, 20) && canvas_init(&big, 80, 40));
+    canvas_fill(&small, GREY);
+    canvas_fill(&big, GREY);
+    int w = text_width("Ab");
+    CHECK(text_draw_scaled(&small, 0, 0, "Ab", WHITE, 1) == w);
+    CHECK(text_draw_scaled(&big, 0, 0, "Ab", WHITE, 2) == 2 * w);
+    CHECK(only_inked_inside(&big, 0, 0, 2 * w, 2 * TEXT_H, GREY));
+    int wrong = 0;
+    for (int y = 0; y < TEXT_H; y++) {
+        for (int x = 0; x < w; x++) {
+            uint32_t p = small.px[y * small.w + x];
+            for (int k = 0; k < 4; k++) {
+                wrong += big.px[(2 * y + k / 2) * big.w + 2 * x + k % 2] != p;
+            }
+        }
+    }
+    CHECK(wrong == 0);
+    text_draw_scaled(&big, 70, 30, "Wide", WHITE, 2); /* clipped, no crash */
+    canvas_free(&small);
+    canvas_free(&big);
+}
+
 static void test_cut(void)
 {
     char out[64];
@@ -126,6 +153,7 @@ int main(void)
 {
     test_widths();
     test_draw_stays_in_its_box();
+    test_scaled();
     test_cut();
     test_fixed();
     TEST_SUMMARY();

@@ -6,6 +6,7 @@
 #include <inttypes.h> /* PRIx64 */
 #include <stdio.h>    /* snprintf, printf, fputs */
 #include <limits.h>   /* INT_MAX */
+#include <math.h>     /* cosf, sinf, lroundf: the ring where an animal fell */
 #include <stdlib.h>   /* abs, free */
 #include <string.h>   /* strcmp */
 #include <time.h>     /* time */
@@ -28,6 +29,7 @@
 #include "levels.h"
 #include "lifepage.h"
 #include "story_watch.h"
+#include "death_card.h"
 #include "favourites.h"
 #include "lookahead.h"
 #include "lookthread.h"
@@ -365,6 +367,18 @@ typedef struct {
     LifePage kept_story;
     uint64_t kept_tick;
     LifePage death_story; /* kept_story as it was when the subject died */
+    /* The dead animal's body as it fell, copied from the pool's ring of
+     * falls when the death is noted (death_body_kept), for the death card's
+     * picture and its life line; and where it fell, in cells, on which level,
+     * for the pool of light around that place. A restored decision has no
+     * fall in its ring: no body then, its family's sample stands in. */
+    Creature death_body;
+    bool death_body_kept;
+    int death_spot_level;
+    /* When the death card first showed, on the window's clock (last_ms), for
+     * its short entrance; death_card_up while it shows. */
+    uint64_t death_card_since;
+    bool death_card_up;
     /* Rare things as they happen (notices.h): for the world shown, and for
      * the other branch while split. The screen's, not the world's. */
     Notices notices, other_notices;
@@ -713,6 +727,8 @@ static void close_children(App *a)
 static void clear_death(App *a)
 {
     a->death = (WatchPendingDeath){0};
+    a->death_body_kept = false;
+    a->death_card_up = false;
     close_children(a);
 }
 
@@ -1751,8 +1767,30 @@ static void note_death(App *a, WatchSelection subject)
         .cause_known = known,
         .cause = known ? (DeathCause)event.value : DEATH_COUNT,
     };
+    /* Its body as it fell, from the pool's ring of falls, newest first. */
+    a->death_body_kept = false;
+    a->death_card_up = false;
+    const FallNote *fall = NULL;
+    for (uint32_t back = 0; s->pool.falls != NULL && back < FALLS_KEPT &&
+                            back < s->pool.falls_total; back++) {
+        const FallNote *f = &s->pool.falls[(s->pool.falls_total - 1 - back) % FALLS_KEPT];
+        if (f->body.id == subject.animal.id) {
+            fall = f;
+            break;
+        }
+    }
+    if (fall != NULL) {
+        a->death_body = fall->body; /* a copy: the ring's entry is reused */
+        a->death_body_kept = true;
+        a->death_spot_level = levels_home(&fall->body);
+    }
     if (known) {
         chronicle_caption(&event, name, a->death_caption, sizeof(a->death_caption));
+    } else if (fall != NULL) {
+        /* Not in the chronicle, but the fall says how: told the same way. */
+        LifeEvent died = {.tick = fall->tick, .kind = LIFE_DIED, .other_id = fall->by,
+                          .value = fall->cause};
+        chronicle_caption(&died, name, a->death_caption, sizeof(a->death_caption));
     } else {
         snprintf(a->death_caption, sizeof(a->death_caption), "%s died", name);
     }
@@ -3227,6 +3265,222 @@ static WatchChildPage children_read(App *a, uint32_t parent, int rows, int *page
     return a->child_cache;
 }
 
+/* ---- The death card (made larger 2026-12-22) ------------------------ */
+
+/* How long the card takes to come in: it slides down a little while the
+ * map around the place the animal fell dims. A fraction of a second. */
+#define DEATH_CARD_ENTER_MS 240
+#define DEATH_CARD_SLIDE 16 /* pixels it slides down */
+#define DEATH_CARD_DIM 72   /* 256ths the map darkens by, at the end */
+
+/* 0 as the card appears, 256 once it is in, eased: fast, then slowing. */
+static int death_card_entered(const App *a)
+{
+    if (!a->death_card_up) {
+        return 0;
+    }
+    uint64_t since = a->last_ms - a->death_card_since;
+    if (since >= DEATH_CARD_ENTER_MS) {
+        return 256;
+    }
+    int t = (int)(since * 256 / DEATH_CARD_ENTER_MS); /* under 256: fits an int */
+    int left = 256 - t;
+    return 256 - left * left / 256;
+}
+
+/* True while the card is coming in: every frame is drawn until it is in,
+ * though time is held. */
+static bool death_card_entering(const App *a)
+{
+    return a->death_card_up && death_card_entered(a) < 256;
+}
+
+/* Where the animal fell, on screen: the foot of its body, as the fall was
+ * drawn (scene.c, add_falls). False when its body was not kept, when it fell
+ * on another level than the one shown, or at the World zoom's squares. */
+static bool death_spot(const App *a, int *x, int *y)
+{
+    if (!a->death_body_kept || a->death_spot_level != a->camera.level ||
+        camera_sprite_size(&a->camera) == 0) {
+        return false;
+    }
+    int ppc = camera_ppc(&a->camera), sx, sy;
+    camera_to_screen(&a->camera, (float)a->death_body.x, (float)a->death_body.y, &sx, &sy);
+    *x = a->layout.view_x + sx + ppc / 2;
+    *y = a->layout.view_y + sy + ppc * 13 / 16;
+    return over_view(a, *x, *y);
+}
+
+/* The line from its life under how it died: its kind of body, its age and its
+ * young ("gazelle, 7.9 y, 3 young"), from the body kept, else from the story
+ * kept while it was followed; "" when neither is known. */
+static void death_life(const App *a, char *out, size_t len)
+{
+    const Sim *s = screen_world(a);
+    char age[24];
+    uint32_t young;
+    const char *kind = NULL;
+    if (a->death_body_kept) {
+        SpriteBody b = sprite_body(&a->death_body, &s->set, SPRITE_BASE_DETAIL);
+        kind = SPECIES[b.species].name;
+        years_format(age, sizeof(age), a->death_body.age, s->set.ticks_per_year);
+        young = a->death_body.tally.children;
+    } else if (a->death_story.known && a->death_story.id == a->death.subject.animal.id) {
+        years_format(age, sizeof(age), a->death_story.age, s->set.ticks_per_year);
+        young = a->death_story.tally.children;
+    } else if (s->chronicle.lives != NULL &&
+               chronicle_find(&s->chronicle, a->death.subject.animal.id) != NULL) {
+        /* A restored decision: the chronicle's table, when it kept the life. */
+        const NotableLife *life = chronicle_find(&s->chronicle, a->death.subject.animal.id);
+        years_format(age, sizeof(age), life->age, s->set.ticks_per_year);
+        young = life->tally.children;
+    } else {
+        out[0] = '\0';
+        return;
+    }
+    char count[24];
+    if (young == 0) {
+        snprintf(count, sizeof(count), "no young");
+    } else {
+        snprintf(count, sizeof(count), "%u young", (unsigned)young);
+    }
+    if (kind != NULL) {
+        snprintf(out, len, "%s, %s, %s", kind, age, count);
+    } else {
+        snprintf(out, len, "%s, %s", age, count);
+    }
+}
+
+/* A ring of light dots on the ground where it fell, breathing out a pixel or
+ * two with the paused scenery's steps. */
+static void death_ring(App *a, int cx, int cy)
+{
+    int ppc = camera_ppc(&a->camera);
+    int dot = ppc >= 32 ? 3 : 2;
+    int step = scene_paused_frame(a->last_ms) % 4;
+    int rx = (ppc * 5 / 4 > 14 ? ppc * 5 / 4 : 14) + (step == 3 ? 1 : step) * dot / 2;
+    int ry = rx / 2;
+    uint32_t ink = canvas_rgb(PALETTE_TEXT.r, PALETTE_TEXT.g, PALETTE_TEXT.b);
+    enum { DOTS = 24 };
+    for (int i = 0; i < DOTS; i++) {
+        float angle = 6.2831853f * (float)i / (float)DOTS;
+        /* Rounded to the nearest pixel; the casts take whole pixels. */
+        int x = cx + (int)lroundf(cosf(angle) * (float)rx) - dot / 2;
+        int y = cy + (int)lroundf(sinf(angle) * (float)ry) - dot / 2;
+        if (over_view(a, x, y)) {
+            canvas_rect(&a->canvas, x, y, dot, dot, ink);
+        }
+    }
+}
+
+/* The death card where the eye goes: across the middle of the map, above the
+ * place the animal fell (the camera stays on it), with the map dimmed around
+ * that place and a ring on it. The full card with its pictures when it fits
+ * above the place, else the compact one, above it or else below. */
+static void draw_death_card(App *a, const StoryWatchDraw *watch)
+{
+    const Layout *l = &a->layout;
+    const Sim *s = screen_world(a);
+    if (!a->death_card_up) {
+        a->death_card_up = true;
+        a->death_card_since = a->last_ms;
+    }
+    int entered = death_card_entered(a);
+    CanvasClip view = {l->view_x, l->view_y, l->view_w, l->view_h};
+    int sx = 0, sy = 0;
+    bool spot = death_spot(a, &sx, &sy);
+    int ppc = camera_ppc(&a->camera);
+    int keep = 256 - DEATH_CARD_DIM * entered / 256;
+    if (spot) {
+        /* Two steps, half the dimming each, so the light's edge is soft. */
+        int rx = 3 * ppc > 40 ? 3 * ppc : 40;
+        int half = 256 - (256 - keep) / 2;
+        canvas_darken_outside_ellipse(&a->canvas, sx, sy - ppc / 2, rx, rx * 2 / 3, half, view);
+        canvas_darken_outside_ellipse(&a->canvas, sx, sy - ppc / 2, rx * 4 / 3, rx * 8 / 9,
+                                      half, view);
+        death_ring(a, sx, sy);
+    } else {
+        canvas_darken_clip(&a->canvas, keep, view);
+    }
+
+    int w = death_card_width(l->view_w);
+    int x = l->view_x + (l->view_w - w) / 2;
+    int top = l->view_y + 8, bottom = l->view_y + l->view_h - 8;
+    /* The card's bottom stays this far above the place: room for a body as
+     * tall as three cells, or 40 pixels, and the ring's top. */
+    int clear_above = spot ? sy - (3 * ppc > 40 ? 3 * ppc : 40) - 6 : bottom;
+    int clear_below = spot ? sy + ppc / 2 + 10 : bottom;
+    DeathCardSize size = DEATH_CARD_FULL;
+    int h = death_card_height(size);
+    int y;
+    if (!spot) {
+        /* Nowhere to keep clear: a fifth of the way down, as high as it fits. */
+        y = l->view_y + l->view_h / 5;
+        if (y + h > bottom) {
+            size = DEATH_CARD_COMPACT;
+            h = death_card_height(size);
+            y = top;
+        }
+    } else if (clear_above - h >= top) {
+        y = clear_above - h;
+    } else if (clear_above - death_card_height(DEATH_CARD_COMPACT) >= top) {
+        size = DEATH_CARD_COMPACT;
+        h = death_card_height(size);
+        y = clear_above - h;
+    } else {
+        size = DEATH_CARD_COMPACT;
+        h = death_card_height(size);
+        y = clear_below + h <= bottom ? clear_below : top;
+    }
+    /* Never above the top of the view, nor too far down it: near the middle. */
+    if (spot && y > l->view_y + l->view_h / 3 && clear_above - h >= top) {
+        int third = l->view_y + l->view_h / 3;
+        y = third + h <= clear_above ? third : y;
+    }
+    y -= DEATH_CARD_SLIDE * (256 - entered) / 256;
+    if (y < l->view_y) {
+        y = l->view_y;
+    }
+
+    char name[16], life[96];
+    name_from_id(a->death.subject.animal.id, name, sizeof(name));
+    const char *how = a->death_caption;
+    size_t name_len = strlen(name);
+    if (strncmp(how, name, name_len) == 0 && how[name_len] == ' ') {
+        how += name_len + 1; /* "died of hunger", the name being above it */
+    }
+    death_life(a, life, sizeof(life));
+    /* Its picture: the body, else the family's newest sample. */
+    FamilySample samples[FAMILY_STRIP];
+    int n_samples = 0;
+    if (!a->death_body_kept) {
+        n_samples = family_strip(&a->families, a->death.subject.last_lineage, samples);
+    }
+    /* The animal Follow offers, for its picture. Id 0 is a legal id. */
+    const Creature *heir = NULL;
+    int heir_slot = -1;
+    if (watch->children.count > 0) {
+        heir_slot = life_find_slot(s, watch->children.children[0].id);
+    } else if (watch->family.state == WATCH_LIVING) {
+        heir_slot = life_find_slot(s, watch->family.target_id);
+    }
+    if (heir_slot >= 0) {
+        heir = &s->pool.items[heir_slot];
+    }
+    DeathCard card = {
+        .watch = watch,
+        .name = name,
+        .how = how,
+        .life = life,
+        .body = a->death_body_kept ? &a->death_body : NULL,
+        .sample = n_samples > 0 ? &samples[n_samples - 1] : NULL,
+        .lineage = a->death.subject.last_lineage,
+        .heir = heir,
+        .body_ms = a->body_ms,
+    };
+    death_card_draw(&a->ui, &a->scene, &a->canvas, s, x, y, w, size, &card);
+}
+
 static void draw_watch(App *a)
 {
     const Layout *l = &a->layout;
@@ -3236,6 +3490,7 @@ static void draw_watch(App *a)
     }
     StoryWatchDraw watch = {.kind = watch_kind(a), .parent = watch_parent(a)};
     if (watch.kind == STORY_WATCH_NONE) {
+        a->death_card_up = false;
         if (page) {
             draw_page(a, 0);
         }
@@ -3288,6 +3543,13 @@ static void draw_watch(App *a)
     if (page && watch.kind != STORY_WATCH_LIST) {
         draw_page(a, in_story ? height : 0);
     }
+    if (watch.kind == STORY_WATCH_DEATH && !in_story) {
+        draw_death_card(a, &watch);
+        watch.heading = watch.status = NULL;
+        a->shown_watch = watch;
+        return;
+    }
+    a->death_card_up = false;
     int width = l->view_w - 8;
     if (width > STORY_WATCH_WIDTH) {
         width = STORY_WATCH_WIDTH;
@@ -4254,7 +4516,8 @@ static bool frame_needs_drawing(App *a)
     int ambient = still ? scene_paused_frame(a->last_ms)
                         : scene_ambient_frame(a->last_ms);
     /* A fade runs on the water's clock: seen to its end even while paused. */
-    bool needed = !still || a->redraw || ambient != a->last_ambient || a->levels.fading;
+    bool needed = !still || a->redraw || ambient != a->last_ambient || a->levels.fading ||
+                  death_card_entering(a);
     if (needed) {
         a->last_ambient = ambient;
         a->redraw = false;

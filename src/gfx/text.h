@@ -34,6 +34,10 @@ int text_width(const char *ascii);
  * the inked pixels. Returns the x just after the last letter, which is
  * x + text_width(ascii). */
 int text_draw(Canvas *c, int x, int y, const char *ascii, uint32_t fg);
+/* The proportional font with every pixel drawn as a scale by scale square:
+ * a heading (the death card's name, at 2). Returns the x just after the last
+ * letter, x + scale * text_width(ascii). A scale below 1 counts as 1. */
+int text_draw_scaled(Canvas *c, int x, int y, const char *ascii, uint32_t fg, int scale);
 /* Writes into out (size bytes, always terminated) ascii itself when it fits
  * in max_w pixels, else as many of its leading letters as fit followed by
  * "...", else "" when not even "..." fits. */

@@ -73,6 +73,11 @@ void canvas_darken_clip(Canvas *c, int keep, CanvasClip clip);
 /* Multiplies every pixel inside the ellipse by keep / 256: a soft shadow. */
 void canvas_darken_ellipse(Canvas *c, int cx, int cy, int rx, int ry, int keep,
                            CanvasClip clip);
+/* The other way round: every pixel inside the clip but outside the ellipse,
+ * the very pixels canvas_darken_ellipse leaves alone, by keep / 256: a pool of
+ * light on one spot (the death card's, over the place an animal fell). */
+void canvas_darken_outside_ellipse(Canvas *c, int cx, int cy, int rx, int ry, int keep,
+                                   CanvasClip clip);
 /* Every pixel inside the ellipse becomes keep / 256 of colour and the rest of
  * what was there, as canvas_mix_rect_clip: a patch of light on the sea floor. */
 void canvas_mix_ellipse(Canvas *c, int cx, int cy, int rx, int ry, uint32_t colour,

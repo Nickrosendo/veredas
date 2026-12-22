@@ -72,6 +72,32 @@ int text_draw(Canvas *c, int x, int y, const char *ascii, uint32_t fg)
     return x;
 }
 
+int text_draw_scaled(Canvas *c, int x, int y, const char *ascii, uint32_t fg, int scale)
+{
+    if (scale <= 1) {
+        return text_draw(c, x, y, ascii, fg);
+    }
+    for (int i = 0; ascii[i] != '\0'; i++) {
+        if (i > 0) {
+            x += GAP * scale;
+        }
+        int glyph = glyph_of(ascii[i]);
+        const uint8_t *rows = TEXT_ROWS[glyph];
+        int first = TEXT_LEFT[glyph], width = TEXT_WIDTH[glyph];
+        for (int row = 0; row < TEXT_H; row++) {
+            unsigned bits = rows[row];
+            for (int k = 0; k < width; k++) {
+                if (((bits >> (7 - (first + k))) & 1u) != 0) {
+                    /* canvas_rect clips, so a heading at the edge is safe. */
+                    canvas_rect(c, x + k * scale, y + row * scale, scale, scale, fg);
+                }
+            }
+        }
+        x += width * scale;
+    }
+    return x;
+}
+
 /* Copies at most n bytes of from into out, never more than size - 1, and
  * terminates. Returns how many were copied. */
 static size_t copy_some(char *out, size_t size, const char *from, size_t n)

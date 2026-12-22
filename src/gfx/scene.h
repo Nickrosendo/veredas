@@ -326,6 +326,19 @@ void scene_draw_followed(Scene *sc, Canvas *c, const Sim *s,
  * member's is picked. now_ms is the body clock: it breathes and blinks. */
 void scene_draw_sample(Scene *sc, Canvas *c, const FamilySample *sample,
                        uint32_t lineage, uint64_t now_ms, int x, int y);
+/* A portrait in any box (x, y, w, h): body, from the detailed pictures,
+ * resting on a strip of ground with its shadow, as large as fits up to
+ * max_scale. body need not be in the pool: the death card draws a copy of the
+ * dead animal's body kept from its fall. still: its eyes shut and no breath
+ * (the dead); else it breathes and blinks by now_ms (the child offered). */
+void scene_draw_portrait(Scene *sc, Canvas *c, const Sim *s, const Creature *body,
+                         bool still, uint64_t now_ms, int max_scale, int x, int y,
+                         int w, int h);
+/* The same for a family's sample (scene_draw_sample's body), still: the death
+ * card's picture when the body itself was not kept (a restored decision). */
+void scene_draw_portrait_sample(Scene *sc, Canvas *c, const FamilySample *sample,
+                                uint32_t lineage, int max_scale, int x, int y, int w,
+                                int h);
 /* A family's bodies over time, resting at Normal size on a strip of ground,
  * oldest first, in cells of SCENE_STRIP_CELL_W by SCENE_STRIP_CELL_H: as many
  * columns as fit in w (at most SCENE_STRIP_COLUMNS), then the next line, for
