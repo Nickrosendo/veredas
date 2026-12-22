@@ -46,6 +46,7 @@ static int watching(unsigned flags, const char **lines, int max)
         add(lines, max, &n, "  s  d  q    save, continue latest save, quit; d and q");
         add(lines, max, &n, "             ask first if time would be lost");
     }
+    add(lines, max, &n, "  F3         frames a second, top right");
     return n;
 }
 
