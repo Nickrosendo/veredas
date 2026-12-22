@@ -23,8 +23,10 @@ typedef struct {
     int key, x, y, delta, w, h;
 } Event;
 
-/* Keys without a character of their own. Others use their ASCII code. */
-enum { KEY_UP = 1000, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_ESCAPE, KEY_PAGE_UP, KEY_PAGE_DOWN };
+/* Keys without a character of their own. Others use their ASCII code. F3
+ * comes last so the others keep the numbers they had while it was away. */
+enum { KEY_UP = 1000, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_ESCAPE, KEY_PAGE_UP, KEY_PAGE_DOWN,
+       KEY_F3 };
 
 /* True when this program is a browser page: it has no disk to save to, and
  * leaving means closing the tab. An ordinary constant, so the code that uses it

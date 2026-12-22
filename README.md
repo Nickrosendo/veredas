@@ -71,7 +71,8 @@ make window MODE=release
 The default world is 256x144 cells. `--seed`, `--size`, `--speed`, `--no-floor`,
 `--config`, `--save` and `--load` work as they do below, and save files are shared
 by both programs. `--zoom close|normal|far|world` picks the starting zoom.
-`--paused` starts paused. `--fps` shows the frames a second on the top line.
+`--paused` starts paused. `--fps` starts with the frames a second on the top
+line, as if F3 were pressed first.
 `--no-art` draws the animals from the skeleton, not their drawn frames.
 `--keys TEXT`, with `--frames`, presses those keys one a frame in the last
 frames, for tests and screenshots:
@@ -110,6 +111,7 @@ page is open (`l`) have their names under them; nobody else is named.
 | `d` | Continue latest save from the ancestors screen, the World menu or the map. Opens the `--save` file when given, otherwise the newest in your saves folder. The top line shows the result. It asks first, as `r` does, when a world is being watched; `s` there saves this world and then opens the save that was the latest before it. With `--save` both are the same file, so saving first is not offered |
 | `o` | open the world code on the clipboard, replayed up to where it was copied. A code that cannot be opened is said on the top line; a good one asks first, as `r` does, and `s` saves this world, then opens the code |
 | `q`, the window's X | quit. It asks first, as `r` does: Enter quits, `s` saves and then quits, Esc or a click outside keeps watching. It does not ask with `--save`, which saves on quitting (unless the world is split, since only the branch shown is saved, or the file cannot be written), nor on the ancestors screen or after the world has died out. Closing the window again while it asks always quits; a second `q` does not |
+| F3 | show or hide the frames a second on the top line. It works on every screen, the ancestors screen and a question's box included, and does nothing else |
 
 When an animal you chose dies, any fall plays before the death decision. Enter
 follows its oldest living child in one step. Children can belong to different

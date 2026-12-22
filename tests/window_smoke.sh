@@ -239,6 +239,20 @@ same_file "$TMP/fps1.ppm" "$TMP/fps2.ppm" ||
 same_file "$TMP/fps1.ppm" "$TMP/nofps.ppm" &&
     fail "--fps drew nothing: the picture is the same as without it"
 
+# 8a. F3 (the character 3 in --keys) shows the counter: the same world, and the
+# very picture of --fps; with --fps it hides it again, the picture without it.
+f3=$(printf '\003')
+shown=$("$OUT/veredas-window" --seed 3 --size 64x32 --speed 30 --frames 500 \
+    --keys "$f3" --screenshot "$TMP/f3.ppm" --checksum) || fail "the run with F3 failed"
+[ -n "$shown" ] && [ "$shown" = "$window" ] ||
+    fail "F3 changed the world: '$shown' against '$window'"
+same_file "$TMP/f3.ppm" "$TMP/fps1.ppm" ||
+    fail "F3 drew another picture than --fps"
+"$OUT/veredas-window" --seed 3 --size 64x32 --speed 30 --frames 500 --fps \
+    --keys "$f3" --screenshot "$TMP/f3off.ppm" >/dev/null || fail "the run with --fps and F3 failed"
+same_file "$TMP/f3off.ppm" "$TMP/nofps.ppm" ||
+    fail "F3 after --fps did not hide the counter"
+
 # 8b. The keys of the debugging views taken away on 2026-12-20 (a the skeletons,
 # b the species lab, p its parts, and the lab's 1 to 6) do nothing: the same
 # world and the very same picture as a run without keys.

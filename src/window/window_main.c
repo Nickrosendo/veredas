@@ -221,8 +221,8 @@ static const char WINDOW_USAGE[] =
     "                    one after another, for a video tool to read\n"
     "  --paused          start paused, as if space were pressed first\n"
     "  --no-art          draw the animals from the skeleton, not their drawn frames\n"
-    "  --fps             show the frames a second on the top line, and how long\n"
-    "                    each one's work took\n"
+    "  --fps             start with the frames a second on the top line, and how\n"
+    "                    long each one's work took (the F3 key switches)\n"
     "  --sandbox         start in Sandbox mode, with the tools (the m key switches)\n"
     "  --code TEXT       open this world code (or a link holding one) and replay\n"
     "                    it up to where it was copied, instead of a new world\n"
@@ -236,7 +236,7 @@ static const char WINDOW_USAGE[] =
     "                    showing took (for finding stutter)\n"
     "  --keys TEXT       with --frames: press these keys, one a frame, in the\n"
     "                    last frames (\"l\" shows the life story page, \"~\" presses\n"
-    "                    nothing for a frame)\n"
+    "                    nothing for a frame, the character 3 is F3)\n"
     "  --hits            on leaving, print where the last frame drew each button,\n"
     "                    and a line on whom the window watches\n"
     "                    and the key it presses (for tests)\n"
@@ -283,6 +283,8 @@ static const char WINDOW_KEYS[] =
     "      c copies the world's code (seed, settings and everything done to\n"
     "      it) to the clipboard, in either mode; o opens a code from the\n"
     "      clipboard and replays it up to where it was copied.\n"
+    "      F3 shows or hides the frames a second on the top line, on every\n"
+    "      screen.\n"
     "mouse: wheel zooms, dragging moves, clicking a creature follows it,\n"
     "       clicking bare ground lets go. On the panel, clicking \"top hunter\",\n"
     "       \"oldest\" or the largest family's body follows that creature.\n"
@@ -539,9 +541,10 @@ typedef struct {
     int weather_fx_kind;
     uint64_t weather_fx_ms;
     /* The frames-a-second counter (fps.h): always measuring, drawn on the top
-     * line only with --fps, so screenshots, the trailer and the pinned
-     * pictures never show it. */
+     * line only while fps_on (F3, or --fps at the start). Off by default, so
+     * screenshots, the trailer and the pinned pictures never show it. */
     FpsMeter fps;
+    bool fps_on;
     /* The levels (levels.h): the one shown is a->camera.level; this holds
      * whether a level key won over the followed animal's level, and the fade
      * of a camera's cut between levels. */
@@ -2541,6 +2544,14 @@ static void ask_key(App *a, int key)
 
 static void handle_key(App *a, int key)
 {
+    /* F3 first: it only shows or hides the counter, so it works on every
+     * screen, a question's box included, and must not also end the prelude,
+     * answer a question or reach a menu. */
+    if (key == KEY_F3) {
+        a->fps_on = !a->fps_on;
+        a->redraw = true;
+        return;
+    }
     if (a->asking) {
         ask_key(a, key);
         return;
@@ -2978,7 +2989,7 @@ static void draw_title(App *a, const Creature *followed)
     }
     snprintf(st.level, sizeof(st.level), "%s", levels_name(a->camera.level));
     snprintf(st.notice, sizeof(st.notice), "%s", a->notice);
-    if (a->opt->fps) {
+    if (a->fps_on) {
         fps_text(&a->fps, st.fps, sizeof(st.fps));
     }
     bar_top_draw(&a->ui, &a->canvas, a->canvas.w, &st);
@@ -4701,7 +4712,8 @@ static void check_stop(App *a)
 /* --keys: in the last strlen(keys) frames of --frames, one key a frame, so the
  * frame the screenshot keeps comes after the last of them. A ~ presses
  * nothing: frames of waiting, say for a skip to end. The Escape character
- * (27, $'\e' in a shell) is the Escape key, which is KEY_ESCAPE here. */
+ * (27, $'\e' in a shell) is the Escape key, which is KEY_ESCAPE here, and
+ * the character 3 ($'\003') is F3, which has no character of its own. */
 static void pretend_keys(App *a)
 {
     const char *keys = a->opt->keys;
@@ -4712,7 +4724,9 @@ static void pretend_keys(App *a)
     long len = (long)strlen(keys);
     long k = a->frames_done - (a->opt->frames - 1 - len);
     if (k >= 0 && k < len && keys[k] != '~') {
-        int key = keys[k] == 27 ? KEY_ESCAPE : keys[k];
+        int key = keys[k] == 27  ? KEY_ESCAPE
+                  : keys[k] == 3 ? KEY_F3
+                                 : keys[k];
         playlog_key(&a->playlog, key);
         handle_key(a, key);
         a->input_serial++;
@@ -5267,6 +5281,7 @@ int main(int argc, char **argv)
      * stack, and starts as all zeros. */
     static App app;
     app.opt = &opt;
+    app.fps_on = opt.fps;
     if (!PLATFORM_IS_PAGE && opt.frames == 0) {
         app.save_available = app_continue_available(opt.save_path);
     }

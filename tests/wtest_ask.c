@@ -1178,6 +1178,65 @@ static void test_quit_continue_code(void)
     CHECK(remove_folder(DATA) == 0); /* nothing left behind */
 }
 
+/* ---- F3, the frames-a-second counter ---------------------------------- */
+
+/* --fps starts with it on; F3 switches it off and on again and does nothing
+ * else: the world is the same as a run without it. */
+static void fps_from_start(long n)
+{
+    if (n == 1) {
+        CHECK(app->fps_on);
+        key(KEY_F3);
+    }
+    if (n == 2) {
+        CHECK(!app->fps_on);
+        key(KEY_F3);
+    }
+    if (n == 3) {
+        CHECK(app->fps_on);
+    }
+}
+
+/* With r's question open F3 is no answer: the box stays, the world held. */
+static void fps_in_question(long n)
+{
+    if (n == 20) {
+        CHECK(!app->fps_on);
+        key('r');
+    }
+    if (n == 21) {
+        CHECK(app->asking && app->ask_shown);
+        held_sum = sum_now();
+        key(KEY_F3);
+    }
+    if (n == 22) {
+        CHECK(app->fps_on && app->asking && app->ask_shown && time_held(app));
+        CHECK(sum_now() == held_sum);
+        key(KEY_ESCAPE);
+    }
+    if (n == 23) {
+        CHECK(!app->asking && app->fps_on);
+    }
+}
+
+/* On the ancestors' screen F3 shows the counter and the ancestors go on
+ * evolving: it does not end the prelude. */
+static void fps_on_ancestors(long n)
+{
+    if (n == 3) {
+        CHECK(app->prelude.active && !app->fps_on);
+        key(KEY_F3);
+    }
+    if (n == 4) {
+        CHECK(app->prelude.active && app->fps_on && !app->asking);
+        key(KEY_F3);
+    }
+    if (n == 5) {
+        CHECK(app->prelude.active && !app->fps_on && !app->asking);
+        app->running = false;
+    }
+}
+
 int main(void)
 {
     test_sizes();
@@ -1193,5 +1252,12 @@ int main(void)
     run(WORLD "--frames 25", menu_row);
     run("--seed 3 --size 64x32 --speed 120 --window 480x270 --ancestors 0", live);
     test_quit_continue_code();
+    run(WORLD "--frames 5 --fps", fps_from_start);
+    uint64_t with_f3 = last_sum;
+    run(WORLD "--frames 5", remember);
+    CHECK(last_sum == with_f3);
+    run(WORLD "--frames 30", fps_in_question);
+    run("--seed 3 --size 64x32 --window 480x270 --ancestors 200", fps_on_ancestors);
+    CHECK(last_frame == 5);
     TEST_SUMMARY();
 }

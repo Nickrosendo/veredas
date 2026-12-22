@@ -76,7 +76,7 @@ The screen is 1280x720.
 
 | Area | Where | What it shows |
 |---|---|---|
-| Title bar | top | mode, year and season, animals, speed, the newest notice, frames a second (with `--fps`) |
+| Title bar | top | mode, year and season, animals, speed, the newest notice, frames a second (with `--fps`, or F3 to show or hide it) |
 | Side panel | right, x 1120 to 1280 | Documentary and Sandbox: counts, tactics, the map legend, family colours. Following a creature: its card (picture, kind, what it is doing, energy, health, traits) |
 | Buttons | bottom row | the same actions as the keys |
 
