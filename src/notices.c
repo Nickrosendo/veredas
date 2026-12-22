@@ -110,7 +110,9 @@ static void check_giant(Notices *n, const Sim *s)
 
 /* After the first giant: a body larger than the record by NOTICE_RECORD_STEP.
  * Bodies keep growing after they become giants, so the record is looked for
- * among all the living, not only the newest giant. */
+ * among all the living, not only the newest giant; but only among the grown
+ * (creature_grown), as the giants are: a newborn is the record, if it still is,
+ * on the tick it is grown. */
 static void check_record(Notices *n, const Sim *s)
 {
     if (n->record_size == 0.0f) {
@@ -120,7 +122,7 @@ static void check_record(Notices *n, const Sim *s)
     float size = 0.0f;
     for (int i = 0; i < s->pool.capacity; i++) {
         const Creature *c = &s->pool.items[i];
-        float z = c->alive ? creature_size(c, &s->set) : 0.0f;
+        float z = c->alive && creature_grown(c) ? creature_size(c, &s->set) : 0.0f;
         if (z > size) {
             size = z;
             largest = c;

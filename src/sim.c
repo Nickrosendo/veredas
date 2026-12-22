@@ -670,7 +670,9 @@ static void story_living(Sim *s, Creature *c)
     if (size > t->max_size) {
         t->max_size = size;
     }
-    if (size >= s->set.giant_size && !(t->flags & TALLY_GIANT)) {
+    /* Only a grown body becomes a giant (creature_grown): a newborn already
+     * past giant_size becomes one on the tick it is grown. */
+    if (size >= s->set.giant_size && !(t->flags & TALLY_GIANT) && creature_grown(c)) {
         /* Tenths of a size, as a whole number; + 0.5f rounds to the nearest. */
         chronicle_note(ch, c, (LifeEvent){.tick = now, .kind = LIFE_GIANT,
                                           .value = (int32_t)(size * 10.0f + 0.5f)});
@@ -727,8 +729,10 @@ static void story_death(Sim *s, Creature *dead, DeathCause cause)
     chronicle_note(ch, dead, died);
 }
 
-/* After the accounting: the largest and the oldest creature alive, each told the
- * first time in its life it holds that place. Ties go to the earlier slot. */
+/* After the accounting: the largest grown creature (creature_grown) and the
+ * oldest creature alive, each told the first time in its life it holds that
+ * place. Ties go to the earlier slot. While nobody is grown, nobody is the
+ * largest. */
 static void story_leaders(Sim *s)
 {
     Chronicle *ch = recorder(s);
@@ -743,7 +747,7 @@ static void story_leaders(Sim *s)
             continue;
         }
         float size = creature_size(c, &s->set);
-        if (largest == NULL || size > largest_size) {
+        if (creature_grown(c) && (largest == NULL || size > largest_size)) {
             largest = c;
             largest_size = size;
         }
@@ -752,7 +756,7 @@ static void story_leaders(Sim *s)
         }
     }
     uint32_t now = story_date(s);
-    if (!(largest->tally.flags & TALLY_WAS_LARGEST)) {
+    if (largest != NULL && !(largest->tally.flags & TALLY_WAS_LARGEST)) {
         chronicle_note(ch, largest,
                        (LifeEvent){.tick = now, .kind = LIFE_LARGEST,
                                    .value = (int32_t)(largest_size * 10.0f + 0.5f)});

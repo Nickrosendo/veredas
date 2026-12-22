@@ -387,6 +387,7 @@ static void test_largest_oldest_and_giant_once(void)
     int big = spawn(&sim.pool, &sim.world, 3, 3);
     int old = spawn(&sim.pool, &sim.world, 10, 10);
     sim.pool.items[big].grown = 1.5f; /* size 2.5 */
+    sim.pool.items[big].age = CREATURE_GROWN_AGE; /* only the grown count */
     sim.pool.items[old].age = 500;
     for (int k = 0; k < 2; k++) {
         Creature *c = &sim.pool.items[k == 0 ? big : old];
@@ -403,6 +404,45 @@ static void test_largest_oldest_and_giant_once(void)
     CHECK(count_kind(o, LIFE_LARGEST) == 0 && count_kind(o, LIFE_GIANT) == 0);
     CHECK(b->tally.max_size >= 2.5f - 1e-4f);
     CHECK(strcmp(chronicle_title(&b->tally), "the Giant") == 0);
+    sim_free(&sim);
+}
+
+/* A newborn already past giant size (two well fed giants' young is given a
+ * large share of their energy) is neither a giant nor the largest alive until
+ * it is grown; then each comes once. Meanwhile the largest grown one is the
+ * largest alive (the owner's request, 2026-12-22). */
+static void test_newborn_giant_waits_until_grown(void)
+{
+    Sim sim;
+    Settings set;
+    make_sim(&sim, &set);
+    sim.set.giant_size = 2.0f;
+    int calf = spawn(&sim.pool, &sim.world, 3, 3);
+    int adult = spawn(&sim.pool, &sim.world, 10, 10);
+    sim.pool.items[calf].grown = 5.0f; /* size 6, three times giant_size */
+    sim.pool.items[adult].age = 500;   /* size 1 */
+    for (int k = 0; k < 2; k++) {
+        Creature *c = &sim.pool.items[k == 0 ? calf : adult];
+        c->energy = 1000.0f;
+        c->health = 1000.0f;
+    }
+    for (int k = 0; k < 3; k++) {
+        sim_step(&sim);
+    }
+    const Creature *b = &sim.pool.items[calf], *a = &sim.pool.items[adult];
+    CHECK(!creature_grown(b));
+    CHECK(count_kind(b, LIFE_GIANT) == 0 && count_kind(b, LIFE_LARGEST) == 0);
+    CHECK(!(b->tally.flags & TALLY_GIANT));
+    CHECK(sim.chronicle.giants == 0);
+    CHECK(count_kind(a, LIFE_LARGEST) == 1);
+    /* Two ticks short of grown, then past it. */
+    sim.pool.items[calf].age = CREATURE_GROWN_AGE - 2;
+    for (int k = 0; k < 6; k++) {
+        sim_step(&sim);
+    }
+    CHECK(creature_grown(b));
+    CHECK(count_kind(b, LIFE_GIANT) == 1 && count_kind(b, LIFE_LARGEST) == 1);
+    CHECK(sim.chronicle.giants == 1 && sim.chronicle.newest_giant == b->id);
     sim_free(&sim);
 }
 
@@ -834,6 +874,7 @@ int main(void)
     test_one_event_per_sleep();
     test_naps_and_hibernation();
     test_largest_oldest_and_giant_once();
+    test_newborn_giant_waits_until_grown();
     test_ring_keeps_newest();
     test_table_replaces_least_notable();
     test_recording_leaves_fingerprints_equal();

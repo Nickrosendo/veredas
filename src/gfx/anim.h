@@ -290,7 +290,9 @@ void anim_pose(const Anim *a, const Sim *s, int slot, float tick_fraction,
 #define ANIM_OLD_FROM 0.45f
 #define ANIM_OLD_FULL 0.75f
 #define ANIM_YOUNG_FULL 75u
-#define ANIM_YOUNG_UNTIL 150u
+/* The age a creature counts as grown for the records (creature.h): one
+ * number, so the records never name an animal still drawn young. */
+#define ANIM_YOUNG_UNTIL CREATURE_GROWN_AGE
 float anim_hunger(const Creature *c, const Settings *set);
 float anim_hurt(const Creature *c, const Settings *set);
 float anim_old(const Creature *c, const Settings *set);
