@@ -3653,6 +3653,48 @@ void scene_draw_sample(Scene *sc, Canvas *c, const FamilySample *sample,
     draw_on_ground(c, &d, &rest, 0, b.species, x, y, SCENE_ENLARGED_W, SCENE_ENLARGED_H);
 }
 
+/* The portraits' common part: b resting in hue, frame and eyes as given,
+ * scaled to fit the box. salt picks the ground strip's tufts. */
+static void portrait_body(Scene *sc, Canvas *c, SpriteBody b, float hue, int frame,
+                          float eyes, int max_scale, int salt, int x, int y, int w, int h)
+{
+    if (w <= 0 || h <= 0) {
+        return;
+    }
+    SpritePalette palette;
+    sprite_palette(&palette, b.species, hue);
+    SpritePicture rest = sprite_picture(&sc->sprites, &b, ACTION_REST, 0);
+    BodyDraw d;
+    d.pic = sprite_picture(&sc->sprites, &b, ACTION_REST, frame);
+    d.palette = &palette;
+    d.scale = scale_to_fit(&rest, w, h, max_scale);
+    d.flip = false;
+    d.eyes = eyes;
+    d.keep = 256;
+    draw_on_ground(c, &d, &rest, 0, salt, x, y, w, h);
+}
+
+void scene_draw_portrait(Scene *sc, Canvas *c, const Sim *s, const Creature *body,
+                         bool still, uint64_t now_ms, int max_scale, int x, int y,
+                         int w, int h)
+{
+    SpriteBody b = sprite_body(body, &s->set, SPRITE_BASE_DETAIL);
+    int frame = still ? 0
+                      : pose_frame(now_ms, body->id, ACTION_REST,
+                                   pose_cycle_seconds(&b, ACTION_REST));
+    float eyes = still ? 0.0f : pose_eyes(now_ms, body->id);
+    portrait_body(sc, c, b, body->genome.g[GENE_HUE], frame, eyes, max_scale, b.species,
+                  x, y, w, h);
+}
+
+void scene_draw_portrait_sample(Scene *sc, Canvas *c, const FamilySample *sample,
+                                uint32_t lineage, int max_scale, int x, int y, int w,
+                                int h)
+{
+    SpriteBody b = sample_body(sample, lineage, SPRITE_BASE_DETAIL);
+    portrait_body(sc, c, b, sample->hue, 0, 0.0f, max_scale, b.species, x, y, w, h);
+}
+
 void scene_draw_strip(Scene *sc, Canvas *c, const Families *f, uint32_t lineage,
                       int x, int y, int w)
 {
