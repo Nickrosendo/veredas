@@ -93,7 +93,10 @@ it. Only a grown animal counts, 150 ticks old and no longer drawn as a young one
 a newborn of two giants can be born with energy enough to pass giant size at
 once, and is told of on the tick it is grown. The same holds for "the largest
 yet" and for the largest alive in the life stories. At the two closest zooms, the followed creature and the one whose life story
-page is open (`l`) have their names under them; nobody else is named.
+page is open (`l`) have their names under them. While an animal is followed, the
+rest of its family in view have theirs over their heads: parents sand, brothers
+and sisters blue, young green, and the rest of its family line grey (60 at most,
+and never one name over another). Nobody else is named.
 
 | Key or mouse | What it does |
 |---|---|

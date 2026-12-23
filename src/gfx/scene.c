@@ -21,6 +21,7 @@
 #include "palette.h"
 #include "plankton.h" /* PLANKTON_STEP */
 #include "fish.h"     /* FISH_SHOWN */
+#include "watch.h"    /* watch_kin */
 #include "years.h"   /* years_season_of */
 
 /* No palette has been made for a pool slot yet. */
@@ -36,6 +37,15 @@
 static const Colour BACKGROUND = {6, 6, 8};
 /* Names, the cursor's corners, and leaves mixed with it. */
 static const Colour WHITE = {245, 240, 235};
+/* The names of a followed animal's family, quieter than its own white: a
+ * parent's sand, a brother's or sister's blue, a young one's green, and a grey
+ * for the rest of its family line. */
+static const Colour NAME_PARENT = {206, 172, 110};
+static const Colour NAME_SIBLING = {128, 164, 206};
+static const Colour NAME_YOUNG = {134, 186, 124};
+static const Colour NAME_LINE = {152, 148, 142};
+/* How much of the near-black stands behind a line's names, in 256ths. */
+#define NAME_FAINT_KEEP 130
 /* Bones; and the colour of carrion: a little is pale bone, a lot dark red. */
 static const Colour BONE = {196, 176, 150};
 /* A cut not healed yet: a pale pink, to be seen on any family's colour. */
@@ -3461,47 +3471,73 @@ void scene_draw_cursor(Scene *sc, Canvas *c, const Camera *cam,
     canvas_rect(c, right, bottom - len + 1, 1, len, white);
 }
 
-/* A name placed on the view: its box, in view pixels, and the name. */
+/* A name placed on the view: its box, in view pixels, and the name. The box of
+ * a picture that names must keep off is one too, with no name. */
 typedef struct {
-    int x, y, w;
+    int x, y, w, h;
+    Colour colour;
+    bool faint; /* the ground shows through the box */
     char name[16];
 } NameBox;
+
+/* The most boxes at once: the followed creature's name and its picture, the
+ * story's name, and the family's. */
+#define NAME_BOXES (3 + SCENE_FAMILY_NAMES)
 
 /* Whether box a, grown by a pixel all round, meets box b: names keep a pixel
  * of ground between them, so two never read as one. */
 static bool names_meet(const NameBox *a, const NameBox *b)
 {
     return a->x - 1 < b->x + b->w && b->x < a->x + a->w + 1 &&
-           a->y - 1 < b->y + TEXT_H && b->y < a->y + TEXT_H + 1;
+           a->y - 1 < b->y + b->h && b->y < a->y + a->h + 1;
 }
 
-/* Finds a place for the name of the body in this slot that leaves the view
- * and the names already placed clear: under the body, as always when there
- * is room, else above it, else a row lower under it. False, and nothing
- * placed, when none is free: a name left out reads better than two names
- * over each other ("ThubaisRousougin"). */
-static bool place_name(Scene *sc, const Camera *cam, const Sim *s, int slot,
-                       float tick_fraction, const NameBox *placed, int n_placed,
-                       NameBox *out)
+/* The box of the picture of the body in this slot, as drawn this frame. False
+ * when the drawing side has not seen it yet. */
+static bool picture_box(Scene *sc, const Camera *cam, const Sim *s, int slot,
+                        float tick_fraction, NameBox *out)
 {
     if (slot >= sc->anim.capacity || !sc->anim.slots[slot].seen) {
         return false;
     }
-    const Creature *cr = &s->pool.items[slot];
     AnimPose p;
     anim_pose(&sc->anim, s, slot, tick_fraction, sc->body_ms, &p);
     int sx, sy;
     camera_to_screen(cam, p.x, p.y, &sx, &sy);
-    name_from_id(cr->id, out->name, sizeof(out->name));
-    /* A pixel of the background on each side, so the name reads over grass. */
-    out->w = text_width(out->name) + 2;
-    /* Centred on the picture, a pixel clear of its ink. */
     int left, top, right, bottom;
     drawn_box(sc, cam, s, slot, &p, sx, sy, &left, &top, &right, &bottom);
-    out->x = (left + right) / 2 - out->w / 2;
-    int tries[3] = {bottom + 1, top - TEXT_H - 1, bottom + 1 + TEXT_H + 1};
-    for (int t = 0; t < 3; t++) {
-        out->y = tries[t];
+    *out = (NameBox){.x = left, .y = top, .w = right - left, .h = bottom - top};
+    return true;
+}
+
+/* Finds a place for the name of the body in this slot that leaves the view
+ * and the boxes already placed clear: under the body, as always when there
+ * is room, else above it, else a row lower under it. With above, the other way
+ * up: above it, else under it, else a row higher. tries is how many of the
+ * three places to look at. False, and nothing
+ * placed, when none is free: a name left out reads better than two names
+ * over each other ("ThubaisRousougin"). */
+static bool place_name(Scene *sc, const Camera *cam, const Sim *s, int slot,
+                       float tick_fraction, bool above, int tries,
+                       const NameBox *placed, int n_placed, NameBox *out)
+{
+    NameBox body;
+    if (!picture_box(sc, cam, s, slot, tick_fraction, &body)) {
+        return false;
+    }
+    out->faint = false;
+    name_from_id(s->pool.items[slot].id, out->name, sizeof(out->name));
+    /* A pixel of the background on each side, so the name reads over grass. */
+    out->w = text_width(out->name) + 2;
+    out->h = TEXT_H;
+    /* Centred on the picture, a pixel clear of its ink. */
+    out->x = (body.x + body.x + body.w) / 2 - out->w / 2;
+    int under = body.y + body.h + 1, over = body.y - TEXT_H - 1;
+    int row = TEXT_H + 1;
+    int places[3] = {above ? over : under, above ? under : over,
+                     above ? over - row : under + row};
+    for (int t = 0; t < tries; t++) {
+        out->y = places[t];
         if (out->x < 0 || out->y < 0 || out->x + out->w > cam->view_w ||
             out->y + TEXT_H > cam->view_h) {
             continue;
@@ -3519,8 +3555,106 @@ static bool place_name(Scene *sc, const Camera *cam, const Sim *s, int slot,
 
 static void draw_name(Canvas *c, const NameBox *b, int view_x, int view_y)
 {
-    canvas_rect(c, view_x + b->x, view_y + b->y, b->w, TEXT_H, to_pixel(BACKGROUND));
-    text_draw(c, view_x + b->x + 1, view_y + b->y, b->name, to_pixel(WHITE));
+    if (b->faint) {
+        canvas_mix_rect_clip(c, view_x + b->x, view_y + b->y, b->w, b->h,
+                             to_pixel(BACKGROUND), NAME_FAINT_KEEP, whole(c));
+    } else {
+        canvas_rect(c, view_x + b->x, view_y + b->y, b->w, b->h, to_pixel(BACKGROUND));
+    }
+    text_draw(c, view_x + b->x + 1, view_y + b->y, b->name, to_pixel(b->colour));
+}
+
+/* Whether a name for cr would float over a dim land or sea it is not really
+ * on: underwater, a land animal is a faint shape on the shore, a level up, and
+ * from the sky the same for one on the ground below. */
+static bool on_other_level(const Camera *cam, const Creature *cr)
+{
+    int home = levels_home(cr);
+    return (cam->level == LEVEL_UNDERWATER && home != LEVEL_UNDERWATER) ||
+           (cam->level == LEVEL_SKY && home != LEVEL_SKY);
+}
+
+/* One of the followed creature's family in the view. */
+typedef struct {
+    int slot;
+    int far; /* how far it stands from the followed one, in cells squared */
+    WatchKin kin;
+} Relative;
+
+/* The nearest relatives looked at for a name: more than are shown, so one
+ * with no room leaves its place to the next. */
+#define RELATIVES_TRIED (4 * SCENE_FAMILY_NAMES)
+
+/* Whether a gets its name before b: close family before the rest of the line,
+ * then the nearest, then the lower id. */
+static bool names_first(const Sim *s, const Relative *a, const Relative *b)
+{
+    bool a_line = a->kin == WATCH_KIN_LINE, b_line = b->kin == WATCH_KIN_LINE;
+    if (a_line != b_line) {
+        return b_line;
+    }
+    if (a->far != b->far) {
+        return a->far < b->far;
+    }
+    return s->pool.items[a->slot].id < s->pool.items[b->slot].id;
+}
+
+/* The followed creature's family in the view and on its level, but not the one
+ * in the slot skip, in the order of names_first, at most RELATIVES_TRIED;
+ * returns how many. Distances are between cells, so the order changes only when somebody
+ * steps, not within a tick, and equal ones go by id: names do not flicker. */
+static int near_relatives(const Camera *cam, const Sim *s, const Creature *followed,
+                          int skip, Relative *out)
+{
+    const World *w = &s->world;
+    int ppc = camera_ppc(cam);
+    int n = 0;
+    for (int i = 0; i < s->pool.capacity; i++) {
+        const Creature *cr = &s->pool.items[i];
+        if (!cr->alive || i == skip) {
+            continue;
+        }
+        WatchKin kin = watch_kin(followed, cr);
+        if (kin == WATCH_KIN_NONE || on_other_level(cam, cr)) {
+            continue;
+        }
+        int sx, sy;
+        camera_to_screen(cam, (float)cr->x, (float)cr->y, &sx, &sy);
+        if (sx <= -ppc || sy <= -ppc || sx >= cam->view_w || sy >= cam->view_h) {
+            continue;
+        }
+        int dx = wrapped_delta(followed->x, cr->x, w->w);
+        int dy = wrapped_delta(followed->y, cr->y, w->h);
+        Relative r = {.slot = i, .far = dx * dx + dy * dy, .kin = kin};
+        /* Kept sorted: those further off move down one, the last off the end. */
+        int pos = n;
+        while (pos > 0 && names_first(s, &r, &out[pos - 1])) {
+            pos--;
+        }
+        if (pos == RELATIVES_TRIED) {
+            continue;
+        }
+        n = n < RELATIVES_TRIED ? n + 1 : n;
+        for (int k = n - 1; k > pos; k--) {
+            out[k] = out[k - 1];
+        }
+        out[pos] = r;
+    }
+    return n;
+}
+
+static Colour kin_colour(WatchKin kin)
+{
+    switch (kin) {
+    case WATCH_KIN_PARENT:
+        return NAME_PARENT;
+    case WATCH_KIN_SIBLING:
+        return NAME_SIBLING;
+    case WATCH_KIN_YOUNG:
+        return NAME_YOUNG;
+    default:
+        return NAME_LINE;
+    }
 }
 
 void scene_draw_names(Scene *sc, Canvas *c, const Camera *cam,
@@ -3531,8 +3665,7 @@ void scene_draw_names(Scene *sc, Canvas *c, const Camera *cam,
     if (camera_sprite_size(cam) != 16) {
         return; /* Far and World: bodies of 8 pixels or less, names would bury them */
     }
-    /* At most two names: the followed creature's and the story's. */
-    NameBox placed[2];
+    NameBox placed[NAME_BOXES];
     int n_placed = 0;
     /* Pointer subtraction gives the slot: how many Creatures from the start
      * of the pool the pointer is, not how many bytes. */
@@ -3541,28 +3674,42 @@ void scene_draw_names(Scene *sc, Canvas *c, const Camera *cam,
     /* The followed creature first, so its name always has the place under
      * it. */
     if (followed_slot >= 0 &&
-        place_name(sc, cam, s, followed_slot, tick_fraction, placed, n_placed,
+        place_name(sc, cam, s, followed_slot, tick_fraction, false, 3, placed, n_placed,
                    &placed[n_placed])) {
-        n_placed++;
+        placed[n_placed++].colour = WHITE;
     }
     /* The creature whose life story is open, when it is not the followed
-     * one. Underwater, a land animal is a faint shape on the shore, a level
-     * up, and from the sky the same for one on the ground below: its name
-     * would float over the dim land, so it is left out there. */
-    if (storied_slot >= 0 && storied_slot != followed_slot && storied->alive) {
-        int home = levels_home(storied);
-        bool other_level = (cam->level == LEVEL_UNDERWATER && home != LEVEL_UNDERWATER) ||
-                           (cam->level == LEVEL_SKY && home != LEVEL_SKY);
-        if (!other_level &&
-            place_name(sc, cam, s, storied_slot, tick_fraction, placed, n_placed,
-                       &placed[n_placed])) {
-            n_placed++;
+     * one. */
+    if (storied_slot >= 0 && storied_slot != followed_slot && storied->alive &&
+        !on_other_level(cam, storied) &&
+        place_name(sc, cam, s, storied_slot, tick_fraction, false, 3, placed, n_placed,
+                   &placed[n_placed])) {
+        placed[n_placed++].colour = WHITE;
+    }
+    /* The followed creature's family, off its picture as well. */
+    if (followed_slot >= 0) {
+        if (picture_box(sc, cam, s, followed_slot, tick_fraction, &placed[n_placed])) {
+            n_placed++; /* its name stays "": nothing to draw */
+        }
+        Relative near[RELATIVES_TRIED];
+        int n_near = near_relatives(cam, s, followed, storied_slot, near);
+        int shown = 0;
+        for (int i = 0; i < n_near && shown < SCENE_FAMILY_NAMES; i++) {
+            bool line = near[i].kin == WATCH_KIN_LINE;
+            if (place_name(sc, cam, s, near[i].slot, tick_fraction, true, line ? 2 : 3, placed,
+                           n_placed, &placed[n_placed])) {
+                placed[n_placed].colour = kin_colour(near[i].kin);
+                placed[n_placed++].faint = line;
+                shown++;
+            }
         }
     }
-    /* Drawn back to front, the followed creature's last, though the two
-     * never overlap. */
+    /* Drawn back to front, the followed creature's last, though no two
+     * overlap. */
     for (int i = n_placed - 1; i >= 0; i--) {
-        draw_name(c, &placed[i], view_x, view_y);
+        if (placed[i].name[0] != '\0') {
+            draw_name(c, &placed[i], view_x, view_y);
+        }
     }
 }
 

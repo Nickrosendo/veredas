@@ -281,3 +281,30 @@ Creature watch_dead_creature(const WatchDeadBody *body, uint32_t id)
     memcpy(c.genome.g, body->traits, sizeof(body->traits));
     return c;
 }
+
+/* Whether this id is one of c's parents. An id of 0 is a real animal, so a
+ * founder's parents, all 0 and meaning nothing, must not be compared. */
+static bool has_parent(const Creature *c, uint32_t id)
+{
+    return !(c->tally.flags & TALLY_FOUNDER) &&
+           (c->tally.parents[0] == id || c->tally.parents[1] == id);
+}
+
+WatchKin watch_kin(const Creature *c, const Creature *other)
+{
+    if (c->id == other->id) {
+        return WATCH_KIN_NONE;
+    }
+    if (has_parent(c, other->id)) {
+        return WATCH_KIN_PARENT;
+    }
+    if (has_parent(other, c->id)) {
+        return WATCH_KIN_YOUNG;
+    }
+    if (!(c->tally.flags & TALLY_FOUNDER) &&
+        (has_parent(other, c->tally.parents[0]) ||
+         has_parent(other, c->tally.parents[1]))) {
+        return WATCH_KIN_SIBLING;
+    }
+    return c->lineage == other->lineage ? WATCH_KIN_LINE : WATCH_KIN_NONE;
+}

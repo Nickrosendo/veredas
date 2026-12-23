@@ -16,6 +16,7 @@
 #include "levels.h"
 #include "palette.h"
 #include "scene.h"
+#include "text.h" /* text_width, TEXT_H */
 #include "settings.h"
 #include "sim.h"
 #include "years.h"
@@ -1324,6 +1325,8 @@ static int place_body(Sim *s, int x, int y, float grown)
     CHECK(slot >= 0);
     if (slot >= 0) {
         s->pool.items[slot].grown = grown;
+        /* Nobody's child, as pool_spawn leaves it to the caller to say. */
+        s->pool.items[slot].tally.flags |= TALLY_FOUNDER;
         /* Not a newborn, drawn at full size. The drawing side takes the
          * birth tick as tick - age, never below 0, so the clock must be past
          * the age too. */
@@ -1982,6 +1985,209 @@ static void test_names_never_overlap(void)
     canvas_free(&both);
     canvas_free(&alone_a);
     canvas_free(&alone_b);
+    sim_free(&s);
+}
+
+/* Makes the animal in this slot a child of parents a and b. */
+static void set_parents(Sim *s, int slot, uint32_t a, uint32_t b)
+{
+    LifeTally *t = &s->pool.items[slot].tally;
+    t->flags &= (uint8_t)~TALLY_FOUNDER;
+    t->parents[0] = a;
+    t->parents[1] = b;
+}
+
+/* While an animal is followed its parents, brothers and sisters (a dead
+ * parent's too), young and the rest of its family line are named, each kind in
+ * a colour of its own; a stranger is not, nor anybody with nobody followed, at
+ * Far, or on another level than the one shown. */
+static void test_names_of_the_family(void)
+{
+    enum { PARENT, HALF, YOUNG, LINE, STRANGER, KINDS };
+    uint32_t colour[KINDS] = {0};
+    const uint32_t magenta = canvas_rgb(255, 0, 255);
+    for (int kind = 0; kind < KINDS; kind++) {
+        Sim s;
+        make_empty_sim(&s, 64, 64);
+        int f = place_body(&s, 32, 32, 6.0f);
+        int other = place_body(&s, 26, 32, 6.0f);
+        uint32_t fid = s.pool.items[f].id, oid = s.pool.items[other].id;
+        const uint32_t dead = 900, x = 901, y = 902;
+        s.pool.items[f].lineage = 7;
+        s.pool.items[other].lineage = kind == LINE ? 7 : 8;
+        set_parents(&s, f, kind == PARENT ? oid : dead, x);
+        if (kind == HALF) {
+            set_parents(&s, other, y, dead);
+        } else if (kind == YOUNG) {
+            set_parents(&s, other, fid, y);
+        }
+        const Creature *cf = &s.pool.items[f];
+        Camera cam;
+        camera_init(&cam, 64, 64, VIEW_W, VIEW_H);
+        camera_centre_on(&cam, 32.5f, 32.5f);
+        CHECK(name_pixels(&s, &cam, NULL, NULL) == 0);
+        Canvas with, alone;
+        int count = names_on(&s, &cam, cf, NULL, &with);
+        s.pool.items[other].alive = false;
+        int count_alone = names_on(&s, &cam, cf, NULL, &alone);
+        s.pool.items[other].alive = true;
+        CHECK(count_alone > 0);
+        CHECK((count > count_alone) == (kind != STRANGER));
+        /* The followed one's own name is the same with family beside it. The
+         * other's first pixel is its box, and the first unlike it its text. */
+        int moved = 0;
+        uint32_t box = magenta;
+        for (int i = 0; i < with.w * with.h; i++) {
+            if (alone.px[i] != magenta) {
+                moved += with.px[i] != alone.px[i];
+            } else if (with.px[i] != magenta) {
+                if (box == magenta) {
+                    box = with.px[i];
+                } else if (with.px[i] != box && colour[kind] == 0) {
+                    colour[kind] = with.px[i];
+                }
+            }
+        }
+        CHECK(moved == 0);
+        canvas_free(&with);
+        canvas_free(&alone);
+        /* A land family is left out of the underwater level and the sky. */
+        cam.level = LEVEL_UNDERWATER;
+        CHECK(name_pixels(&s, &cam, cf, NULL) == count_alone);
+        cam.level = LEVEL_SKY;
+        CHECK(name_pixels(&s, &cam, cf, NULL) == count_alone);
+        cam.level = LEVEL_SURFACE;
+        cam.zoom = CAMERA_FAR;
+        CHECK(name_pixels(&s, &cam, cf, NULL) == 0);
+        sim_free(&s);
+    }
+    CHECK(colour[STRANGER] == 0);
+    for (int a = 0; a < STRANGER; a++) {
+        CHECK(colour[a] != 0);
+        for (int b = 0; b < a; b++) {
+            CHECK(colour[a] != colour[b]);
+        }
+    }
+}
+
+/* The pixels an animal's name covers: a box of its own width. */
+static int name_area(uint32_t id)
+{
+    char name[16];
+    name_from_id(id, name, sizeof(name));
+    return (text_width(name) + 2) * TEXT_H;
+}
+
+/* How many names stand on a magenta canvas, or -1 when two touch or overlap,
+ * or one is cut: names keep a pixel apart, so every patch of changed pixels
+ * must be a whole box one name tall and as wide as somebody's name. Wipes
+ * the canvas on the way. */
+static int count_boxes(Canvas *c, const Sim *s)
+{
+    const uint32_t magenta = canvas_rgb(255, 0, 255);
+    int boxes = 0;
+    for (int i = 0; i < c->w * c->h; i++) {
+        if (c->px[i] == magenta) {
+            continue;
+        }
+        int x = i % c->w, y = i / c->w, w = 0;
+        while (x + w < c->w && c->px[i + w] != magenta) {
+            w++;
+        }
+        bool known = false;
+        for (int k = 0; k < s->pool.capacity && !known; k++) {
+            known = s->pool.items[k].alive && name_area(s->pool.items[k].id) == w * TEXT_H;
+        }
+        if (!known || y + TEXT_H > c->h) {
+            return -1;
+        }
+        for (int row = 0; row <= TEXT_H && y + row < c->h; row++) {
+            for (int col = -1; col <= w; col++) {
+                if (x + col < 0 || x + col >= c->w) {
+                    continue;
+                }
+                uint32_t *px = &c->px[(y + row) * c->w + x + col];
+                bool inside = row < TEXT_H && col >= 0 && col < w;
+                if ((*px != magenta) != inside) {
+                    return -1;
+                }
+                if (inside) {
+                    *px = magenta;
+                }
+            }
+        }
+        boxes++;
+    }
+    return boxes;
+}
+
+/* A big line round the followed animal, on a grid of 13 by 5 with it in the
+ * middle: with room for all, SCENE_FAMILY_NAMES are named and the four
+ * furthest, the corners, are not, though the pool holds them first. Were the
+ * corners its young, they would be named before the rest of the line. Packed
+ * together there is room for few, and still no two names overlap. */
+static void test_family_names_cap_and_room(void)
+{
+    enum { COLS = 13, ROWS = 5, OTHERS = COLS * ROWS - 1, CORNERS = 4,
+           WIDE_W = 1600, WIDE_H = 900 };
+    CHECK(OTHERS - CORNERS == SCENE_FAMILY_NAMES);
+    const int corner_x[CORNERS] = {-6, 6, -6, 6}, corner_y[CORNERS] = {-2, -2, 2, 2};
+    Sim s;
+    make_empty_sim(&s, 128, 64);
+    int slots[OTHERS], n = 0;
+    for (int k = 0; k < CORNERS; k++) {
+        slots[n++] = place_body(&s, 64 + corner_x[k] * 7, 32 + corner_y[k] * 8, 0.0f);
+    }
+    int f = place_body(&s, 64, 32, 0.0f);
+    for (int gy = -2; gy <= 2; gy++) {
+        for (int gx = -6; gx <= 6; gx++) {
+            bool corner = abs(gx) == 6 && abs(gy) == 2;
+            if (!corner && (gx != 0 || gy != 0)) {
+                slots[n++] = place_body(&s, 64 + gx * 7, 32 + gy * 8, 0.0f);
+            }
+        }
+    }
+    CHECK(n == OTHERS);
+    int all = 0, corners = 0;
+    const Creature *cf = &s.pool.items[f];
+    s.pool.items[f].lineage = 7;
+    for (int i = 0; i < OTHERS; i++) {
+        s.pool.items[slots[i]].lineage = 7;
+        int area = name_area(s.pool.items[slots[i]].id);
+        all += area;
+        corners += i < CORNERS ? area : 0;
+    }
+    Camera cam;
+    camera_init(&cam, 128, 64, WIDE_W, WIDE_H);
+    camera_centre_on(&cam, 64.5f, 32.5f);
+    Canvas c;
+    CHECK(names_on(&s, &cam, cf, NULL, &c) == name_area(cf->id) + all - corners);
+    CHECK(count_boxes(&c, &s) == 1 + SCENE_FAMILY_NAMES);
+    canvas_free(&c);
+    CHECK(name_pixels(&s, &cam, NULL, NULL) == 0);
+
+    /* With the corners its young: they, and the nearest of the rest. */
+    int without = 0;
+    for (int k = 0; k < CORNERS; k++) {
+        set_parents(&s, slots[k], cf->id, 900);
+    }
+    for (int i = CORNERS; i < OTHERS; i++) {
+        const Creature *o = &s.pool.items[slots[i]];
+        /* The next furthest: (6, 1) and its mirrors, 42 cells across. */
+        without += abs(o->x - 64) == 42 && abs(o->y - 32) == 8 ? name_area(o->id) : 0;
+    }
+    CHECK(name_pixels(&s, &cam, cf, NULL) == name_area(cf->id) + all - without);
+
+    /* A knot: every other cell of a square, so a name's width holds
+     * several bodies. */
+    for (int i = 0; i < OTHERS; i++) {
+        s.pool.items[slots[i]].x = 57 + i % 8 * 2;
+        s.pool.items[slots[i]].y = 25 + i / 8 * 2;
+    }
+    names_on(&s, &cam, cf, NULL, &c);
+    int boxes = count_boxes(&c, &s);
+    CHECK(boxes > 2 && boxes < SCENE_FAMILY_NAMES);
+    canvas_free(&c);
     sim_free(&s);
 }
 
@@ -3317,6 +3523,8 @@ int main(void)
     test_drawing_large_leaves_fingerprint_equal();
     test_names_only_followed_and_story();
     test_names_never_overlap();
+    test_names_of_the_family();
+    test_family_names_cap_and_room();
     test_water_meets_across_the_wrap();
     test_bare_in_autumn();
     test_withering_tree_turns_straw();
