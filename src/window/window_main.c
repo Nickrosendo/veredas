@@ -2354,10 +2354,27 @@ static int notice_box(const App *a, int *x, int *y, int *w, int *h)
     return rows;
 }
 
+/* Whether the animal with this id is alive in both worlds and is one animal,
+ * not two. The branches go on counting ids from the same number, so once they
+ * part, two animals born after the split can share an id. What never changes in
+ * a life tells them apart: its family, its parents and the tick it was born. */
+static bool same_in_both(const Sim *a, const Sim *b, uint32_t id)
+{
+    int slot_a = life_find_slot(a, id), slot_b = life_find_slot(b, id);
+    if (slot_a < 0 || slot_b < 0) {
+        return false;
+    }
+    const Creature *x = &a->pool.items[slot_a], *y = &b->pool.items[slot_b];
+    return x->lineage == y->lineage &&
+           x->tally.parents[0] == y->tally.parents[0] &&
+           x->tally.parents[1] == y->tally.parents[1] &&
+           a->tick - x->age == b->tick - y->age;
+}
+
 /* Puts the other branch on screen. What the window remembers about the old
  * world's bodies and families is about different creatures now, so it starts
- * again, as for a new world; the camera keeps following the same id, which in
- * a branch is the same creature, if it is alive on this side too. */
+ * again, as for a new world; the camera keeps following the same animal, if it
+ * is alive on this side too, and lets go when its id is a stranger's here. */
 static void switch_branch(App *a)
 {
     if (!a->branches.split) {
@@ -2371,7 +2388,9 @@ static void switch_branch(App *a)
     world_changed(a, true); /* the other world is the one shown now */
     scene_reset(&a->scene);
     family_reset(&a->families);
-    if (a->inspect.following && inspect_creature(&a->inspect, screen_world(a)) == NULL) {
+    /* The world just left is the other branch now. */
+    if (a->inspect.following &&
+        !same_in_both(screen_world(a), &a->branches.other, a->inspect.id)) {
         release_follow(a);
     }
     a->fall_watching = false;
