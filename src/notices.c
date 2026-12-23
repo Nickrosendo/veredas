@@ -7,6 +7,7 @@
 #include "chronicle.h"
 #include "creature.h" /* creature_size */
 #include "genome.h"
+#include "grudge.h" /* GRUDGE_FATHER */
 #include "kind.h"     /* KIND_PLURAL */
 #include "lifepage.h" /* life_find_slot */
 #include "tactics.h"
@@ -705,6 +706,52 @@ static void check_kinds(Notices *n, const Sim *s)
     n->kinds_next_id = s->pool.next_id;
 }
 
+/* ---- a parent avenged (grudge.h) ---- */
+
+static bool watched(const Notices *n, const Sim *s, uint32_t id)
+{
+    if (s->pool.followed == id) {
+        return true;
+    }
+    for (int i = 0; i < n->starred_count; i++) {
+        if (n->starred[i] == id) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* The parents avenged since the last check, oldest first, as check_hunts. */
+static void check_avenges(Notices *n, const Sim *s)
+{
+    const Pool *p = &s->pool;
+    if (p->avenges_total < n->avenges_seen) {
+        n->avenges_seen = p->avenges_total;
+    }
+    uint32_t fresh = p->avenges_total - n->avenges_seen;
+    if (fresh > AVENGES_KEPT) {
+        fresh = AVENGES_KEPT;
+    }
+    for (uint32_t k = fresh; k > 0 && n->started; k--) {
+        const AvengeNote *e = &p->avenges[(p->avenges_total - k) % AVENGES_KEPT];
+        uint32_t when = (uint32_t)e->tick;
+        if (!watched(n, s, e->avenger)) {
+            if (n->avenge_told && when - n->avenge_last < NOTICE_AVENGE_GAP) {
+                continue;
+            }
+            n->avenge_told = true;
+            n->avenge_last = when;
+        }
+        char avenger[16], killer[16], text[NOTICE_TEXT];
+        name_from_id(e->avenger, avenger, sizeof(avenger));
+        name_from_id(e->killer, killer, sizeof(killer));
+        snprintf(text, sizeof(text), "%s avenged its %s, killed by %s", avenger,
+                 e->parent == GRUDGE_FATHER ? "father" : "mother", killer);
+        notices_add(n, s->tick, e->avenger, text);
+    }
+    n->avenges_seen = p->avenges_total;
+}
+
 void notices_check(Notices *n, const Sim *s)
 {
     if (n->started && s->stats.tick == n->last_sample) {
@@ -722,5 +769,6 @@ void notices_check(Notices *n, const Sim *s)
     check_hunts(n, s);
     check_fish(n, s);
     check_kinds(n, s);
+    check_avenges(n, s);
     n->started = true;
 }

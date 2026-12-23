@@ -1,5 +1,7 @@
 #include "test.h"
 
+#include <string.h>
+
 #include "death_card.h"
 #include "text.h"
 
@@ -143,6 +145,34 @@ static void test_killer(DeathCardSize size, int view_w)
     canvas_free(&canvas);
 }
 
+/* The line on who will remember changes the picture on both cards, and neither
+ * the card's height nor its buttons: none of it for an empty line. */
+static void test_grudge_line(DeathCardSize size, int view_w)
+{
+    Canvas canvas[3];
+    StoryWatchDraw watch = {.kind = STORY_WATCH_DEATH, .status = "Then time goes on",
+                            .killer = {.present = true, .id = 9}};
+    const char *lines[3] = {NULL, "", "Its 2 young will remember Baedalous"};
+    int w = death_card_width(view_w), h = death_card_height(size, true);
+    size_t bytes = 0;
+    for (int i = 0; i < 3; i++) {
+        CHECK(canvas_init(&canvas[i], view_w, 300));
+        Ui ui;
+        ui_init(&ui);
+        DeathCard card = {.watch = &watch, .name = "Nousoumu", .how = "was killed by Baedalous",
+                          .life = "hare, 1.2 y, 2 young", .grudge = lines[i]};
+        death_card_draw(&ui, NULL, &canvas[i], NULL, 8, 20, w, size, &card);
+        ui_end(&ui);
+        check_inside(&ui, 8, 20, w, h);
+        bytes = (size_t)canvas[i].w * (size_t)canvas[i].h * sizeof(canvas[i].px[0]);
+    }
+    CHECK(memcmp(canvas[0].px, canvas[1].px, bytes) == 0);
+    CHECK(memcmp(canvas[0].px, canvas[2].px, bytes) != 0);
+    for (int i = 0; i < 3; i++) {
+        canvas_free(&canvas[i]);
+    }
+}
+
 int main(void)
 {
     /* The full card is the larger; the compact one fits a 480 by 270
@@ -156,5 +186,7 @@ int main(void)
     test_choices(DEATH_CARD_COMPACT, 1760);
     test_killer(DEATH_CARD_FULL, 1760);
     test_killer(DEATH_CARD_COMPACT, 328);
+    test_grudge_line(DEATH_CARD_FULL, 640);
+    test_grudge_line(DEATH_CARD_COMPACT, 480);
     TEST_SUMMARY();
 }

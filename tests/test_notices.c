@@ -5,6 +5,7 @@
 #include "actions.h"
 #include "genome.h"
 #include "creature.h" /* creature_size */
+#include "grudge.h"
 #include "notices.h"
 #include "settings.h"
 #include "sim.h"
@@ -507,6 +508,47 @@ static void test_fish_family_notice_once(void)
     sim_free(&s);
 }
 
+/* A parent avenged: the first is told, others at most one a year, one the
+ * player follows or stars always, and never one from before the first check. */
+static void test_avenged_notice(void)
+{
+    Sim s;
+    Notices n;
+    started(&s, &n);
+    Pool *p = &s.pool;
+#define FAKE_AVENGE(who, tick_) \
+    (p->avenges[p->avenges_total++ % AVENGES_KEPT] = (AvengeNote){ \
+         .tick = (tick_), .avenger = (who), .killer = 9, .parent = GRUDGE_FATHER})
+    uint32_t before = n.total;
+    FAKE_AVENGE(5, s.tick);
+    notices_check(&n, &s);
+    CHECK(n.total == before + 1 && newest_has(&n, "avenged its father, killed by"));
+    CHECK(notices_newest(&n)->creature == 5);
+    next_sample(&s);
+    FAKE_AVENGE(6, s.tick);
+    notices_check(&n, &s);
+    CHECK(n.total == before + 1); /* too soon */
+    next_sample(&s);
+    p->followed = 7;
+    n.starred[0] = 8;
+    n.starred_count = 1;
+    FAKE_AVENGE(7, s.tick);
+    FAKE_AVENGE(8, s.tick);
+    notices_check(&n, &s);
+    CHECK(n.total == before + 3);
+    s.tick += NOTICE_AVENGE_GAP;
+    next_sample(&s);
+    FAKE_AVENGE(6, s.tick);
+    notices_check(&n, &s);
+    CHECK(n.total == before + 4);
+    notices_reset(&n);
+    next_sample(&s);
+    notices_check(&n, &s);
+    CHECK(n.total == 0);
+#undef FAKE_AVENGE
+    sim_free(&s);
+}
+
 int main(void)
 {
     test_hunt_notice_dive();
@@ -524,5 +566,6 @@ int main(void)
     test_given_trait_spread_and_gone();
     test_checking_changes_nothing();
     test_ring_keeps_newest();
+    test_avenged_notice();
     TEST_SUMMARY();
 }

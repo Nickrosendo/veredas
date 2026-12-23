@@ -37,6 +37,8 @@ enum {
                        * lineage; value: tactics_pack's tactic and two counts */
     LIFE_SCATTERED,   /* a group scattered from an attack, it the most scared of
                        * them; other: the attacker; value: how many (alarm.h) */
+    LIFE_AVENGED,     /* killed the animal that killed its parent; other: that
+                       * animal; value: a GRUDGE_ value, which parent (grudge.h) */
     LIFE_COUNT
 };
 

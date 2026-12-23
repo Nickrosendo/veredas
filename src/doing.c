@@ -6,6 +6,7 @@
 
 #include "brain.h"     /* ACT_ */
 #include "chronicle.h" /* name_from_id */
+#include "grudge.h"
 #include "fight.h"     /* territory_warned, territory_warner */
 #include "intent.h"
 #include "years.h"     /* years_season */
@@ -248,6 +249,10 @@ void doing_text(const Sim *s, const Creature *c, char *out, size_t size)
         n = 1;
         goal = (int)intent_classify(s, c, st, n);
     }
+    if (goal != GOAL_SLEEP && c->driven == DRIVEN_NOW) {
+        snprintf(out, size, "driven off by a herd");
+        return;
+    }
     if (goal != GOAL_SLEEP && engaged_text(s, c, idx, out, size)) {
         return;
     }
@@ -318,6 +323,10 @@ void doing_text(const Sim *s, const Creature *c, char *out, size_t size)
             s->pool.items[q].id == c->aim.quarry_id) {
             char name[16];
             name_from_id(s->pool.items[q].id, name, sizeof(name));
+            if (c->aim.grudge == CHARGE_HERD) {
+                snprintf(out, size, "driving off %s with its herd", name);
+                return;
+            }
             snprintf(out, size, c->aim.shared ? "hunting %s with its family" : "hunting %s",
                      name);
             return;
@@ -346,4 +355,46 @@ void doing_text(const Sim *s, const Creature *c, char *out, size_t size)
         break;
     }
     snprintf(out, size, "%s", text);
+}
+
+bool doing_grudge_text(const Sim *s, const Creature *c, char *out, size_t size)
+{
+    out[0] = '\0';
+    const Creature *k = grudge_killer(&s->pool, c);
+    if (k == NULL || (c->aim.kind == AIM_QUARRY && c->aim.grudge != CHARGE_NONE)) {
+        return false; /* going at it, the line on what it does says so */
+    }
+    char name[16];
+    name_from_id(k->id, name, sizeof(name));
+    snprintf(out, size, "remembers %s, its %s's killer", name,
+             c->grudge.held == GRUDGE_FATHER ? "father" : "mother");
+    return true;
+}
+
+int doing_remembering(const Sim *s, uint32_t dead)
+{
+    int n = 0;
+    for (int i = 0; i < s->pool.capacity; i++) {
+        const Creature *c = &s->pool.items[i];
+        if (!c->alive || c->grudge.held == GRUDGE_NONE) {
+            continue;
+        }
+        n += (c->grudge.held == GRUDGE_FATHER ? c->father : c->mother) == dead;
+    }
+    return n;
+}
+
+void doing_remember_text(int young, uint32_t killer, char *out, size_t size)
+{
+    out[0] = '\0';
+    if (young <= 0) {
+        return;
+    }
+    char name[16];
+    name_from_id(killer, name, sizeof(name));
+    if (young == 1) {
+        snprintf(out, size, "Its young one will remember %s", name);
+    } else {
+        snprintf(out, size, "Its %d young will remember %s", young, name);
+    }
 }

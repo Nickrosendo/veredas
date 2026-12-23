@@ -43,6 +43,8 @@ typedef struct {
     const char *name; /* the dead animal's name */
     const char *how;  /* "died of hunger", "was killed by Lomi" */
     const char *life; /* "gazelle, 7.9 y, 3 young"; "" for nothing known */
+    /* "Its 2 young will remember Lomi" (doing.h); NULL or "" for no grudge. */
+    const char *grudge;
     /* Its picture: the body kept from its fall, else its family's newest
      * sample (sample with lineage), else none. */
     const Creature *body;

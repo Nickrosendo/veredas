@@ -459,6 +459,15 @@ typedef struct {
  * family (kinship at mate_kin_pass or more), else neither (allowed while the
  * rule fades in, or with it off). PARTNER_UNKNOWN for a birth no longer kept. */
 enum { PARTNER_UNKNOWN, PARTNER_SAME, PARTNER_FAMILY, PARTNER_OTHER };
+/* An animal that killed its parent's killer (grudge.h), for the notices: who,
+ * whom, and for which parent (a GRUDGE_ value). */
+typedef struct {
+    uint64_t tick;
+    uint32_t avenger, killer;
+    uint8_t parent;
+} AvengeNote;
+#define AVENGES_KEPT 8
+
 /* One birth: the child and its two parents, by id, and how the parents stood
  * (a PARTNER_ value). */
 typedef struct {
@@ -549,6 +558,9 @@ typedef struct {
      * nor hashed; a loaded world starts it empty. */
     HuntNote hunts[HUNTS_KEPT];
     uint32_t hunts_total;
+    /* The newest parents avenged, a ring like hunts, kept the same way. */
+    AvengeNote avenges[AVENGES_KEPT];
+    uint32_t avenges_total;
     /* The newest births, for the life page's young by partner: a ring like
      * hunts, the newest at births[(births_total - 1) % BIRTHS_KEPT], in birth
      * order, so the children's ids rise along it (pool_birth). Read by no

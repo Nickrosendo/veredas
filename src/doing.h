@@ -11,6 +11,7 @@
 #ifndef VEREDAS_DOING_H
 #define VEREDAS_DOING_H
 
+#include <stdbool.h>
 #include <stddef.h>
 
 #include "creature.h"
@@ -32,5 +33,15 @@
  * first tick) the tick alone decides, and moving with no reason it can tell
  * is "on the move": one step cannot tell wandering from travelling. */
 void doing_text(const Sim *s, const Creature *c, char *out, size_t size);
+
+/* What a grudge says of c on its card while it is not going at the killer:
+ * "remembers Baedalous, its mother's killer". False, and out empty, when it
+ * holds none. */
+bool doing_grudge_text(const Sim *s, const Creature *c, char *out, size_t size);
+/* How many living animals hold a grudge for the dead animal with this id. */
+int doing_remembering(const Sim *s, uint32_t dead);
+/* The death card's line for them: "Its 2 young will remember Baedalous", after
+ * the killer's id. Empty for none. */
+void doing_remember_text(int young, uint32_t killer, char *out, size_t size);
 
 #endif

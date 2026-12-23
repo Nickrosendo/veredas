@@ -4,6 +4,7 @@
 #include <stdlib.h> /* abs */
 
 #include "alarm.h"
+#include "chronicle.h"
 #include "fight.h"
 #include "genome.h"
 
@@ -35,6 +36,22 @@ static uint8_t parent_of(const Creature *o, uint32_t id)
     return o->mother == id ? GRUDGE_MOTHER : o->father == id ? GRUDGE_FATHER : GRUDGE_NONE;
 }
 
+/* The creature in slot avenger has killed c, its parent's killer: into its
+ * story and the pool's ring for the notices. Changes no rule. */
+static void note_avenged(Pool *p, int avenger, const Creature *c, uint8_t parent)
+{
+    Creature *a = &p->items[avenger];
+    p->grudges_avenged++;
+    p->avenges[p->avenges_total % AVENGES_KEPT] =
+        (AvengeNote){.tick = p->now, .avenger = a->id, .killer = c->id, .parent = parent};
+    p->avenges_total++;
+    if (p->chronicle != NULL) {
+        chronicle_note(p->chronicle, a,
+                       (LifeEvent){.tick = p->now, .kind = LIFE_AVENGED,
+                                   .other_id = c->id, .value = parent});
+    }
+}
+
 int grudge_on_death(Pool *p, const Creature *c, bool killed, const Settings *s)
 {
     if (!s->grudges) {
@@ -43,7 +60,8 @@ int grudge_on_death(Pool *p, const Creature *c, bool killed, const Settings *s)
     bool by_known = killed && c->hits_taken > 0;
     uint32_t by = by_known ? c->recent_hits[(c->hits_taken - 1) % HITS_KEPT].by : 0;
     int killer = -1;
-    bool avenged = false;
+    int avenger = -1;
+    uint8_t avenged = GRUDGE_NONE;
     for (int i = 0; i < p->capacity; i++) {
         Creature *o = &p->items[i];
         if (!o->alive || o == c) {
@@ -53,14 +71,17 @@ int grudge_on_death(Pool *p, const Creature *c, bool killed, const Settings *s)
             /* At 0 health it is dying in this same tick: nobody is left to
              * hold a grudge against. */
             killer = o->health > 0.0f ? i : -1;
-            avenged = o->grudge.held != GRUDGE_NONE && o->grudge.against == c->id;
+            avenger = i;
+            avenged = o->grudge.against == c->id ? o->grudge.held : GRUDGE_NONE;
         }
         if (o->grudge.held != GRUDGE_NONE && o->grudge.against == c->id) {
             o->grudge = (Grudge){0};
         }
     }
-    p->grudges_avenged += avenged; /* a measure, read by no rule */
-    if (killer < 0 || (avenged && !s->grudge_feud)) {
+    if (avenged != GRUDGE_NONE) {
+        note_avenged(p, avenger, c, avenged);
+    }
+    if (killer < 0 || (avenged != GRUDGE_NONE && !s->grudge_feud)) {
         return 0;
     }
     int taken = 0;

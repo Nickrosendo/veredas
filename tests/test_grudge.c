@@ -193,6 +193,8 @@ static void test_feud(void)
         CHECK(kill_by(&sim, m, k) == 1);
         CHECK(kill_by(&sim, k, a) == feud);
         CHECK(sim.pool.grudges_avenged == 1);
+        CHECK(sim.pool.avenges_total == 1 && sim.pool.avenges[0].parent == GRUDGE_MOTHER);
+        CHECK(sim.pool.avenges[0].avenger == sim.pool.items[a].id);
         CHECK(sim.pool.items[a].grudge.held == GRUDGE_NONE);
         CHECK((sim.pool.items[young].grudge.held == GRUDGE_MOTHER) == (feud == 1));
         sim_free(&sim);

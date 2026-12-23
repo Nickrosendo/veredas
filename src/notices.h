@@ -78,6 +78,12 @@ enum { NOTICE_GENES = 9 };
  * ticks a year); the first of a world always shows. */
 #define NOTICE_KIND_GAP 600u
 
+/* At most one notice in this many ticks of an animal that killed its parent's
+ * killer; one the player follows or stars is always told. */
+#define NOTICE_AVENGE_GAP 600u
+/* The most starred animals kept: as many as the favourites hold (watch.h). */
+#define NOTICE_STARRED 32
+
 /* One family's kind seen alive at the last check. flags: KIND_ bits. */
 typedef struct {
     uint32_t lineage;
@@ -157,6 +163,15 @@ typedef struct {
     uint32_t kinds_next_id;
     uint32_t kind_last;
     bool kind_told;
+    /* Parents avenged (the pool's ring, grudge.h): how many the last check had
+     * seen, and the tick of the last told of an animal neither followed nor
+     * starred, meaningful once avenge_told is set. starred is the window's: the
+     * animals it stars, set before each check. */
+    uint32_t avenges_seen;
+    uint32_t avenge_last;
+    bool avenge_told;
+    uint32_t starred[NOTICE_STARRED];
+    int starred_count;
 } Notices;
 
 /* Empty, as for a new world: the next check tells nothing. */
