@@ -59,8 +59,9 @@ int death_card_width(int view_w);
 /* Its height at that size, in pixels, with or without the killer's row. */
 int death_card_height(DeathCardSize size, bool killer);
 /* Draws the card with its top left corner at (x, y), w wide and
- * death_card_height(size, watch->killer.present) tall, and adds its buttons to ui, with the whole
- * card a UI_KEY_BLOCK hit under them so no click goes through to the map.
+ * death_card_height(size, watch->killer.present) tall, and adds its buttons to
+ * ui, with the whole card a UI_KEY_BLOCK hit under them so no click goes
+ * through to the map.
  * sc and s may be NULL (a test): no pictures then. */
 void death_card_draw(Ui *ui, Scene *sc, Canvas *c, const Sim *s, int x, int y, int w,
                      DeathCardSize size, const DeathCard *card);

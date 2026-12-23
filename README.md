@@ -124,7 +124,8 @@ When an animal you chose dies, any fall plays before the death decision. Enter
 follows its oldest living child in one step. Children can belong to different
 families. If none are alive, the card can offer a named member of the parent’s
 family. When another animal killed it and is still alive, the card also offers
-the killer, by name: `a` follows it, to see what becomes of it. Space sets what time does then: it goes on, or waits for you.
+the killer, by name: `a` follows it, to see what becomes of it. Space sets what
+time does then: it goes on, or waits for you.
 An automatic camera pick leaves a Story link while the camera keeps watching.
 
 ### Sandbox

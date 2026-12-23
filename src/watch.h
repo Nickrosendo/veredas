@@ -91,9 +91,9 @@ typedef struct {
 
 /*
  * Whoever killed the animal of a pending death, as the death card offers it:
- * alive when the death was told. born pins the animal as well as its id does
- * the number: an id is never given twice in one world, but two branches of a
- * split world give the same new ids to different animals.
+ * alive when the death was told. The birth tick is kept beside the id: an id
+ * is never given twice in one world, but the two branches of a split world
+ * give the same new ids to different animals.
  */
 typedef struct {
     bool present;
