@@ -89,6 +89,25 @@ typedef struct {
     WatchDeadBody body;
 } WatchPendingDeath;
 
+/*
+ * Whoever killed the animal of a pending death, as the death card offers it:
+ * alive when the death was told. The birth tick is kept beside the id: an id
+ * is never given twice in one world, but the two branches of a split world
+ * give the same new ids to different animals.
+ */
+typedef struct {
+    bool present;
+    uint32_t id, born; /* born: LifeTally.born */
+} WatchKiller;
+
+/* The killer of a death with this cause and this last hitter, when it was a
+ * kill and its killer lives in s; else not present. by 0 means nobody, as in
+ * FallNote and the chronicle's words, though founder 0 is an animal too. */
+WatchKiller watch_killer(const Sim *s, DeathCause cause, uint32_t by);
+/* Its slot in s's pool while it lives, or -1. Ask again at each draw and
+ * before following: a slot is free for the next birth as soon as it dies. */
+int watch_killer_slot(const Sim *s, WatchKiller killer);
+
 typedef enum {
     WATCH_DOCUMENTARY,
     WATCH_SANDBOX

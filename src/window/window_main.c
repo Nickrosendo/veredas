@@ -373,6 +373,8 @@ typedef struct {
      * not in the pool's ring, nor in the save), its family's sample stands
      * in. */
     Creature death_body;
+    /* Whoever killed it, when that animal lived as the death was told. */
+    WatchKiller death_killer;
     int death_spot_level;
     /* When the death card first showed, on the window's clock (last_ms), for
      * its short entrance; death_card_up while it shows. */
@@ -726,6 +728,7 @@ static void close_children(App *a)
 static void clear_death(App *a)
 {
     a->death = (WatchPendingDeath){0};
+    a->death_killer = (WatchKiller){0};
     a->death_card_up = false;
     close_children(a);
 }
@@ -1790,6 +1793,10 @@ static void note_death(App *a, WatchSelection subject, const WatchDeadBody *save
         a->death_body = watch_dead_creature(body, subject.animal.id);
         a->death_spot_level = levels_home(&a->death_body);
     }
+    /* From the same source as the caption below, so both name one animal. */
+    a->death_killer = known ? watch_killer(s, (DeathCause)event.value, event.other_id)
+                      : body->kept ? watch_killer(s, body->cause, body->by)
+                                   : (WatchKiller){0};
     if (known) {
         chronicle_caption(&event, name, a->death_caption, sizeof(a->death_caption));
     } else if (body->kept) {
@@ -1810,6 +1817,9 @@ static WatchAnimalId shown_target(const App *a, int key)
     if (key == UI_KEY_WATCH_FAMILY && a->shown_watch.family.state == WATCH_LIVING) {
         return (WatchAnimalId){.present = true, .id = a->shown_watch.family.target_id};
     }
+    if (key == UI_KEY_WATCH_KILLER && a->shown_watch.killer.present) {
+        return (WatchAnimalId){.present = true, .id = a->shown_watch.killer.id};
+    }
     int row = key - UI_KEY_WATCH_CHILD_FIRST;
     if (row < 0 || row >= a->shown_watch.children.count ||
         (a->shown_watch.kind != STORY_WATCH_LIST &&
@@ -1824,6 +1834,11 @@ static void child_stale(App *a, bool missing)
     a->child_rows_cached = 0;
     say(a, missing ? "That child is no longer available. Choose again"
                    : "Those children changed. Choose again", 2 * NOTICE_FRAMES);
+}
+
+static void killer_stale(App *a)
+{
+    say(a, "The killer is no longer alive. Choose again", 2 * NOTICE_FRAMES);
 }
 
 static bool watch_action(App *a, int key)
@@ -1859,6 +1874,18 @@ static bool watch_action(App *a, int key)
                 a->child_rows_cached = 0;
                 say(a, "That family member is no longer available. Choose again",
                     2 * NOTICE_FRAMES);
+            }
+        }
+        return true;
+    case UI_KEY_WATCH_KILLER:
+        if (shown->kind == STORY_WATCH_DEATH && shown->killer.present) {
+            /* Looked for again: it may have died since the card was drawn. */
+            int slot = watch_killer_slot(screen_world(a), shown->killer);
+            if (slot >= 0) {
+                close_story(a);
+                player_select(a, slot, true);
+            } else {
+                killer_stale(a);
             }
         }
         return true;
@@ -1904,6 +1931,8 @@ static bool watch_key(App *a, int key)
     case 'y': case 'Y':
         return watch_action(a, kind == STORY_WATCH_LIST ? UI_KEY_WATCH_BACK
                                                        : UI_KEY_WATCH_CHILDREN);
+    case 'a': case 'A': /* the attacker */
+        return kind == STORY_WATCH_DEATH && watch_action(a, UI_KEY_WATCH_KILLER);
     case '\r':
         if (kind == STORY_WATCH_DEATH && a->shown_watch.family.state == WATCH_LIVING) {
             return watch_action(a, UI_KEY_WATCH_FAMILY);
@@ -2469,7 +2498,7 @@ static bool screen_key(const App *a, int key)
     case ',': case '<': case KEY_PAGE_UP: case '.': case '>': case KEY_PAGE_DOWN:
     case KEY_LEFT: case KEY_RIGHT: case KEY_UP: case KEY_DOWN:
     case 'l': case 'L': case 'j': case 'e': case 'E':
-    case 'y': case 'Y': case '\r':
+    case 'y': case 'Y': case 'a': case 'A': case '\r':
     case '/': case '?': case 'h': case 'H':
     case 'f': case 'F': case KEY_ESCAPE:
     /* The favourites are the window's, never the world's. */
@@ -2976,6 +3005,8 @@ static void handle_event(App *a, const Event *e)
             if (down_key == UI_KEY_WATCH_FAMILY) {
                 a->child_rows_cached = 0;
                 say(a, "The family choice changed. Choose again", 2 * NOTICE_FRAMES);
+            } else if (down_key == UI_KEY_WATCH_KILLER) {
+                killer_stale(a);
             } else {
                 child_stale(a, life_child_slot(screen_world(a), a->pressed_parent.id,
                                                a->pressed_child.id) < 0);
@@ -3443,25 +3474,26 @@ static void draw_death_card(App *a, const StoryWatchDraw *watch)
     int clear_above = spot ? sy - (3 * ppc > 40 ? 3 * ppc : 40) - 6 : bottom;
     int clear_below = spot ? sy + ppc / 2 + 10 : bottom;
     DeathCardSize size = DEATH_CARD_FULL;
-    int h = death_card_height(size);
+    bool killer = watch->killer.present;
+    int h = death_card_height(size, killer);
     int y;
     if (!spot) {
         /* Nowhere to keep clear: a fifth of the way down, as high as it fits. */
         y = l->view_y + l->view_h / 5;
         if (y + h > bottom) {
             size = DEATH_CARD_COMPACT;
-            h = death_card_height(size);
+            h = death_card_height(size, killer);
             y = top;
         }
     } else if (clear_above - h >= top) {
         y = clear_above - h;
-    } else if (clear_above - death_card_height(DEATH_CARD_COMPACT) >= top) {
+    } else if (clear_above - death_card_height(DEATH_CARD_COMPACT, killer) >= top) {
         size = DEATH_CARD_COMPACT;
-        h = death_card_height(size);
+        h = death_card_height(size, killer);
         y = clear_above - h;
     } else {
         size = DEATH_CARD_COMPACT;
-        h = death_card_height(size);
+        h = death_card_height(size, killer);
         y = clear_below + h <= bottom ? clear_below : top;
     }
     /* Never above the top of the view, nor too far down it: near the middle. */
@@ -3566,6 +3598,9 @@ static void draw_watch(App *a)
     }
     if (watch.kind == STORY_WATCH_DEATH) {
         watch.family = a->family_cache;
+        if (watch_killer_slot(screen_world(a), a->death_killer) >= 0) {
+            watch.killer = a->death_killer;
+        }
     }
     if (watch.kind == STORY_WATCH_CHILDREN && a->page.known) {
         watch.stars = true;

@@ -9,6 +9,13 @@
 
 enum { PAD = 4, ROW = UI_BUTTON_H + 2, HEADER = 2 * TEXT_H + PAD };
 
+void story_watch_killer_words(uint32_t killer, char *word, size_t len)
+{
+    char name[16];
+    name_from_id(killer, name, sizeof(name));
+    snprintf(word, len, "Follow %s (the killer)", name);
+}
+
 int story_watch_rows(int height)
 {
     int rows = (height - HEADER - ROW - PAD) / ROW;
@@ -24,7 +31,7 @@ int story_watch_height(const StoryWatchDraw *watch, int available)
         h = ROW + 2 * PAD;
         break;
     case STORY_WATCH_DEATH:
-        h = HEADER + 2 * ROW + PAD;
+        h = HEADER + (watch->killer.present ? 3 : 2) * ROW + PAD;
         break;
     case STORY_WATCH_LIST:
         h = HEADER + (watch->children.count + 1) * ROW + PAD;
@@ -119,8 +126,13 @@ void story_watch_draw(Ui *ui, Canvas *c, const Sim *s,
     }
 
     if (watch->kind == STORY_WATCH_DEATH) {
-        bool short_box = h < HEADER + 2 * ROW + PAD;
-        if (h >= TEXT_H + 2 * ROW + PAD) {
+        /* The killer's row between Follow and the bottom one, unless the box
+         * is too short for a third row. */
+        bool killer = watch->killer.present && h >= TEXT_H + 3 * ROW + PAD;
+        int rows = killer ? 3 : 2;
+        int follow = footer - (rows - 1) * ROW;
+        bool short_box = h < HEADER + rows * ROW + PAD;
+        if (h >= TEXT_H + rows * ROW + PAD) {
             line(c, left, top, width, watch->heading);
         } else {
             ui_close_button_key(ui, c, x, y, w, UI_KEY_WATCH_DISMISS,
@@ -133,7 +145,7 @@ void story_watch_draw(Ui *ui, Canvas *c, const Sim *s,
             char child[16];
             name_from_id(watch->children.children[0].id, child, sizeof(child));
             snprintf(words, sizeof(words), "Follow %s", child);
-            button(ui, c, left, footer - ROW, width - (short_box ? ROW : 0),
+            button(ui, c, left, follow, width - (short_box ? ROW : 0),
                    UI_KEY_WATCH_CHILD_FIRST, words, "follow this child (Enter)", true);
         } else if (watch->family.state == WATCH_LIVING) {
             char member[16], family[16];
@@ -142,10 +154,15 @@ void story_watch_draw(Ui *ui, Canvas *c, const Sim *s,
             char tip[UI_TIP_LEN];
             snprintf(words, sizeof(words), "Follow %s (%s family)", member, family);
             snprintf(tip, sizeof(tip), "follow %s from family (Enter)", member);
-            button(ui, c, left, footer - ROW, width - (short_box ? ROW : 0),
+            button(ui, c, left, follow, width - (short_box ? ROW : 0),
                    UI_KEY_WATCH_FAMILY, words, tip, true);
         } else if (short_box) {
-            line(c, left, footer - ROW + 2, width - ROW, "No living children");
+            line(c, left, follow + 2, width - ROW, "No living children");
+        }
+        if (killer) {
+            story_watch_killer_words(watch->killer.id, words, sizeof(words));
+            button(ui, c, left, footer - ROW, width, UI_KEY_WATCH_KILLER, words,
+                   "follow the killer (a)", false);
         }
         int at = left;
         if (watch->children.living_count > 1) {

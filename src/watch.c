@@ -4,6 +4,8 @@
 
 #include <stdlib.h> /* bsearch, qsort */
 
+#include "lifepage.h" /* life_find_slot */
+
 static bool child_before(WatchChild a, WatchChild b)
 {
     return a.age > b.age || (a.age == b.age && a.id < b.id);
@@ -307,4 +309,25 @@ WatchKin watch_kin(const Creature *c, const Creature *other)
         return WATCH_KIN_SIBLING;
     }
     return c->lineage == other->lineage ? WATCH_KIN_LINE : WATCH_KIN_NONE;
+}
+
+WatchKiller watch_killer(const Sim *s, DeathCause cause, uint32_t by)
+{
+    if (cause != DEATH_WOUNDS || by == 0 || s == NULL || s->pool.items == NULL) {
+        return (WatchKiller){0};
+    }
+    int slot = life_find_slot(s, by);
+    if (slot < 0) {
+        return (WatchKiller){0};
+    }
+    return (WatchKiller){.present = true, .id = by, .born = s->pool.items[slot].tally.born};
+}
+
+int watch_killer_slot(const Sim *s, WatchKiller killer)
+{
+    if (!killer.present || s == NULL || s->pool.items == NULL) {
+        return -1;
+    }
+    int slot = life_find_slot(s, killer.id);
+    return slot >= 0 && s->pool.items[slot].tally.born == killer.born ? slot : -1;
 }

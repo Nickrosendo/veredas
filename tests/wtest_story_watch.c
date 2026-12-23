@@ -70,6 +70,46 @@ static void test_death_card_hits(void)
     canvas_free(&canvas);
 }
 
+/* The small card, under an open Story: the killer has a row of its own,
+ * between Follow and the bottom one; none when the box has no room for it. */
+static void test_killer_row(void)
+{
+    Canvas canvas;
+    if (!canvas_init(&canvas, 460, 140)) {
+        CHECK(false);
+        return;
+    }
+    Ui ui;
+    ui_init(&ui);
+    StoryWatchDraw watch = {
+        .kind = STORY_WATCH_DEATH,
+        .parent = {.present = true, .id = 0},
+        .heading = "The parent was killed by Lomi",
+        .status = "1 living child",
+        .children = {.living_count = 1, .count = 1, .children = {{.id = 6}}},
+        .killer = {.present = true, .id = 9},
+    };
+    int h = story_watch_height(&watch, 132);
+    CHECK(h < 132);
+    story_watch_draw(&ui, &canvas, NULL, 4, 4, STORY_WATCH_WIDTH, h, &watch);
+    ui_end(&ui);
+    int child_y = 0, killer_y = 0, back_y = 0;
+    for (int i = 0; i < ui.n_shown; i++) {
+        const UiHit *hit = &ui.shown[i];
+        CHECK(hit->y >= 4 && hit->y + hit->h <= 4 + h);
+        child_y = hit->key == UI_KEY_WATCH_CHILD_FIRST ? hit->y : child_y;
+        killer_y = hit->key == UI_KEY_WATCH_KILLER ? hit->y : killer_y;
+        back_y = hit->key == UI_KEY_WATCH_DISMISS ? hit->y : back_y;
+    }
+    CHECK(child_y > 0 && killer_y >= child_y + UI_BUTTON_H && back_y >= killer_y + UI_BUTTON_H);
+
+    ui_begin(&ui);
+    story_watch_draw(&ui, &canvas, NULL, 4, 4, STORY_WATCH_WIDTH, 48, &watch);
+    ui_end(&ui);
+    CHECK(has_hit(&ui, UI_KEY_WATCH_CHILD_FIRST) && !has_hit(&ui, UI_KEY_WATCH_KILLER));
+    canvas_free(&canvas);
+}
+
 /* Under a Story, beside Children: the two favourite toggles, whole (their
  * words not cut) in the box's usual width, inside the box. */
 static void test_story_toggles(void)
@@ -118,6 +158,7 @@ int main(void)
     CHECK(story_watch_rows(48) == 1);
     CHECK(story_watch_rows(600) == STORY_CHILD_ROWS);
     test_death_card_hits();
+    test_killer_row();
     test_story_toggles();
     TEST_SUMMARY();
 }
