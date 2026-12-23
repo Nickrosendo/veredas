@@ -119,7 +119,7 @@ page is open (`l`) have their names under them; nobody else is named.
 When an animal you chose dies, any fall plays before the death decision. Enter
 follows its oldest living child in one step. Children can belong to different
 families. If none are alive, the card can offer a named member of the parent’s
-family. Space sets whether the world resumes or stays paused after your choice.
+family. Space sets what time does then: it goes on, or waits for you.
 An automatic camera pick leaves a Story link while the camera keeps watching.
 
 ### Sandbox

@@ -334,6 +334,12 @@ void scene_draw_sample(Scene *sc, Canvas *c, const FamilySample *sample,
 void scene_draw_portrait(Scene *sc, Canvas *c, const Sim *s, const Creature *body,
                          bool still, uint64_t now_ms, int max_scale, int x, int y,
                          int w, int h);
+/* A dead animal lying where it fell, its fall's last picture with the eyes
+ * shut, over everything drawn so far: the death card shows which animal it is
+ * about, whoever has walked onto the place since. Clipped to the view; nothing
+ * at the World zoom, whose bodies are squares. body need not be in the pool. */
+void scene_draw_fallen(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
+                       const Creature *body, int view_x, int view_y);
 /* The same for a family's sample (scene_draw_sample's body), still: the death
  * card's picture when the body itself was not kept (a restored decision). */
 void scene_draw_portrait_sample(Scene *sc, Canvas *c, const FamilySample *sample,

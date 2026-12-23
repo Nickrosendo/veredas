@@ -2554,6 +2554,35 @@ static void draw_fall(Scene *sc, Canvas *c, const Camera *cam, const SceneItem *
     }
 }
 
+void scene_draw_fallen(Scene *sc, Canvas *c, const Camera *cam, const Sim *s,
+                       const Creature *body, int view_x, int view_y)
+{
+    if (camera_sprite_size(cam) == 0) {
+        return;
+    }
+    int ppc = camera_ppc(cam), sx, sy;
+    camera_to_screen(cam, (float)body->x, (float)body->y, &sx, &sy);
+    /* As draw_fall draws it once it lies still. */
+    SpriteBody b = creature_body(body, s, NULL, zoom_base(cam));
+    SpritePalette palette;
+    sprite_palette(&palette, b.species, body->genome.g[GENE_HUE]);
+    BodyDraw d;
+    d.pic = sprite_picture(&sc->sprites, &b, ACTION_FALL, SPRITE_FRAMES[ACTION_FALL] - 1);
+    d.palette = &palette;
+    d.scale = camera_sprite_scale(cam);
+    d.foot_x = view_x + sx + ppc / 2;
+    d.foot_y = view_y + sy + ppc * 13 / 16;
+    d.flip = body->heading == HEADING_WEST;
+    d.eyes = 0.0f;
+    d.keep = 256;
+    WorldArea area = world_area(cam, view_x, view_y);
+    int dx[9], dy[9];
+    int copies = copy_offsets(&area, dx, dy);
+    for (int j = 0; j < copies; j++) {
+        paint_creature(c, &d, 0, dx[j], dy[j], area.clip);
+    }
+}
+
 /* Whether item a is drawn before item b: by foot row, then column, then index
  * (then kind, for a tree and a body that share an index), so two items on the
  * same row always come in the same order and never flicker. */

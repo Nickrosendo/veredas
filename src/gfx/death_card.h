@@ -4,7 +4,7 @@
  * reads as a moment, not a status line). Top to bottom: the dead animal's
  * picture beside its name, written twice the usual size, how it died and a
  * line from its life; then the young one it leaves, its picture beside
- * "Follow <name>" (Enter) and the line saying whether time resumes; then
+ * "Follow <name>" (Enter) and the line saying what time does next; then
  * "All <n> children" (y) and "Back to world" (Esc).
  *
  * The buttons press the same keys as the small card's (story_watch.h), so the

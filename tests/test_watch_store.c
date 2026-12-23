@@ -1,5 +1,6 @@
 #include "test.h"
 
+#include <math.h> /* NAN */
 #include <stdlib.h>
 #include <string.h>
 
@@ -141,6 +142,14 @@ static void check_view(const WatchViewSnapshot *actual, const WatchViewSnapshot 
 {
     check_selection(actual->selection, expected->selection);
     check_selection(actual->pending_death.subject, expected->pending_death.subject);
+    const WatchDeadBody *was = &expected->pending_death.body, *is = &actual->pending_death.body;
+    CHECK(is->kept == was->kept && is->tick == was->tick && is->by == was->by);
+    CHECK(is->cause == was->cause);
+    CHECK(is->x == was->x && is->y == was->y && is->heading == was->heading);
+    CHECK(is->lineage == was->lineage && is->age == was->age);
+    CHECK(is->children == was->children);
+    CHECK(is->grown == was->grown);
+    CHECK(memcmp(is->traits, was->traits, sizeof(is->traits)) == 0);
     CHECK(actual->mode == expected->mode);
     CHECK(actual->camera_enabled == expected->camera_enabled);
     CHECK(actual->cx == expected->cx && actual->cy == expected->cy);
@@ -292,6 +301,64 @@ static void test_corruption(const Paths *paths, const Sim *world)
     put_file(paths->view, original, sizeof(original));
 }
 
+/* The dead body a pending death's card shows is kept beside the world
+ * (version 2 of the file), and only then: any other file is version 1, as
+ * before 0.8.14. A body that is not one leaves the details unused. */
+static void test_dead_body(const Paths *paths, const Sim *world, WatchViewSnapshot view)
+{
+    const FallNote *fall = &world->pool.falls[(world->pool.falls_total - 1) % FALLS_KEPT];
+    CHECK(fall->body.id == view.pending_death.subject.animal.id);
+    WatchDeadBody body = watch_dead_body(fall);
+    CHECK(body.kept && body.cause == DEATH_HUNGER && body.age == fall->body.age);
+    /* Back to a creature: what a picture and the card's words read. */
+    Creature drawn = watch_dead_creature(&body, fall->body.id);
+    CHECK(!drawn.alive && drawn.id == fall->body.id && drawn.x == fall->body.x &&
+          drawn.y == fall->body.y && drawn.lineage == fall->body.lineage &&
+          drawn.heading == fall->body.heading && drawn.age == fall->body.age &&
+          drawn.tally.children == fall->body.tally.children);
+    CHECK(creature_size(&drawn, &world->set) == creature_size(&fall->body, &world->set));
+    CHECK(memcmp(drawn.genome.g, fall->body.genome.g, sizeof(body.traits)) == 0);
+
+    view.pending_death.body = body;
+    CHECK(watch_store_save(paths->world, world, &view, NULL, 0) == WATCH_STORE_SAVED);
+    WatchViewSnapshot actual;
+    if (watch_store_load(paths->world, world, &actual) != WATCH_STORE_VALID) {
+        CHECK(false);
+        return;
+    }
+    check_view(&actual, &view);
+    CHECK(actual.pending_death.cause_known && actual.pending_death.cause == DEATH_HUNGER);
+
+    unsigned char bytes[FULL_SIZE + 34 + 4 * GENE_TRAITS + 1];
+    FILE *f = fopen(paths->view, "rb");
+    CHECK(f != NULL);
+    if (f == NULL) {
+        return;
+    }
+    size_t size = fread(bytes, 1, sizeof(bytes), f);
+    CHECK(fclose(f) == 0 && size == sizeof(bytes) - 1);
+    CHECK(memcmp(bytes, "VEREDASW\2\0\0\0", 12) == 0);
+    put_file(paths->view, bytes, size - 1); /* cut short */
+    check_bad(paths->world, world, WATCH_STORE_INVALID);
+
+    /* Not written at all: each of these is no body. */
+    for (int i = 0; i < 7; i++) {
+        WatchViewSnapshot bad = view;
+        WatchDeadBody *b = &bad.pending_death.body;
+        switch (i) {
+        case 0: b->x = world->world.w; break;
+        case 1: b->y = -1; break;
+        case 2: b->heading = HEADING_COUNT; break;
+        case 3: b->cause = DEATH_COUNT; break;
+        case 4: b->traits[GENE_HUE] = 1.5f; break;
+        case 5: b->grown = NAN; break;
+        default: bad.pending_death.subject = (WatchSelection){0}; break;
+        }
+        CHECK(watch_store_save(paths->world, world, &bad, NULL, 0) ==
+              WATCH_STORE_VIEW_FAILED);
+    }
+}
+
 static void test_overwrites(const Paths *paths, Sim *world, WatchViewSnapshot view,
                             const unsigned char *world_bytes, size_t world_size)
 {
@@ -408,6 +475,7 @@ static void test_world_files(const Paths *paths, Sim *world, WatchViewSnapshot v
     }
     check_newest(paths);
     test_corruption(paths, world);
+    test_dead_body(paths, world, view);
     test_overwrites(paths, world, view, world_bytes, world_size);
     CHECK(sim_checksum(world) == checksum && sim_story_checksum(world) == story);
     CHECK(world->follows.count == 1 && world->follows.next == 0);

@@ -57,10 +57,36 @@ typedef struct {
     WatchFollowOrigin origin;
 } WatchSelection;
 
+/*
+ * What the death card shows of the dead animal, and no more: how it died, its
+ * age and young, where it lies, and what its picture is made from (the trait
+ * genes, its family and its size; the brain's weights never reach a picture).
+ * Taken from the pool's ring of falls, which a saved world does not hold, so
+ * it is saved with the viewing details (watch_store.h).
+ */
+typedef struct {
+    bool kept;     /* false: its fall was not in the ring; the rest is 0 */
+    uint32_t tick; /* the low 32 bits of the tick it died on */
+    uint32_t by;   /* whoever landed the last hit, as in FallNote */
+    DeathCause cause;
+    int32_t x, y; /* the cell it lies on */
+    uint8_t heading;
+    uint32_t lineage, age, children;
+    float grown;
+    float traits[GENE_TRAITS];
+} WatchDeadBody;
+
+/* The part of a fall the card needs; and back to a creature that draws as the
+ * dead one did: not alive, in no pool, everything not listed above 0. */
+WatchDeadBody watch_dead_body(const FallNote *fall);
+Creature watch_dead_creature(const WatchDeadBody *body, uint32_t id);
+
 typedef struct {
     WatchSelection subject; /* animal.present says whether a death is pending */
-    bool cause_known;       /* derived from a verified LIFE_DIED event on load */
+    /* On load, from a verified LIFE_DIED event, else from the body kept. */
+    bool cause_known;
     DeathCause cause;
+    WatchDeadBody body;
 } WatchPendingDeath;
 
 typedef enum {

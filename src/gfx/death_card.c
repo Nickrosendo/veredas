@@ -164,7 +164,7 @@ static void draw_full(Ui *ui, Scene *sc, Canvas *c, const Sim *s, int x, int y, 
     /* A rule between the life ended and the one offered. */
     int rule = top + PORT_H + GAP;
     canvas_rect(c, left, rule, right - left, 1, px(PALETTE_BUTTON_EDGE));
-    /* The heir: its picture, Follow, and whether time resumes. */
+    /* The heir: its picture, Follow, and what time does next. */
     int hy = rule + 1 + GAP;
     int bx = left;
     if (card->heir != NULL && sc != NULL && s != NULL) {
