@@ -3498,7 +3498,7 @@ static void draw_death_card(App *a, const StoryWatchDraw *watch)
  * it. */
 static const char *death_time_words(const App *a)
 {
-    return a->paused ? "Time waits for you" : "Time goes on when you choose";
+    return a->paused ? "Time waits for you" : "Then time goes on";
 }
 
 static void draw_watch(App *a)

@@ -62,7 +62,7 @@ static void to_the_card(long n)
         CHECK(manual_death(app) && app->death.body.kept);
         check_body_in_light();
         CHECK(!app->paused);
-        CHECK(strcmp(death_time_words(app), "Time goes on when you choose") == 0);
+        CHECK(strcmp(death_time_words(app), "Then time goes on") == 0);
         key(' ');
     }
     if (n == card_at + 4) {
@@ -122,8 +122,22 @@ static void older_save(long n)
     }
 }
 
+/* Neither line is cut in the compact card of a 480 by 270 window (312 pixels
+ * wide, 6 of air a side), even with a two-figure number of children. */
+static void check_words_fit(void)
+{
+    static App held = {.paused = true}, going;
+    const App *both[2] = {&held, &going};
+    for (int i = 0; i < 2; i++) {
+        char line[96];
+        snprintf(line, sizeof(line), "12 living children  |  %s", death_time_words(both[i]));
+        CHECK(text_width(line) <= 312 - 12);
+    }
+}
+
 int main(void)
 {
+    check_words_fit();
     remove(SAVE_FILE);
     remove(SAVE_FILE ".view");
     run(SMALL "--speed 120 --frames 5000 --save " SAVE_FILE, to_the_card);
