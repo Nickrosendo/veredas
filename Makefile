@@ -361,6 +361,14 @@ showing:
 $(OUT)/showing_report$(EXE): tests/showing_report.c $(LIB_OBJ)
 	$(CC) $(CFLAGS) -MMD -MP $< $(LIB_OBJ) -o $@ $(LDLIBS)
 
+# The grudges plan (slice 0): how often a killed animal's young, once grown,
+# come within reach of the killer.
+grudge:
+	$(MAKE) MODE=release $(RELEASE_OUT)/grudge_report
+
+$(OUT)/grudge_report$(EXE): tests/grudge_report.c $(LIB_OBJ)
+	$(CC) $(CFLAGS) -MMD -MP $< $(LIB_OBJ) -o $@ $(LDLIBS)
+
 # Where make install puts things: PREFIX is the usual setting, and DESTDIR
 # (empty unless a packager sets it) goes in front of it, to build a package
 # without touching the real system.
@@ -390,5 +398,5 @@ clean:
 # else; a bare .SECONDARY: keeps them, so objects survive between runs.
 .SECONDARY:
 
-.PHONY: all release balance speed ticks snapshots camera follow hunters alarm fight herd goal facing mating showing window web test-window run-window-smoke test run-tests test-threads run-thread-tests test-slow run-slow-tests install uninstall \
+.PHONY: all release balance speed ticks snapshots camera follow hunters alarm fight herd goal facing mating showing grudge window web test-window run-window-smoke test run-tests test-threads run-thread-tests test-slow run-slow-tests install uninstall \
 	check-windows clean
