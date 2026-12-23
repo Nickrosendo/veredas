@@ -286,6 +286,16 @@ static void test_top_line(void)
     CHECK(strcmp(text, "1 animal") == 0);
 }
 
+/* Whose choice the followed animal is: the player's, or the camera's own. */
+static void test_top_line_whose(void)
+{
+    char text[64];
+    bar_follow_text("Theloulu", false, text, sizeof(text));
+    CHECK(strcmp(text, "following Theloulu") == 0);
+    bar_follow_text("Theloulu", true, text, sizeof(text));
+    CHECK(strcmp(text, "camera on Theloulu") == 0);
+}
+
 /* The counter (--fps) sits left of "following", inside the line, and leaves the
  * "following" box where it was; with fps "" the line is as without it. */
 static void test_top_line_fps(void)
@@ -354,6 +364,7 @@ static void test_top_line_real_speed(void)
 int main(void)
 {
     test_top_line();
+    test_top_line_whose();
     test_top_line_fps();
     test_top_line_real_speed();
     ui_init(&u);

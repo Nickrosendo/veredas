@@ -100,7 +100,7 @@ void playlog_init(Playlog *p);
  * zoom or level outside the tables gets no time. */
 void playlog_frame(Playlog *p, uint64_t now_ms, const PlaylogView *view);
 /* The player started following an animal (a click on it, j, a notice, a
- * panel line), at the clock's now_ms. Not for the camera's own picks. */
+ * panel line, a star on the camera's own pick), at the clock's now_ms. Not for the camera's own picks. */
 void playlog_follow(Playlog *p, uint64_t now_ms);
 /* The window's size in pixels and the computer's logical core count, for the
  * file's last lines. */

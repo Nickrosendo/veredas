@@ -128,6 +128,13 @@ the killer, by name: `a` follows it, to see what becomes of it. Space sets what
 time does then: it goes on, or waits for you.
 An automatic camera pick leaves a Story link while the camera keeps watching.
 
+The right end of the top line says whose choice the animal on screen is:
+"following X" for one you chose, "camera on X" for one the camera picked itself,
+which it leaves when something else is coming. Marking that animal as a favourite
+(`t`, or the button on its card) is choosing it: the camera stays on it, as if you
+had clicked it, until you let go. Taking the mark off again does not let go, and
+marking only its family (`z`) does not hold the camera.
+
 ### Sandbox
 
 `m` switches between Documentary, where you only watch, and Sandbox, where you
