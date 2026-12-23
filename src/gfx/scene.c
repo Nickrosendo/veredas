@@ -3346,7 +3346,7 @@ static int fight_partner(const Anim *a, const Sim *s, int slot)
 }
 
 bool scene_fall_of(const Scene *sc, const Sim *s, uint32_t id, float *x, float *y,
-                   int *level)
+                   int *level, bool *down)
 {
     for (int k = 0; k < FALLS_KEPT; k++) {
         AnimPose p;
@@ -3357,6 +3357,9 @@ bool scene_fall_of(const Scene *sc, const Sim *s, uint32_t id, float *x, float *
             *y = p.y;
             if (level != NULL) {
                 *level = levels_home(cr);
+            }
+            if (down != NULL) {
+                *down = p.eyes <= 0.0f; /* shut only once it lies (anim_fall) */
             }
             return true;
         }

@@ -364,9 +364,10 @@ void scene_click(Inspect *in, const Sim *s, float wx, float wy);
  * nobody is followed: if it has just died, the camera stays where it was. */
 /* Where the falling body of the animal with this id lies, while it shows
  * (anim_fall): for the camera to stay on a followed animal's fall until it is
- * over. When level is supplied, it receives the level where the body lies. */
+ * over. When level is supplied, it receives the level where the body lies;
+ * when down is, whether the body has reached the ground and lies there. */
 bool scene_fall_of(const Scene *sc, const Sim *s, uint32_t id, float *x, float *y,
-                   int *level);
+                   int *level, bool *down);
 const Creature *scene_follow(const Scene *sc, Camera *cam, Inspect *in,
                              const Sim *s, float tick_fraction);
 /* Corner marks around the followed creature's picture, over the world. The

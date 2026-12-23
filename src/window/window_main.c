@@ -1761,6 +1761,17 @@ static void dismiss_death(App *a)
     }
 }
 
+/* The camera's stay on a fall is over: the card, with time held on the tick
+ * shown, or for the camera's own pick, a new one. */
+static void end_fall_watch(App *a)
+{
+    a->fall_watching = false;
+    a->look_now = !manual_death(a);
+    if (manual_death(a)) {
+        a->ticks_due = 0;
+    }
+}
+
 static void open_death_story(App *a)
 {
     WatchSelection subject = a->death.subject;
@@ -1967,6 +1978,12 @@ static bool watch_key(App *a, int key)
     case KEY_ESCAPE:
         if (kind == STORY_WATCH_LIST) {
             close_children(a);
+            return true;
+        }
+        if (manual_death(a) && a->fall_watching) {
+            /* Still falling: there is no card yet to close, so the key brings
+             * it, rather than dropping a death the player was not told of. */
+            end_fall_watch(a);
             return true;
         }
         if (manual_death(a) || kind == STORY_WATCH_LINK || kind == STORY_WATCH_DEATH) {
@@ -3910,14 +3927,15 @@ static const Creature *update_following(App *a, float fraction)
     skip_recovery(a);
     if (a->fall_watching) {
         float x, y;
-        if (scene_fall_of(&a->scene, s, a->fall_watch, &x, &y, NULL)) {
+        bool down = false;
+        bool shows = scene_fall_of(&a->scene, s, a->fall_watch, &x, &y, NULL, &down);
+        if (shows) {
             camera_centre_on(&a->camera, x + 0.5f, y + 0.5f);
-        } else {
-            a->fall_watching = false;
-            a->look_now = !manual_death(a);
-            if (manual_death(a)) {
-                a->ticks_due = 0;
-            }
+        }
+        /* A chosen animal's card comes when the body is down, and shows it
+         * lying there; without a card the camera stays until it has faded. */
+        if (!shows || (down && manual_death(a))) {
+            end_fall_watch(a);
         }
     }
     bool was_following = a->inspect.following;
@@ -3952,7 +3970,7 @@ static const Creature *update_following(App *a, float fraction)
         float x, y;
         int level;
         a->fall_watch = id;
-        a->fall_watching = scene_fall_of(&a->scene, s, id, &x, &y, &level);
+        a->fall_watching = scene_fall_of(&a->scene, s, id, &x, &y, &level, NULL);
         if (a->fall_watching) {
             /* A flyer crashes onto the surface. Its final frames are drawn
              * there, even if the living creature was followed in the sky. */

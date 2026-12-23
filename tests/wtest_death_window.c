@@ -2,7 +2,8 @@
  * The death card in the real window program (window_rig.h): the dead animal
  * lies in the light over the map, the words say what time does next and space
  * changes them, and a world saved with the card open comes back with the same
- * card: its picture, its words and the body in the light.
+ * card: its picture, its words and the body in the light. An animal that was
+ * killed is seen to fall first, and then has its card like any other.
  */
 #include "window_rig.h"
 
@@ -135,9 +136,97 @@ static void check_words_fit(void)
     }
 }
 
+/* The animal followed since frame 60 is killed at frame 90, at the default
+ * speed, in a world where it leaves no living young: health at 0 is a death
+ * by wounds on the next tick. */
+static long fell_at;      /* the frame its fall was first watched, or 0 */
+static long card_first;   /* the frame its card first showed, or 0 */
+static uint64_t fell_tick; /* the world's tick at fell_at */
+
+static void kill_followed(long n)
+{
+    if (n == 0) {
+        fell_at = card_first = 0;
+    }
+    if (n == 60) {
+        key('l');
+        key('j');
+        key(KEY_ESCAPE);
+    }
+    if (n == 90) {
+        CHECK(app->inspect.following);
+        uint32_t id = app->inspect.id;
+        for (int i = 0; i < app->sim.pool.capacity; i++) {
+            Creature *c = &app->sim.pool.items[i];
+            if (c->alive && (c->tally.parents[0] == id || c->tally.parents[1] == id)) {
+                c->tally.parents[0] = c->tally.parents[1] = c->id;
+            }
+        }
+        app->sim.pool.items[life_find_slot(&app->sim, id)].health = 0.0f;
+    }
+    if (fell_at == 0 && app->fall_watching) {
+        fell_at = n;
+        fell_tick = screen_world(app)->tick;
+        CHECK(manual_death(app) && !app->death_card_up);
+    }
+    if (card_first == 0 && app->death_card_up) {
+        card_first = n;
+    }
+}
+
+/* The card stands as soon as the body is down, not once it has lain there
+ * and faded, up to ten seconds later with the world going on and nothing on
+ * the screen to say so (the owner's hand-check, 2026-12-23). */
+static void killed(long n)
+{
+    kill_followed(n);
+    if (card_first == 0 || n < card_first + 60) {
+        return;
+    }
+    CHECK(fell_at > 0);
+    CHECK((card_first - fell_at) * FIXED_FRAME_MS >= ANIM_FALL_MS);
+    CHECK((card_first - fell_at) * FIXED_FRAME_MS <= ANIM_FALL_MS + 200);
+    CHECK(card_in() && app->shown_watch.children.living_count == 0);
+    CHECK(screen_world(app)->tick <= fell_tick + 3); /* and time waits */
+    check_body_in_light();
+    dismiss_death(app);
+    CHECK(!manual_death(app) && !time_held(app));
+    seen = true;
+    app->running = false;
+}
+
+/* Esc while it still falls: there is no card yet to close, so it brings the
+ * card, and a second Esc goes back to the world. */
+static void killed_escape(long n)
+{
+    kill_followed(n);
+    if (fell_at == 0) {
+        return;
+    }
+    if (n == fell_at + 5) {
+        CHECK(app->fall_watching && !app->death_card_up);
+        key(KEY_ESCAPE);
+    }
+    if (n == fell_at + 7) {
+        CHECK(manual_death(app) && app->death_card_up);
+        key(KEY_ESCAPE);
+    }
+    if (n == fell_at + 9) {
+        CHECK(!manual_death(app) && !app->death_card_up && !time_held(app));
+        seen = true;
+        app->running = false;
+    }
+}
+
 int main(void)
 {
     check_words_fit();
+    run(SMALL "--frames 1000", killed);
+    CHECK(seen);
+    seen = false;
+    run(SMALL "--frames 1000", killed_escape);
+    CHECK(seen);
+    seen = false;
     remove(SAVE_FILE);
     remove(SAVE_FILE ".view");
     run(SMALL "--speed 120 --frames 5000 --save " SAVE_FILE, to_the_card);

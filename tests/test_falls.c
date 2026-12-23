@@ -280,11 +280,15 @@ static void test_camera_finds_the_fall(void)
     float x = -1.0f, y = -1.0f;
     sc->body_ms = 2500;
     int level = LEVEL_SKY;
-    CHECK(scene_fall_of(sc, &s, id, &x, &y, &level) && x == 9.0f && y == 3.0f);
+    bool down = true;
+    CHECK(scene_fall_of(sc, &s, id, &x, &y, &level, &down) && x == 9.0f && y == 3.0f);
     CHECK(level == LEVEL_SURFACE);
-    CHECK(!scene_fall_of(sc, &s, id + 1, &x, &y, NULL));
+    CHECK(!down); /* half a second in, still falling */
+    sc->body_ms = 2000 + ANIM_FALL_MS;
+    CHECK(scene_fall_of(sc, &s, id, &x, &y, NULL, &down) && down);
+    CHECK(!scene_fall_of(sc, &s, id + 1, &x, &y, NULL, NULL));
     sc->body_ms = 2000 + ANIM_FALL_MS + anim_lie_ms(&sc->anim) + ANIM_FADE_MS;
-    CHECK(!scene_fall_of(sc, &s, id, &x, &y, NULL));
+    CHECK(!scene_fall_of(sc, &s, id, &x, &y, NULL, NULL));
     anim_free(&sc->anim);
     free(sc);
     sim_free(&s);
