@@ -1,55 +1,16 @@
 /*
  * The question before a world ends (ask.h), for r, n, q, the window's X, d and
- * o, tried on the real window program: this file takes in
- * window_main.c whole and stands in for platform_sdl.c, so the keys and clicks
- * below go through the same code as a player's, with no SDL and no screen.
+ * o, tried on the real window program (window_rig.h).
  */
-/* #include pastes text, a .c file as well as a .h: every static function and
- * the App struct of the window program are then visible here. Its main would
- * clash with this test's, so while it is pasted the word main means another
- * name. */
-#define main veredas_window_main
-#include "../src/window/window_main.c"
-#undef main
-
-#include <sys/stat.h> /* stat */
-#ifdef _WIN32
-#include <direct.h> /* _rmdir, _getcwd */
-#define remove_folder _rmdir
-#define getcwd _getcwd
-#else
-#include <unistd.h> /* getcwd, rmdir */
-#define remove_folder rmdir
-#endif
+#include "window_rig.h"
 
 #include "save.h"
-#include "test.h"
 
-/* ---- The stand-in platform: events from a list, no window. ----------- */
+/* ---- What the scripts note ------------------------------------------- */
 
-#define MAX_EVENTS 32
-static Event queue[MAX_EVENTS];
-static int queued, taken;
-static bool stopped;
-static App *app; /* the program's own App, while it runs */
-/* What the test does before each frame: n counts them from 0. */
-static void (*script)(long n);
+static uint64_t seed0, sum0, tick0, held_sum;
 
-/* The frame the last run ended in, and its world's checksum on leaving. */
-static long last_frame;
-static uint64_t last_sum;
-
-static void push(Event e)
-{
-    if (queued < MAX_EVENTS) {
-        queue[queued++] = e;
-    }
-}
-
-static void key(int k)
-{
-    push((Event){.kind = EV_KEY, .key = k});
-}
+static uint64_t sum_now(void) { return sim_checksum(&app->sim); }
 
 static void click_at(int x, int y)
 {
@@ -57,95 +18,6 @@ static void click_at(int x, int y)
     push((Event){.kind = EV_DOWN, .x = x, .y = y});
     push((Event){.kind = EV_UP, .x = x, .y = y});
 }
-
-bool platform_open(const char *title, int w, int h, char *err, size_t errlen)
-{
-    (void)title, (void)w, (void)h, (void)err, (void)errlen;
-    return true;
-}
-void platform_close(void) {}
-bool platform_poll(Event *e)
-{
-    if (taken == queued) {
-        taken = queued = 0;
-        return false;
-    }
-    *e = queue[taken++];
-    return true;
-}
-void platform_present(const Canvas *c) { (void)c; }
-void platform_error(const char *message) { fprintf(stderr, "%s\n", message); }
-uint64_t platform_now_us(void)
-{
-    struct timespec t;
-    timespec_get(&t, TIME_UTC);
-    return (uint64_t)t.tv_sec * 1000000u + (uint64_t)t.tv_nsec / 1000u;
-}
-uint64_t platform_now_ms(void) { return platform_now_us() / 1000u; }
-void platform_stop(void) { stopped = true; }
-void platform_post_quit(void) { push((Event){.kind = EV_QUIT}); }
-int platform_cpu_cores(void) { return 1; }
-bool platform_clipboard_set(const char *text) { (void)text; return true; }
-/* What o finds; NULL for an empty clipboard. */
-static const char *clipboard;
-char *platform_clipboard_get(void)
-{
-    char *copy = clipboard != NULL ? malloc(strlen(clipboard) + 1) : NULL;
-    return copy != NULL ? strcpy(copy, clipboard) : NULL;
-}
-char *platform_page_address(void) { return NULL; }
-void platform_page_note(const char *text) { (void)text; }
-
-void platform_run(void (*frame)(void *), void *arg, int frames_per_second)
-{
-    app = arg;
-    for (long n = 0; !stopped; n++) {
-        uint64_t start = platform_now_ms();
-        script(n);
-        frame(arg);
-        last_frame = n;
-        if (!app->running) {
-            claim_world(app);
-            last_sum = sim_checksum(&app->sim);
-        }
-        /* The live run (frames_per_second above 0) goes at about 200 frames a
-         * second, so the world's own thread has time to work between them. */
-        while (frames_per_second > 0 && platform_now_ms() - start < 5u) {
-        }
-    }
-}
-
-/* Runs the program with these options (one string, spaces between) and this
- * script to its end, which must give this exit code. */
-static void run_to(const char *options, void (*what)(long n), int exit_code)
-{
-    static char text[256];
-    static char name[] = "veredas-window";
-    char *argv[32] = {name};
-    int argc = 1;
-    snprintf(text, sizeof(text), "%s", options);
-    for (char *w = strtok(text, " "); w != NULL && argc < 31; w = strtok(NULL, " ")) {
-        argv[argc++] = w;
-    }
-    queued = taken = 0;
-    stopped = false;
-    script = what;
-    CHECK(veredas_window_main(argc, argv) == exit_code);
-    /* The App is static, zeros only when a program starts: again here, for
-     * the next run in this same program. */
-    memset(app, 0, sizeof(*app));
-}
-
-static void run(const char *options, void (*what)(long n))
-{
-    run_to(options, what, EXIT_FINE);
-}
-
-/* ---- What the scripts note ------------------------------------------- */
-
-static uint64_t seed0, sum0, tick0, held_sum;
-
-static uint64_t sum_now(void) { return sim_checksum(&app->sim); }
 
 /* The middle of the topmost button on screen that presses k. */
 static bool find(int k, int *x, int *y)

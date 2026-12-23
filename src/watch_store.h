@@ -24,7 +24,9 @@ typedef enum {
 
 /* Use the exact path passed to a successful world read and the resulting Sim.
  * Reads only <world_path>.view. On any result other than VALID, *out is left
- * untouched. A pending death's cause is rebuilt from the loaded chronicle. */
+ * untouched. A pending death's cause is rebuilt from the loaded chronicle,
+ * else from the body saved with it. A file without that body (from before
+ * 0.8.14, or a death whose fall was not kept) is as valid as one with it. */
 WatchStoreLoadResult watch_store_load(const char *world_path, const Sim *world,
                                       WatchViewSnapshot *out);
 

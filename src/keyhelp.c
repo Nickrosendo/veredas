@@ -34,7 +34,7 @@ static int watching(unsigned flags, const char **lines, int max)
     add(lines, max, &n, "  arrows     choose a child or change pages in Children");
     add(lines, max, &n, "  1-5 Enter  follow a child, or Enter opens a camera Story");
     add(lines, max, &n, "  Esc        back from Children or the death card");
-    add(lines, max, &n, "  space      set whether time resumes after a death");
+    add(lines, max, &n, "  space      after a death: time goes on, or waits");
     add(lines, max, &n, "  e          notices, rare things as they happen;");
     add(lines, max, &n, "             1-9 or a click follows who one is about");
     add(lines, max, &n, "  j          follow who the newest notice is about");

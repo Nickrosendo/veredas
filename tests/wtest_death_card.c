@@ -42,7 +42,7 @@ static void test_choices(DeathCardSize size, int view_w)
     StoryWatchDraw watch = {
         .kind = STORY_WATCH_DEATH,
         .parent = {.present = true, .id = 0},
-        .status = "2 living children  |  Resumes after choice",
+        .status = "2 living children  |  Time goes on when you choose",
         .children = {.living_count = 2, .count = 1, .children = {{.id = 6}}},
     };
     DeathCard card = {.watch = &watch, .name = "Nousoumu", .how = "died of hunger",

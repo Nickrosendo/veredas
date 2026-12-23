@@ -1,0 +1,138 @@
+/*
+ * The death card in the real window program (window_rig.h): the dead animal
+ * lies in the light over the map, the words say what time does next and space
+ * changes them, and a world saved with the card open comes back with the same
+ * card: its picture, its words and the body in the light.
+ */
+#include "window_rig.h"
+
+#define SAVE_FILE "wtest_death.save"
+/* Seed 6 of this small world empties quickly, so whoever is followed dies
+ * soon (the window smoke test's own fixture). */
+#define SMALL "--seed 6 --size 40x20 --zoom close --window 1280x720 "
+
+/* The card as it was when the first run left. */
+static char caption[128], life[96];
+static Creature body;
+static bool seen;
+static uint64_t sum;
+
+static bool card_in(void)
+{
+    return app->death_card_up && !death_card_entering(app);
+}
+
+/* The body's pixels as they should show, from a canvas of its own, against
+ * those on screen: most of them, since the near half of the ring crosses it. */
+static void check_body_in_light(void)
+{
+    int x, y;
+    CHECK(death_spot(app, &x, &y));
+    Canvas alone;
+    CHECK(canvas_init(&alone, app->canvas.w, app->canvas.h));
+    size_t n = (size_t)alone.w * (size_t)alone.h;
+    memset(alone.px, 0, n * sizeof(*alone.px));
+    scene_draw_fallen(&app->scene, &alone, &app->camera, screen_world(app),
+                      &app->death_body, app->layout.view_x, app->layout.view_y);
+    int inked = 0, same = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (alone.px[i] != 0) {
+            inked++;
+            same += alone.px[i] == app->canvas.px[i];
+        }
+    }
+    CHECK(inked > 50 && same * 10 > inked * 8);
+    canvas_free(&alone);
+}
+
+/* Follows someone, and stops at the death card, once it is all in. */
+static void to_the_card(long n)
+{
+    static long card_at;
+    if (n == 60) {
+        key('l');
+        key('j');
+        key(KEY_ESCAPE);
+    }
+    if (!card_in()) {
+        card_at = n;
+        return;
+    }
+    if (n == card_at + 2) {
+        CHECK(manual_death(app) && app->death.body.kept);
+        check_body_in_light();
+        CHECK(!app->paused);
+        CHECK(strcmp(death_time_words(app), "Time goes on when you choose") == 0);
+        key(' ');
+    }
+    if (n == card_at + 4) {
+        CHECK(app->paused && manual_death(app));
+        CHECK(strcmp(death_time_words(app), "Time waits for you") == 0);
+        key(' ');
+    }
+    if (n == card_at + 6) {
+        CHECK(!app->paused && manual_death(app));
+        snprintf(caption, sizeof(caption), "%s", app->death_caption);
+        death_life(app, life, sizeof(life));
+        body = app->death_body;
+        sum = sim_checksum(&app->sim);
+        seen = true;
+        app->running = false; /* leaving saves (--save) */
+    }
+}
+
+static void same_card(long n)
+{
+    if (n != 30) {
+        return;
+    }
+    CHECK(card_in() && manual_death(app));
+    CHECK(app->sim.pool.falls_total == 0); /* the fall itself is not saved */
+    CHECK(strcmp(app->death_caption, caption) == 0);
+    char now[96];
+    death_life(app, now, sizeof(now));
+    CHECK(strcmp(now, life) == 0);
+    CHECK(app->death.body.kept && app->death.cause_known);
+    const Creature *b = &app->death_body;
+    CHECK(b->id == body.id && b->x == body.x && b->y == body.y);
+    SpriteBody was = sprite_body(&body, &app->sim.set, SPRITE_BASE_DETAIL);
+    SpriteBody is = sprite_body(b, &app->sim.set, SPRITE_BASE_DETAIL);
+    CHECK(sprite_body_equal(&was, &is));
+    CHECK(b->genome.g[GENE_HUE] == body.genome.g[GENE_HUE]);
+    CHECK(sim_checksum(&app->sim) == sum);
+    check_body_in_light();
+}
+
+/* The details of a save from before the body was kept: the card as it was
+ * then, on what the world itself knows. */
+static void older_save(long n)
+{
+    if (n == 0) {
+        CHECK(manual_death(app));
+        WatchViewSnapshot view = view_snapshot(app);
+        view.pending_death.body = (WatchDeadBody){0};
+        clear_death(app);
+        apply_view(app, &view);
+        CHECK(manual_death(app) && !app->death.body.kept);
+    }
+    if (n == 30) {
+        int x, y;
+        CHECK(card_in() && !death_spot(app, &x, &y));
+        CHECK(sim_checksum(&app->sim) == sum);
+    }
+}
+
+int main(void)
+{
+    remove(SAVE_FILE);
+    remove(SAVE_FILE ".view");
+    run(SMALL "--speed 120 --frames 5000 --save " SAVE_FILE, to_the_card);
+    CHECK(seen && strstr(caption, " died") != NULL && strstr(life, " y, ") != NULL);
+    run("--load " SAVE_FILE " --window 1280x720 --frames 32", same_card);
+    CHECK(last_sum == sum);
+    run("--load " SAVE_FILE " --window 480x270 --frames 32", same_card);
+    run("--load " SAVE_FILE " --window 1280x720 --frames 32", older_save);
+    remove(SAVE_FILE);
+    remove(SAVE_FILE ".view");
+    TEST_SUMMARY();
+}

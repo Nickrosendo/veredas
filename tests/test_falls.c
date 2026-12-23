@@ -6,6 +6,7 @@
 #include "test.h"
 
 #include <stdlib.h> /* calloc, free */
+#include <string.h> /* memcpy, memset */
 
 #include "anim.h"
 #include "art.h"
@@ -289,8 +290,69 @@ static void test_camera_finds_the_fall(void)
     sim_free(&s);
 }
 
+/* The death card's light: the dead animal is drawn over a living one standing
+ * on its very cell. Every pixel of the body is the body's own, the same over
+ * the busy world as over an empty canvas, and the living one had covered some. */
+static void test_fallen_on_top(void)
+{
+    Sim s;
+    empty_sim(&s, 32, 16);
+    int slot = pool_spawn(&s.pool, &s.world, 8, 8);
+    CHECK(slot >= 0);
+    s.pool.items[slot].genome.g[GENE_HUE] = 0.1f;
+    pool_kill(&s.pool, &s.world, slot, &s.set, DEATH_HUNGER);
+    Creature dead = s.pool.falls[newest(&s)].body;
+    int walker = pool_spawn(&s.pool, &s.world, 8, 8);
+    CHECK(walker >= 0);
+    s.pool.items[walker].genome.g[GENE_HUE] = 0.6f;
+
+    Scene sc;
+    Canvas busy, empty, before;
+    CHECK(scene_init(&sc, &s));
+    CHECK(canvas_init(&busy, 320, 200) && canvas_init(&empty, 320, 200) &&
+          canvas_init(&before, 320, 200));
+    Camera cam;
+    camera_init(&cam, 32, 16, 320, 200);
+    cam.zoom = CAMERA_CLOSE;
+    camera_centre_on(&cam, 8.5f, 8.5f);
+    scene_update(&sc, &s, 2, 1000);
+    scene_draw_world(&sc, &busy, &cam, &s, 0.0f, 1000, 1000, 0, 0);
+    size_t n = (size_t)busy.w * (size_t)busy.h;
+    memcpy(before.px, busy.px, n * sizeof(*busy.px));
+    memset(empty.px, 0, n * sizeof(*empty.px));
+    uint64_t sum = sim_checksum(&s);
+    scene_draw_fallen(&sc, &busy, &cam, &s, &dead, 0, 0);
+    scene_draw_fallen(&sc, &empty, &cam, &s, &dead, 0, 0);
+    CHECK(sim_checksum(&s) == sum);
+    int body = 0, wrong = 0, changed = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (empty.px[i] == 0) {
+            wrong += busy.px[i] != before.px[i]; /* nothing outside the body */
+            continue;
+        }
+        body++;
+        wrong += busy.px[i] != empty.px[i];
+        changed += busy.px[i] != before.px[i];
+    }
+    CHECK(body > 50 && wrong == 0 && changed > 50);
+    /* Nothing at the World zoom, whose bodies are squares. */
+    cam.zoom = CAMERA_WORLD;
+    memset(empty.px, 0, n * sizeof(*empty.px));
+    scene_draw_fallen(&sc, &empty, &cam, &s, &dead, 0, 0);
+    for (size_t i = 0; i < n; i++) {
+        wrong += empty.px[i] != 0;
+    }
+    CHECK(wrong == 0);
+    canvas_free(&busy);
+    canvas_free(&empty);
+    canvas_free(&before);
+    scene_free(&sc);
+    sim_free(&s);
+}
+
 int main(void)
 {
+    test_fallen_on_top();
     test_fall_phases();
     test_no_fall();
     test_ring_of_64();

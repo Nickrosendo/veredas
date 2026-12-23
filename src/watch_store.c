@@ -28,14 +28,21 @@
  * paused, Story open and subject present; u32 Story subject; u8 favourite
  * count, then u8 kind and u32 id and lineage per entry. All numbers are
  * little-endian, including IEEE 754 float bits, as in the world file.
+ *
+ * v2: v1's payload, then the dead body a pending death's card shows
+ * (WatchDeadBody): u32 tick, by; u8 cause; u32 x, y; u8 heading; u32 lineage,
+ * age, children; f32 grown and each trait. Written only when there is such a
+ * body: every other file stays v1, which older versions read too.
  */
 static const unsigned char VIEW_MAGIC[] = "VEREDASW";
 enum {
     VIEW_VERSION = 1,
+    VIEW_VERSION_BODY = 2,
     HEADER_BYTES = 20,
     PAYLOAD_FIXED = 82,
     FAVOURITE_BYTES = 9,
-    PAYLOAD_MAX = PAYLOAD_FIXED + WATCH_FAVOURITE_MAX * FAVOURITE_BYTES,
+    BODY_BYTES = 34 + 4 * GENE_TRAITS,
+    PAYLOAD_MAX = PAYLOAD_FIXED + WATCH_FAVOURITE_MAX * FAVOURITE_BYTES + BODY_BYTES,
     WORLD_PATH_CAPACITY = 4096, /* D's resolved path and save_write */
     VIEW_PATH_CAPACITY = WORLD_PATH_CAPACITY + sizeof(".view.tmp") - 1
 };
@@ -123,6 +130,71 @@ static bool selection_valid(WatchSelection selection)
     return selection.origin == WATCH_FOLLOW_NONE;
 }
 
+static void put_body(unsigned char **out, const WatchDeadBody *body)
+{
+    put_le(out, body->tick, 4);
+    put_le(out, body->by, 4);
+    *(*out)++ = (unsigned char)body->cause;
+    /* The casts: a cell is never negative (body_valid). */
+    put_le(out, (uint32_t)body->x, 4);
+    put_le(out, (uint32_t)body->y, 4);
+    *(*out)++ = body->heading;
+    put_le(out, body->lineage, 4);
+    put_le(out, body->age, 4);
+    put_le(out, body->children, 4);
+    put_float(out, body->grown);
+    for (int i = 0; i < GENE_TRAITS; i++) {
+        put_float(out, body->traits[i]);
+    }
+}
+
+static WatchDeadBody get_body(const unsigned char **in, bool *valid)
+{
+    WatchDeadBody body = {.kept = true};
+    body.tick = (uint32_t)get_le(in, 4);
+    body.by = (uint32_t)get_le(in, 4);
+    body.cause = (DeathCause)*(*in)++;
+    uint32_t x = (uint32_t)get_le(in, 4), y = (uint32_t)get_le(in, 4);
+    /* Before the casts: a number over INT32_MAX has no int32_t of its own. */
+    if (x >= OPTIONS_MAX_SIDE || y >= OPTIONS_MAX_SIDE) {
+        *valid = false;
+        return body;
+    }
+    body.x = (int32_t)x;
+    body.y = (int32_t)y;
+    body.heading = *(*in)++;
+    body.lineage = (uint32_t)get_le(in, 4);
+    body.age = (uint32_t)get_le(in, 4);
+    body.children = (uint32_t)get_le(in, 4);
+    body.grown = get_float(in);
+    for (int i = 0; i < GENE_TRAITS; i++) {
+        body.traits[i] = get_float(in);
+    }
+    return body;
+}
+
+/* A body that can be drawn and told: no body at all is fine too. Written as
+ * "not within", so a NaN, for which every comparison is false, is refused. */
+static bool body_valid(const WatchPendingDeath *death, uint32_t width, uint32_t height)
+{
+    const WatchDeadBody *body = &death->body;
+    if (!body->kept) {
+        return true;
+    }
+    if (!death->subject.animal.present || (int)body->cause < 0 ||
+        body->cause >= DEATH_COUNT || body->heading >= HEADING_COUNT || body->x < 0 ||
+        body->y < 0 || (uint32_t)body->x >= width || (uint32_t)body->y >= height ||
+        !isfinite(body->grown)) {
+        return false;
+    }
+    for (int i = 0; i < GENE_TRAITS; i++) {
+        if (!(body->traits[i] >= 0.0f && body->traits[i] <= 1.0f)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool view_valid(const WatchViewSnapshot *view, uint32_t width,
                        uint32_t height)
 {
@@ -130,6 +202,7 @@ static bool view_valid(const WatchViewSnapshot *view, uint32_t width,
         height == 0 || height > OPTIONS_MAX_SIDE ||
         !selection_valid(view->selection) ||
         !selection_valid(view->pending_death.subject) ||
+        !body_valid(&view->pending_death, width, height) ||
         (view->mode != WATCH_DOCUMENTARY && view->mode != WATCH_SANDBOX) ||
         !isfinite(view->cx) || view->cx < 0 || view->cx >= (float)width ||
         !isfinite(view->cy) || view->cy < 0 || view->cy >= (float)height ||
@@ -181,10 +254,14 @@ static size_t encode(unsigned char *file, const Sim *world,
         put_le(&p, entry.key.id, 4);
         put_le(&p, entry.key.kind == WATCH_ANIMAL ? entry.last_lineage : 0, 4);
     }
+    const WatchDeadBody *body = &view->pending_death.body;
+    if (body->kept) {
+        put_body(&p, body);
+    }
     size_t size = (size_t)(p - payload);
     memcpy(file, VIEW_MAGIC, sizeof(VIEW_MAGIC) - 1);
     p = file + sizeof(VIEW_MAGIC) - 1;
-    put_le(&p, VIEW_VERSION, 4);
+    put_le(&p, body->kept ? VIEW_VERSION_BODY : VIEW_VERSION, 4);
     put_le(&p, size, 4);
     put_le(&p, integrity(payload, size), 4);
     return HEADER_BYTES + size;
@@ -192,6 +269,10 @@ static size_t encode(unsigned char *file, const Sim *world,
 
 static void restore_cause(WatchPendingDeath *death, const Sim *world)
 {
+    if (death->body.kept) {
+        death->cause_known = true;
+        death->cause = death->body.cause;
+    }
     if (!death->subject.animal.present || world->chronicle.lives == NULL) {
         return;
     }
@@ -223,7 +304,7 @@ static WatchStoreLoadResult decode(const unsigned char *file, size_t file_size,
     uint64_t version = get_le(&p, 4);
     uint64_t size = get_le(&p, 4);
     uint32_t hash = (uint32_t)get_le(&p, 4);
-    if (version != VIEW_VERSION || size > PAYLOAD_MAX ||
+    if ((version != VIEW_VERSION && version != VIEW_VERSION_BODY) || size > PAYLOAD_MAX ||
         size != file_size - HEADER_BYTES || hash != integrity(p, (size_t)size)) {
         return WATCH_STORE_INVALID;
     }
@@ -253,7 +334,8 @@ static WatchStoreLoadResult decode(const unsigned char *file, size_t file_size,
     view.favourites.count = *p++;
     if (!valid || (!view.story_subject.present && view.story_subject.id != 0) ||
         view.favourites.count > WATCH_FAVOURITE_MAX ||
-        size != PAYLOAD_FIXED + FAVOURITE_BYTES * (uint64_t)view.favourites.count) {
+        size != PAYLOAD_FIXED + FAVOURITE_BYTES * (uint64_t)view.favourites.count +
+                    (version == VIEW_VERSION_BODY ? BODY_BYTES : 0)) {
         return WATCH_STORE_INVALID;
     }
     for (int i = 0; i < view.favourites.count; i++) {
@@ -265,7 +347,10 @@ static WatchStoreLoadResult decode(const unsigned char *file, size_t file_size,
             return WATCH_STORE_INVALID;
         }
     }
-    if (!view_valid(&view, width, height)) {
+    if (version == VIEW_VERSION_BODY) {
+        view.pending_death.body = get_body(&p, &valid);
+    }
+    if (!valid || !view_valid(&view, width, height)) {
         return WATCH_STORE_INVALID;
     }
     if (seed != world->seed || tick != world->tick ||

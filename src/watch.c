@@ -1,5 +1,7 @@
 #include "watch.h"
 
+#include <string.h> /* memcpy */
+
 #include <stdlib.h> /* bsearch, qsort */
 
 static bool child_before(WatchChild a, WatchChild b)
@@ -241,4 +243,41 @@ void watch_children_counts(const Sim *s, const uint32_t *parents, int n,
             }
         }
     }
+}
+
+WatchDeadBody watch_dead_body(const FallNote *fall)
+{
+    const Creature *c = &fall->body;
+    WatchDeadBody body = {
+        .kept = true,
+        .tick = fall->tick,
+        .by = fall->by,
+        .cause = (DeathCause)fall->cause,
+        .x = c->x,
+        .y = c->y,
+        .heading = c->heading,
+        .lineage = c->lineage,
+        .age = c->age,
+        .children = c->tally.children,
+        .grown = c->grown,
+    };
+    /* sizeof the destination: only the traits, the genome's first values. */
+    memcpy(body.traits, c->genome.g, sizeof(body.traits));
+    return body;
+}
+
+Creature watch_dead_creature(const WatchDeadBody *body, uint32_t id)
+{
+    Creature c = {
+        .id = id,
+        .lineage = body->lineage,
+        .x = body->x,
+        .y = body->y,
+        .heading = body->heading,
+        .age = body->age,
+        .grown = body->grown,
+        .tally = {.children = body->children},
+    };
+    memcpy(c.genome.g, body->traits, sizeof(body->traits));
+    return c;
 }
