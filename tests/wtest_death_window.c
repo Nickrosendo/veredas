@@ -184,8 +184,8 @@ static void killed(long n)
         return;
     }
     CHECK(fell_at > 0);
-    CHECK((card_first - fell_at) * FIXED_FRAME_MS >= ANIM_FALL_MS);
-    CHECK((card_first - fell_at) * FIXED_FRAME_MS <= ANIM_FALL_MS + 200);
+    CHECK((card_first - fell_at) * FIXED_FRAME_MS >= (long)ANIM_FALL_MS);
+    CHECK((card_first - fell_at) * FIXED_FRAME_MS <= (long)ANIM_FALL_MS + 200);
     CHECK(card_in() && app->shown_watch.children.living_count == 0);
     CHECK(screen_world(app)->tick <= fell_tick + 3); /* and time waits */
     check_body_in_light();

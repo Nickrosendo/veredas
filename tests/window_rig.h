@@ -74,7 +74,8 @@ void platform_error(const char *message) { fprintf(stderr, "%s\n", message); }
 uint64_t platform_now_us(void)
 {
     struct timespec t;
-    timespec_get(&t, TIME_UTC);
+    /* Not C11's timespec_get: mingw-w64's msvcrt, the Windows check's, has none. */
+    clock_gettime(CLOCK_MONOTONIC, &t);
     return (uint64_t)t.tv_sec * 1000000u + (uint64_t)t.tv_nsec / 1000u;
 }
 uint64_t platform_now_ms(void) { return platform_now_us() / 1000u; }
