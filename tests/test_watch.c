@@ -298,11 +298,51 @@ static void test_kin(void)
     CHECK(watch_kin(&c, &second) == WATCH_KIN_NONE);
 }
 
+/* The killer is offered for a kill by an animal alive in this world, and
+ * only while that same animal lives: not a newborn in its slot, nor another
+ * animal with its id (the other branch of a split world has those). */
+static void test_killer(void)
+{
+    Sim s;
+    if (!make_world(&s)) {
+        return;
+    }
+    (void)spawn(&s, 0, 0, 50, 0, 0);
+    int slot = spawn(&s, 1, 3, 40, 0, 0);
+    if (slot < 0) {
+        sim_free(&s);
+        return;
+    }
+    Creature *c = &s.pool.items[slot];
+    c->tally.born = 77;
+    uint32_t id = c->id;
+    WatchKiller killer = watch_killer(&s, DEATH_WOUNDS, id);
+    CHECK(killer.present && killer.id == id && killer.born == 77);
+    CHECK(watch_killer_slot(&s, killer) == slot);
+    CHECK(!watch_killer(&s, DEATH_HUNGER, id).present);
+    CHECK(!watch_killer(&s, DEATH_WOUNDS, 0).present); /* 0: nobody */
+    CHECK(!watch_killer(&s, DEATH_WOUNDS, 9999).present);
+    CHECK(!watch_killer(NULL, DEATH_WOUNDS, id).present);
+    CHECK(watch_killer_slot(&s, (WatchKiller){0}) == -1);
+    CHECK(watch_killer_slot(NULL, killer) == -1);
+    c->tally.born = 78;
+    CHECK(watch_killer_slot(&s, killer) == -1);
+    c->tally.born = 77;
+    c->id = id + 1;
+    CHECK(watch_killer_slot(&s, killer) == -1);
+    c->id = id;
+    pool_kill(&s.pool, &s.world, slot, &s.set, DEATH_AGE);
+    CHECK(watch_killer_slot(&s, killer) == -1);
+    CHECK(!watch_killer(&s, DEATH_WOUNDS, id).present);
+    sim_free(&s);
+}
+
 int main(void)
 {
     test_kin();
     test_child_and_favourite_resolution();
     test_pages_without_chronicle();
     test_full_list_and_value_copy();
+    test_killer();
     TEST_SUMMARY();
 }

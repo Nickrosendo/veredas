@@ -110,6 +110,7 @@ and never one name over another). Nobody else is named.
 | `l` | the life story page of the followed creature, or, following nobody, of the most notable life recorded; `l` or Esc closes it. The world keeps running behind it |
 | `j` | follow the animal in the newest notice, or the living subject of an open Story |
 | `y` | show living children from Story or a death card. Use Left and Right for pages, Up and Down to choose, Enter or 1–5 to follow, and Esc to go back |
+| `a` | on a death card, when another animal killed the one you followed and is still alive: follow the killer |
 | Esc, clicking bare ground, moving the view | let go |
 | `r` | a new world from a new seed. It asks first, and the world waits meanwhile: Enter starts the new one, Esc or a click outside the box keeps this one, `s` saves this one and then starts the new one (if it cannot be saved, the box says why and this world stays). With `--save` the box warns that quitting later writes the new world over the file. After a world has died out it starts at once |
 | `n` | a new world, after game over. If the world is split and the other branch still lives, it asks first, as `r` does |
@@ -122,7 +123,8 @@ and never one name over another). Nobody else is named.
 When an animal you chose dies, any fall plays before the death decision. Enter
 follows its oldest living child in one step. Children can belong to different
 families. If none are alive, the card can offer a named member of the parent’s
-family. Space sets what time does then: it goes on, or waits for you.
+family. When another animal killed it and is still alive, the card also offers
+the killer, by name: `a` follows it, to see what becomes of it. Space sets what time does then: it goes on, or waits for you.
 An automatic camera pick leaves a Story link while the camera keeps watching.
 
 ### Sandbox

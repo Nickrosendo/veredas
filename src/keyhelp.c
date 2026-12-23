@@ -31,6 +31,7 @@ static int watching(unsigned flags, const char **lines, int max)
     add(lines, max, &n, "  Esc        let go, or close a page");
     add(lines, max, &n, "  l          the life story of the one followed");
     add(lines, max, &n, "  y          living children in Story or on a death card");
+    add(lines, max, &n, "  a          after a death: follow the killer, if alive");
     add(lines, max, &n, "  arrows     choose a child or change pages in Children");
     add(lines, max, &n, "  1-5 Enter  follow a child, or Enter opens a camera Story");
     add(lines, max, &n, "  Esc        back from Children or the death card");

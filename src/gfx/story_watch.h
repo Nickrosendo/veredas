@@ -22,11 +22,15 @@ typedef struct {
     const char *status;
     WatchChildPage children;
     WatchFavouriteResult family;
+    WatchKiller killer; /* STORY_WATCH_DEATH: present while "Follow" can offer it */
     int page, focus;
     /* Under a Story (STORY_WATCH_CHILDREN): the favourite toggles for the
      * Story's animal and its family, beside Children. */
     bool stars, star_animal, star_family;
 } StoryWatchDraw;
+
+/* The words on the death cards' button for the killer (a). */
+void story_watch_killer_words(uint32_t killer, char *word, size_t len);
 
 int story_watch_rows(int height);
 int story_watch_height(const StoryWatchDraw *watch, int available);

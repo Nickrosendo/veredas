@@ -4,8 +4,9 @@
  * reads as a moment, not a status line). Top to bottom: the dead animal's
  * picture beside its name, written twice the usual size, how it died and a
  * line from its life; then the young one it leaves, its picture beside
- * "Follow <name>" (Enter) and the line saying what time does next; then
- * "All <n> children" (y) and "Back to world" (Esc).
+ * "Follow <name>" (Enter) and the line saying what time does next; then, when
+ * another animal killed it and still lives, "Follow <name> (the killer)" (a);
+ * then "All <n> children" (y) and "Back to world" (Esc).
  *
  * The buttons press the same keys as the small card's (story_watch.h), so the
  * window resolves them the same way. Drawing only: nothing here reads or
@@ -55,10 +56,10 @@ typedef struct {
 /* The card's width in a view w pixels wide: DEATH_CARD_MAX_W, or the view
  * less 8 pixels each side. */
 int death_card_width(int view_w);
-/* Its height at that size, in pixels. */
-int death_card_height(DeathCardSize size);
+/* Its height at that size, in pixels, with or without the killer's row. */
+int death_card_height(DeathCardSize size, bool killer);
 /* Draws the card with its top left corner at (x, y), w wide and
- * death_card_height(size) tall, and adds its buttons to ui, with the whole
+ * death_card_height(size, watch->killer.present) tall, and adds its buttons to ui, with the whole
  * card a UI_KEY_BLOCK hit under them so no click goes through to the map.
  * sc and s may be NULL (a test): no pictures then. */
 void death_card_draw(Ui *ui, Scene *sc, Canvas *c, const Sim *s, int x, int y, int w,

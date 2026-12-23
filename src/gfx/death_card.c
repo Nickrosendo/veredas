@@ -20,6 +20,7 @@ enum {
     HINT_GAP = 10,  /* between a button's words and its key */
     NAME_SCALE = 2,
     SMALL_PAD = 6,
+    SMALL_GAP = 2, /* between the compact card's two rows of buttons */
 };
 
 static uint32_t px(Colour k)
@@ -33,15 +34,16 @@ int death_card_width(int view_w)
     return w < DEATH_CARD_MAX_W ? w : DEATH_CARD_MAX_W;
 }
 
-int death_card_height(DeathCardSize size)
+int death_card_height(DeathCardSize size, bool killer)
 {
     if (size == DEATH_CARD_COMPACT) {
         /* name, a line, the status, the row of buttons */
         return SMALL_PAD + NAME_SCALE * TEXT_H + 2 + 2 * TEXT_H + 4 + UI_BUTTON_H +
-               SMALL_PAD;
+               SMALL_PAD + (killer ? UI_BUTTON_H + SMALL_GAP : 0);
     }
     /* picture and words, a rule, the heir, the buttons */
-    return PAD + PORT_H + 2 * GAP + 1 + HEIR_H + GAP + UI_BUTTON_H + PAD;
+    return PAD + PORT_H + 2 * GAP + 1 + HEIR_H + GAP + UI_BUTTON_H + PAD +
+           (killer ? UI_BUTTON_H + GAP : 0);
 }
 
 /* One line of words cut to w pixels. */
@@ -99,6 +101,14 @@ static int follow_offer(const StoryWatchDraw *watch, char *word, size_t word_len
         return UI_KEY_WATCH_FAMILY;
     }
     return UI_NONE;
+}
+
+/* The killer's row, w wide: "Follow <name> (the killer)" and its key. */
+static void killer_row(Ui *ui, Canvas *c, int x, int y, int w, const StoryWatchDraw *watch)
+{
+    char word[64];
+    story_watch_killer_words(watch->killer.id, word, sizeof(word));
+    button(ui, c, x, y, w, UI_KEY_WATCH_KILLER, word, "a", "follow the killer (a)", false);
 }
 
 /* The bottom row: "All <n> children" (y) when more than one lives, then
@@ -183,7 +193,12 @@ static void draw_full(Ui *ui, Scene *sc, Canvas *c, const Sim *s, int x, int y, 
         words(c, bx, hy + 6, right - bx, "No living children", PALETTE_TEXT);
     }
     words(c, bx, line_y, right - bx, watch->status, PALETTE_TEXT_DIM);
-    footer(ui, c, left, hy + HEIR_H + GAP, right - left, watch, false);
+    int row_y = hy + HEIR_H + GAP;
+    if (watch->killer.present) {
+        killer_row(ui, c, left, row_y, right - left, watch);
+        row_y += UI_BUTTON_H + GAP;
+    }
+    footer(ui, c, left, row_y, right - left, watch, false);
 }
 
 static void draw_compact(Ui *ui, Canvas *c, int x, int y, int w, const DeathCard *card)
@@ -220,12 +235,15 @@ static void draw_compact(Ui *ui, Canvas *c, int x, int y, int w, const DeathCard
         at += button(ui, c, at, row_y, fw, key, word, hint ? "Enter" : NULL, tip, true) + GAP;
     }
     footer(ui, c, at, row_y, left + width - at, watch, true);
+    if (watch->killer.present) {
+        killer_row(ui, c, left, row_y + UI_BUTTON_H + SMALL_GAP, width, watch);
+    }
 }
 
 void death_card_draw(Ui *ui, Scene *sc, Canvas *c, const Sim *s, int x, int y, int w,
                      DeathCardSize size, const DeathCard *card)
 {
-    int h = death_card_height(size);
+    int h = death_card_height(size, card->watch->killer.present);
     /* A second edge just inside the first: the card has more weight than a
      * panel, so it stands out from a busy map. */
     ui_box(c, x, y, w, h, px(PALETTE_TEXT_BACKGROUND), px(PALETTE_BUTTON_EDGE));
