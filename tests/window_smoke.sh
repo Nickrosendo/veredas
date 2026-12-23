@@ -496,7 +496,14 @@ printf '%s\n' "$other" | grep -q '^watch .* following -1 .* story -1 ' ||
 # tick. Seed 6 empties quickly; the animal followed there has id 0, a legal id.
 "$OUT/veredas-window" --seed 6 --size 40x20 --speed 30 --frames 100 --keys "lj" \
     --save "$TMP/death.save" >/dev/null || fail "the death fixture failed"
-died=$("$OUT/veredas-window" --load "$TMP/death.save" --speed 120 --frames 400 \
+# The Story open as it dies gives way to the large card (2026-12-23).
+stood=$("$OUT/veredas-window" --load "$TMP/death.save" --speed 120 --frames 400 --hits) ||
+    fail "the run to a death with its Story open failed"
+printf '%s\n' "$stood" | grep -q '^watch .* following -1 .* story -1 death 0 ' &&
+    printf '%s\n' "$stood" | grep -q '^hit [0-9]* [0-9]* 520 [0-9]* 3010$' ||
+    fail "an open Story kept the large death card away: $stood"
+# l on that card opens the dead animal's Story, which is saved with it.
+died=$("$OUT/veredas-window" --load "$TMP/death.save" --speed 120 --frames 400 --keys "l" \
     --save "$TMP/death.save" --checksum --hits) || fail "the run to the death failed"
 again=$("$OUT/veredas-window" --load "$TMP/death.save" --frames 3 --checksum --hits) ||
     fail "the load of a death failed"

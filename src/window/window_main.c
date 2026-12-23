@@ -1841,7 +1841,10 @@ static void note_death(App *a, WatchSelection subject, const WatchDeadBody *save
         snprintf(a->death_caption, sizeof(a->death_caption), "%s died", name);
     }
     if (manual_death(a)) {
-        close_children(a);
+        /* An open Story gives way, or it would cover the map the card stands
+         * over; l on the card opens the dead animal's (the owner's decision,
+         * 2026-12-23). A restored view opens its Story after this. */
+        close_story(a);
     }
 }
 

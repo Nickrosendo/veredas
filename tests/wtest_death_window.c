@@ -218,9 +218,45 @@ static void killed_escape(long n)
     }
 }
 
+/* The Story open as its animal dies closes, for the large card over the map
+ * with the dead animal in the light (the owner's decision, 2026-12-23). l on
+ * the card still opens the dead animal's Story, and again closes it. */
+static void killed_in_story(long n)
+{
+    kill_followed(n);
+    if (n == 70) {
+        key('l');
+    }
+    if (n == 89) {
+        CHECK(app->page.open && app->page.id == app->inspect.id);
+    }
+    if (card_first == 0) {
+        return;
+    }
+    if (n == card_first + 20) {
+        CHECK(!app->page.open && card_in());
+        CHECK(app->shown_watch.kind == STORY_WATCH_DEATH);
+        check_body_in_light();
+        key('l');
+    }
+    if (n == card_first + 22) {
+        CHECK(story_is_death(app) && app->page.known && !app->death_card_up);
+        CHECK(manual_death(app) && time_held(app));
+        key('l');
+    }
+    if (n == card_first + 24) {
+        CHECK(!app->page.open && app->death_card_up && manual_death(app));
+        seen = true;
+        app->running = false;
+    }
+}
+
 int main(void)
 {
     check_words_fit();
+    run(SMALL "--frames 1000", killed_in_story);
+    CHECK(seen);
+    seen = false;
     run(SMALL "--frames 1000", killed);
     CHECK(seen);
     seen = false;

@@ -120,7 +120,8 @@ and never one name over another). Nobody else is named.
 | `q`, the window's X | quit. It asks first, as `r` does: Enter quits, `s` saves and then quits, Esc or a click outside keeps watching. It does not ask with `--save`, which saves on quitting (unless the world is split, since only the branch shown is saved, or the file cannot be written), nor on the ancestors screen or after the world has died out. Closing the window again while it asks always quits; a second `q` does not |
 | F3 | show or hide the frames a second on the top line. It works on every screen, the ancestors screen and a question's box included, and does nothing else |
 
-When an animal you chose dies, any fall plays before the death decision. Enter
+When an animal you chose dies, any fall plays before the death decision. An open
+Story closes for the card; `l` on the card opens the dead animal's. Enter
 follows its oldest living child in one step. Children can belong to different
 families. If none are alive, the card can offer a named member of the parent’s
 family. When another animal killed it and is still alive, the card also offers
