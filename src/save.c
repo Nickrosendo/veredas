@@ -18,7 +18,7 @@
 #include "climate.h" /* REGION_NONE, REGION_COUNT */
 #include "content.h" /* CONTENT_NAME_MAX, content_has */
 #include "fight.h"   /* GRIP_ values */
-#include "grudge.h" /* GRUDGE_FATHER */
+#include "grudge.h" /* GRUDGE_, CHARGE_ and DRIVEN_ values */
 #include "options.h" /* OPTIONS_MAX_SIDE */
 #include "route.h"   /* ROUTE_WALL_RIGHT */
 
@@ -123,7 +123,9 @@ _Static_assert(sizeof(SAVE_MAGIC_OLD) == SAVE_MAGIC_LEN + 1, "old save marker le
  * plan, slice 2). */
 /* 55: grudges (the grudges plan): each creature's father and its grudge; the
  * settings, off. */
-#define SAVE_VERSION 55u
+/* 56: herds driving killers off: whether a creature was, and since when; whether
+ * its quarry is a grudge's; seven settings. */
+#define SAVE_VERSION 56u
 
 /* No value in a healthy world comes near this. Bounding them keeps sums
  * from reaching infinity, and float-to-int conversions defined. */
@@ -441,6 +443,8 @@ static void put_creature(Writer *w, const Creature *c)
     put_u32(w, c->grudge.since);
     put_bytes(w, &c->grudge.tried, 1);
     put_u32(w, c->grudge.tried_at);
+    put_bytes(w, &c->driven, 1);
+    put_u32(w, c->driven_at);
     put_float(w, c->fear);
     put_u16(w, c->awake);
     put_u32(w, (uint32_t)c->home_x);
@@ -476,6 +480,7 @@ static void put_creature(Writer *w, const Creature *c)
     put_bytes(w, &c->aim.flank_y, 1);
     put_u16(w, c->aim.quarry_best);
     put_u32(w, c->aim.quarry_gain_at);
+    put_bytes(w, &c->aim.grudge, 1);
     for (int k = 0; k < SEASON_COUNT; k++) {
         put_place(w, &c->season_place[k]);
     }
@@ -1185,7 +1190,10 @@ static void get_creature(Reader *r, Creature *c, const Settings *set,
     c->grudge.since = get_u32(r);
     c->grudge.tried = get_byte(r);
     c->grudge.tried_at = get_u32(r);
+    c->driven = get_byte(r);
+    c->driven_at = get_u32(r);
     if (c->grudge.held > GRUDGE_FATHER || c->grudge.tried > 1 ||
+        c->driven > DRIVEN_RESTING ||
         grudge_slot >= (uint32_t)set->pool_capacity) {
         fail(r, "a creature in the file is impossible");
         return;
@@ -1248,7 +1256,8 @@ static void get_creature(Reader *r, Creature *c, const Settings *set,
     c->aim.flank_y = (int8_t)get_byte(r);
     c->aim.quarry_best = get_u16(r);
     c->aim.quarry_gain_at = get_u32(r);
-    bool quarry_ok = c->aim.quarry_slot >= -1 && c->aim.shared <= 1 &&
+    c->aim.grudge = get_byte(r);
+    bool quarry_ok = c->aim.grudge <= CHARGE_HERD && c->aim.quarry_slot >= -1 && c->aim.shared <= 1 &&
                      c->aim.flank_x >= -8 && c->aim.flank_x <= 8 &&
                      c->aim.flank_y >= -8 && c->aim.flank_y <= 8;
     bool places_ok = true;

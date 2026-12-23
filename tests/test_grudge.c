@@ -5,7 +5,9 @@
 #include <string.h>
 
 #include "brain_script.h"
+#include "fight.h"
 #include "genome.h"
+#include "goal.h"
 #include "grudge.h"
 #include "kind.h"
 #include "sim.h"
@@ -212,6 +214,198 @@ static void test_off(void)
     sim_free(&sim);
 }
 
+/* Three of one line, their killer east of them, the holder first. */
+typedef struct { int holder, mate1, mate2, killer; } HerdScene;
+static HerdScene herd_scene(Sim *sim, int killer_x)
+{
+    make_sim(sim);
+    spend_id_zero(sim);
+    HerdScene h = {.holder = put(sim, 10, 10, 0.2f, false),
+                   .mate1 = put(sim, 10, 11, 0.2f, false),
+                   .mate2 = put(sim, 10, 9, 0.2f, false),
+                   .killer = put(sim, killer_x, 10, 0.9f, true)};
+    /* The killer no larger than the three together. */
+    sim->pool.items[h.killer].grown = 0.0f;
+    for (int g = 0; g < 3; g++) {
+        Creature *m = &sim->pool.items[(int[]){h.holder, h.mate1, h.mate2}[g]];
+        m->grown = 2.0f;
+        m->health = creature_max_health(m, &sim->set); /* more, being larger */
+    }
+    Creature *c = &sim->pool.items[h.holder];
+    c->grudge = (Grudge){.held = GRUDGE_MOTHER, .against = sim->pool.items[h.killer].id,
+                         .slot = h.killer};
+    return h;
+}
+
+static void go_on(Sim *sim, int slot, uint8_t kind)
+{
+    Senses in = {0};
+    Action a = {.kind = kind, .hold = 1};
+    goal_update(&sim->world, &sim->pool, slot, &in, &a, &sim->set);
+}
+
+static bool charging(const Sim *sim, int slot, int killer)
+{
+    const Creature *c = &sim->pool.items[slot];
+    return c->aim.kind == AIM_QUARRY && c->aim.grudge == CHARGE_HERD &&
+           c->aim.quarry_id == sim->pool.items[killer].id;
+}
+
+/* Who counts towards a herd. */
+static void test_herd_counts(void)
+{
+    Sim sim;
+    HerdScene h = herd_scene(&sim, 16);
+    int herd[GRUDGE_HERD_MAX];
+    Pool *p = &sim.pool;
+    CHECK(grudge_herd_round(&sim.world, p, h.holder, &sim.set, herd) == 3);
+    CHECK(herd[0] == h.holder);
+    /* Not from beyond grudge_herd_cells. */
+    HerdScene far = {0};
+    Sim other;
+    far = herd_scene(&other, 17);
+    CHECK(grudge_herd_round(&other.world, &other.pool, far.holder, &other.set, herd) == 0);
+    sim_free(&other);
+    /* Two are too few: one too young, a hunter, asleep, or the killer's kin. */
+    Creature *m = &p->items[h.mate2];
+    m->age = CREATURE_GROWN_AGE - 1;
+    CHECK(grudge_herd_round(&sim.world, p, h.holder, &sim.set, herd) == 0);
+    m->age = CREATURE_GROWN_AGE;
+    m->current.kind = ACT_SLEEP;
+    CHECK(grudge_herd_round(&sim.world, p, h.holder, &sim.set, herd) == 0);
+    m->current.kind = ACT_REST;
+    float meat = m->genome.g[GENE_MEAT];
+    m->genome.g[GENE_MEAT] = 1.0f;
+    CHECK(grudge_herd_round(&sim.world, p, h.holder, &sim.set, herd) == 0);
+    m->genome.g[GENE_MEAT] = meat;
+    CHECK(grudge_herd_round(&sim.world, p, h.holder, &sim.set, herd) == 3);
+    /* Together smaller than the killer: no. */
+    p->items[h.killer].grown = 50.0f;
+    CHECK(grudge_herd_round(&sim.world, p, h.holder, &sim.set, herd) == 0);
+    p->items[h.killer].grown = 0.0f;
+    /* The killer up in the air, or driven off lately: no. */
+    p->items[h.killer].up = 1;
+    CHECK(grudge_herd_round(&sim.world, p, h.holder, &sim.set, herd) == 0);
+    p->items[h.killer].up = 0;
+    p->items[h.killer].driven = DRIVEN_RESTING;
+    CHECK(grudge_herd_round(&sim.world, p, h.holder, &sim.set, herd) == 0);
+    sim_free(&sim);
+}
+
+/* A herd-mate that is the killer's close family does not go along. Its looks
+ * are the herd's, its brain the killer's. */
+static void test_herd_killers_kin(void)
+{
+    Sim sim;
+    HerdScene h = herd_scene(&sim, 13);
+    int herd[GRUDGE_HERD_MAX];
+    Creature *m = &sim.pool.items[h.mate1];
+    for (int g = GENE_TRAITS; g < GENOME_LEN; g++) {
+        m->genome.g[g] = 0.9f;
+    }
+    pool_forget_kinship(&sim.pool);
+    CHECK(genome_kinship(&m->genome, &sim.pool.items[h.killer].genome) >= sim.set.family_peace);
+    CHECK(grudge_herd_round(&sim.world, &sim.pool, h.holder, &sim.set, herd) == 0);
+    sim_free(&sim);
+}
+
+/* They all go at it, and close enough it is driven off: no goal, no fight, no
+ * health lost, nobody hunted or struck for 30 ticks, and left alone for 60. */
+static void test_driven_off(void)
+{
+    Sim sim;
+    HerdScene h = herd_scene(&sim, 13);
+    Pool *p = &sim.pool;
+    Creature *k = &p->items[h.killer];
+    p->now = 1000;
+    fight_join(p, h.killer, h.mate1);
+    k->aim = (Aim){.kind = AIM_QUARRY, .quarry_id = p->items[h.mate1].id,
+                   .quarry_slot = h.mate1};
+    float health = k->health, mate_health = p->items[h.mate1].health;
+    go_on(&sim, h.holder, ACT_REST);
+    CHECK(charging(&sim, h.holder, h.killer) && charging(&sim, h.mate1, h.killer) &&
+          charging(&sim, h.mate2, h.killer));
+    CHECK(p->grudge_herds == 1 && k->driven == DRIVEN_NOT); /* 3 cells off */
+    /* A charging animal strikes nobody it goes at. */
+    sim.world.occupant[world_idx(&sim.world, 13, 10)] = -1;
+    sim.world.occupant[world_idx(&sim.world, 11, 10)] = h.killer;
+    k->x = 11;
+    CHECK(creature_attack_target(&sim.world, p, h.holder, &sim.set) == -1);
+    go_on(&sim, h.holder, ACT_REST);
+    CHECK(k->driven == DRIVEN_NOW && k->driven_at == 1000 && p->grudge_driven_off == 1);
+    CHECK(k->aim.kind == AIM_NONE && k->fight_slot == -1);
+    CHECK(p->items[h.mate1].fight_slot == -1);
+    CHECK(k->health == health && p->items[h.mate1].health == mate_health);
+    CHECK(k->danger == 1.0f && k->danger_x == 10 && k->danger_y == 10);
+    k->heading = HEADING_WEST; /* the holder right ahead of it */
+    CHECK(creature_attack_target(&sim.world, p, h.killer, &sim.set) == -1);
+    CHECK(p->items[h.holder].aim.kind == AIM_NONE && p->items[h.holder].grudge.tried == 1);
+    go_on(&sim, h.mate1, ACT_REST);
+    CHECK(p->items[h.mate1].aim.kind == AIM_NONE);
+    /* It takes no quarry while driven, and does again after. */
+    Senses sees = {0};
+    sees.quarry = h.mate2 + 1;
+    p->items[h.mate2].x = 20; /* far enough to be worth a chase */
+    Action hunt = {.kind = ACT_MOVE, .hold = 1};
+    hunt.want[AIM_QUARRY - 1] = 1.0f;
+    grudge_driven_fade(k, 1029, &sim.set);
+    goal_update(&sim.world, p, h.killer, &sees, &hunt, &sim.set);
+    CHECK(k->driven == DRIVEN_NOW && k->aim.kind == AIM_NONE);
+    grudge_driven_fade(k, 1030, &sim.set);
+    CHECK(k->driven == DRIVEN_RESTING);
+    CHECK(creature_attack_target(&sim.world, p, h.killer, &sim.set) == h.holder);
+    k->danger = 0.0f;
+    goal_update(&sim.world, p, h.killer, &sees, &hunt, &sim.set);
+    CHECK(k->aim.kind == AIM_QUARRY);
+    grudge_driven_fade(k, 1059, &sim.set);
+    CHECK(k->driven == DRIVEN_RESTING);
+    grudge_driven_fade(k, 1060, &sim.set);
+    CHECK(k->driven == DRIVEN_NOT);
+    sim_free(&sim);
+}
+
+/* A holder rests between tries, and one hurt below half its health turns back. */
+static void test_herd_rests(void)
+{
+    Sim sim;
+    HerdScene h = herd_scene(&sim, 15);
+    Pool *p = &sim.pool;
+    Creature *c = &p->items[h.holder];
+    p->now = 1000;
+    c->grudge.tried = 1;
+    c->grudge.tried_at = 941;
+    go_on(&sim, h.holder, ACT_REST);
+    CHECK(c->aim.kind == AIM_NONE);
+    c->grudge.tried_at = 940;
+    go_on(&sim, h.holder, ACT_REST);
+    CHECK(charging(&sim, h.holder, h.killer));
+    CHECK(grudge_bold(c, &sim.set) && creature_unaware(c) == 0.0f);
+    c->health = 0.4f * creature_max_health(c, &sim.set);
+    CHECK(!grudge_bold(c, &sim.set));
+    go_on(&sim, h.holder, ACT_REST);
+    CHECK(c->aim.kind == AIM_NONE && c->aim.grudge == CHARGE_NONE);
+    CHECK(c->grudge.tried_at == 1000);
+    sim_free(&sim);
+}
+
+/* Going at the killer, it does not fear the sight of it. */
+static void test_no_fear_of_the_killer(void)
+{
+    Sim sim;
+    HerdScene h = herd_scene(&sim, 13);
+    Pool *p = &sim.pool;
+    Creature *c = &p->items[h.holder];
+    p->light = 1.0f;
+    c->genome.g[GENE_SIGHT] = 1.0f;
+    Senses in;
+    creature_sense(&sim.world, p, h.holder, &sim.set, &in);
+    CHECK(in.v[SENSE_FEAR] > 0.0f);
+    go_on(&sim, h.holder, ACT_REST);
+    creature_sense(&sim.world, p, h.holder, &sim.set, &in);
+    CHECK(in.v[SENSE_FEAR] == 0.0f && in.v[SENSE_GOAL_AHEAD] > 0.0f);
+    sim_free(&sim);
+}
+
 int main(void)
 {
     CHECK(brain_register(&BRAIN_SCRIPT));
@@ -221,5 +415,10 @@ int main(void)
     test_founder_zero();
     test_feud();
     test_off();
+    test_herd_counts();
+    test_herd_killers_kin();
+    test_driven_off();
+    test_herd_rests();
+    test_no_fear_of_the_killer();
     TEST_SUMMARY();
 }

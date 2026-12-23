@@ -852,6 +852,21 @@ typedef struct {
      * against it leaves its own young one in turn; 0: that ends it. */
     int grudges;
     int grudge_feud;
+    /* A grown plant-eater with a grudge, its killer within grudge_herd_cells,
+     * goes at it with its herd when grudge_herd_min or more of them stand
+     * within grudge_round cells of it, itself counted, together at least the
+     * killer's size (grudge_herd 0: never). With that many within GRUDGE_CLOSE
+     * cells of it the killer is driven off: for grudge_driven_ticks it hunts
+     * and strikes nobody, and no herd goes at it again until
+     * grudge_driven_rest ticks after it was. A holder whose try has ended
+     * waits grudge_rest ticks before the next. */
+    int grudge_herd;
+    int grudge_herd_cells;
+    int grudge_herd_min;
+    int grudge_round;
+    int grudge_driven_ticks;
+    int grudge_driven_rest;
+    int grudge_rest;
 } Settings;
 
 Settings settings_default(void);

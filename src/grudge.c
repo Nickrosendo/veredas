@@ -1,6 +1,11 @@
 #include "grudge.h"
 
 #include <stddef.h> /* NULL */
+#include <stdlib.h> /* abs */
+
+#include "alarm.h"
+#include "fight.h"
+#include "genome.h"
 
 bool grudge_allowed(const Pool *p, const Creature *young, const Creature *killer,
                     const Settings *s)
@@ -78,4 +83,114 @@ int grudge_on_death(Pool *p, const Creature *c, bool killed, const Settings *s)
     }
     p->grudges_taken += (uint32_t)taken;
     return taken;
+}
+
+bool grudge_bold(const Creature *c, const Settings *s)
+{
+    return c->aim.kind == AIM_QUARRY && c->aim.grudge != CHARGE_NONE &&
+           c->health >= 0.5f * creature_max_health(c, s);
+}
+
+/* How many steps apart two creatures stand on the wrapped map. */
+static int cells_between(const World *w, const Creature *a, const Creature *b)
+{
+    int dx = abs(wrapped_delta(a->x, b->x, w->w));
+    int dy = abs(wrapped_delta(a->y, b->y, w->h));
+    return dx > dy ? dx : dy;
+}
+
+static bool on_water(const World *w, const Creature *c)
+{
+    return w->terrain[world_idx(w, c->x, c->y)] == TERRAIN_WATER;
+}
+
+/* Whether o would go with c at killer k. The cheap tests first: kinship
+ * compares whole genomes. */
+static bool goes_along(const World *w, const Pool *p, const Creature *c,
+                       const Creature *o, const Creature *k, const Settings *s)
+{
+    return o->alive && o != k && o->health > 0.0f && creature_grown(o) &&
+           !creature_is_hunter(o) && !creature_asleep(o) &&
+           o->aim.grudge == CHARGE_NONE && on_water(w, o) == on_water(w, c) &&
+           (genome_body_likeness(&c->genome, &o->genome) >= s->herd_alike ||
+            pool_kinship(p, c, o) >= s->herd_kin) &&
+           pool_kinship(p, o, k) < s->family_peace;
+}
+
+int grudge_herd_round(const World *w, const Pool *p, int idx, const Settings *s,
+                      int herd[GRUDGE_HERD_MAX])
+{
+    const Creature *c = &p->items[idx];
+    const Creature *k = grudge_killer(p, c);
+    if (k == NULL || k->up > 0 || c->up > 0 || k->health <= 0.0f ||
+        k->driven != DRIVEN_NOT || !creature_grown(c) || creature_is_hunter(c) ||
+        cells_between(w, c, k) > s->grudge_herd_cells) {
+        return 0;
+    }
+    int n = 0;
+    herd[n++] = idx;
+    float size = creature_size(c, s);
+    for (int dy = -s->grudge_round; dy <= s->grudge_round; dy++) {
+        for (int dx = -s->grudge_round; dx <= s->grudge_round; dx++) {
+            int slot = w->occupant[world_idx(w, c->x + dx, c->y + dy)];
+            /* n stays within the square's cells, 49 at the setting's top of 3:
+             * a world narrower than the square would meet one twice, hence
+             * the test. */
+            if (slot < 0 || slot == idx || n >= GRUDGE_HERD_MAX ||
+                !goes_along(w, p, c, &p->items[slot], k, s)) {
+                continue;
+            }
+            herd[n++] = slot;
+            size += creature_size(&p->items[slot], s);
+        }
+    }
+    return n >= s->grudge_herd_min && size >= creature_size(k, s) ? n : 0;
+}
+
+int grudge_closing(const World *w, const Pool *p, int killer)
+{
+    const Creature *k = &p->items[killer];
+    int n = 0;
+    for (int dy = -GRUDGE_CLOSE; dy <= GRUDGE_CLOSE; dy++) {
+        for (int dx = -GRUDGE_CLOSE; dx <= GRUDGE_CLOSE; dx++) {
+            int slot = w->occupant[world_idx(w, k->x + dx, k->y + dy)];
+            if (slot < 0 || slot == killer) {
+                continue;
+            }
+            const Creature *o = &p->items[slot];
+            n += o->alive && o->health > 0.0f && o->aim.kind == AIM_QUARRY &&
+                 o->aim.grudge == CHARGE_HERD && o->aim.quarry_id == k->id;
+        }
+    }
+    return n;
+}
+
+void grudge_drive_off(Pool *p, int killer, int x, int y)
+{
+    Creature *k = &p->items[killer];
+    int other = k->fight_slot;
+    if (other >= 0 && other < p->capacity && p->items[other].id == k->fight_with &&
+        p->items[other].fight_slot == killer && p->items[other].fight_with == k->id) {
+        fight_end(&p->items[other]);
+    }
+    fight_end(k);
+    territory_forget(k);
+    k->driven = DRIVEN_NOW;
+    k->driven_at = p->now;
+    alarm_scare(k, x, y, 1.0f);
+    creature_wake(k);
+    k->hold_left = 0; /* chooses again on its next turn, as after a hit */
+    p->grudge_driven_off++;
+}
+
+void grudge_driven_fade(Creature *c, uint32_t now, const Settings *s)
+{
+    /* Unsigned: the true age even across the wrap of the date. */
+    uint32_t age = now - c->driven_at;
+    if (c->driven == DRIVEN_NOW && age >= (uint32_t)s->grudge_driven_ticks) {
+        c->driven = DRIVEN_RESTING;
+    }
+    if (c->driven == DRIVEN_RESTING && age >= (uint32_t)s->grudge_driven_rest) {
+        c->driven = DRIVEN_NOT;
+    }
 }

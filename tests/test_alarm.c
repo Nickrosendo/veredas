@@ -6,6 +6,7 @@
 #include <stdio.h>
 
 #include "alarm.h"
+#include "grudge.h"
 #include "brain.h"
 #include "brain_script.h"
 #include "chronicle.h"
@@ -492,6 +493,27 @@ static void test_instinct_runs(void)
     }
 }
 
+/* A hunter reads an attack as somebody's meal, but one a herd is driving off
+ * (grudge.h) reads it as a danger, as its prey does. */
+static void test_driven_hunter_reads_danger(void)
+{
+    World w;
+    make_world(&w, 64, 64);
+    Creature c = {.alive = true, .x = 10, .y = 10, .heading = HEADING_EAST};
+    c.genome.g[GENE_MEAT] = 1.0f;
+    CHECK(creature_is_hunter(&c));
+    Senses in = {0};
+    alarm_sense(&w, &c, 1.0f, 14, 10, &in);
+    CHECK(in.v[SENSE_DANGER_AHEAD] < 0.0f && in.v[SENSE_DANGER_NEAR] < 0.0f);
+    c.driven = DRIVEN_NOW;
+    alarm_sense(&w, &c, 1.0f, 14, 10, &in);
+    CHECK(in.v[SENSE_DANGER_AHEAD] > 0.0f && in.v[SENSE_DANGER_NEAR] > 0.0f);
+    c.driven = DRIVEN_RESTING;
+    alarm_sense(&w, &c, 1.0f, 14, 10, &in);
+    CHECK(in.v[SENSE_DANGER_AHEAD] < 0.0f);
+    world_free(&w);
+}
+
 int main(void)
 {
     CHECK(brain_register(&BRAIN_SCRIPT));
@@ -504,5 +526,6 @@ int main(void)
     test_warning_passed_on();
     test_scatter_event();
     test_instinct_runs();
+    test_driven_hunter_reads_danger();
     TEST_SUMMARY();
 }

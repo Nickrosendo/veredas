@@ -163,6 +163,9 @@ typedef struct {
      * not gained for its patience (goal.c, quarry_patience) is given up. */
     uint16_t quarry_best;
     uint32_t quarry_gain_at;
+    /* A CHARGE_ value (grudge.h): 0 for a hunt like any other, else the
+     * quarry killed its parent, or a herd-mate's, and it goes at it. */
+    uint8_t grudge;
 } Aim;
 
 /* Who killed its parent (grudge.h): held is a GRUDGE_ value, 0 for none, and
@@ -290,6 +293,11 @@ typedef struct {
      * with it off no rule reads them. */
     uint32_t father;
     Grudge grudge;
+    /* Driven off by a herd (grudge.h): a DRIVEN_ value, and the low 32 bits of
+     * the tick it was, meaning nothing while driven is 0. Saved, and hashed
+     * while the grudges setting is on. */
+    uint8_t driven;
+    uint32_t driven_at;
     float fear;
     uint16_t awake;
     int32_t home_x, home_y;
@@ -530,6 +538,8 @@ typedef struct {
      * (grudge.h). Measures like those above: read by no rule, neither saved nor
      * hashed. */
     uint32_t grudges_taken, grudges_avenged;
+    /* Herds that went at a killer, and killers driven off: measures too. */
+    uint32_t grudge_herds, grudge_driven_off;
     /* Young that took their mother's season places on growing up (route.h).
      * A measure like the two above: read by no rule, neither saved nor
      * hashed. */

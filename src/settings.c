@@ -446,6 +446,13 @@ Settings settings_default(void)
         .pack_cells = 3,
         .grudges = 0,
         .grudge_feud = 1,
+        .grudge_herd = 1,
+        .grudge_herd_cells = 6,
+        .grudge_herd_min = 3,
+        .grudge_round = 3,
+        .grudge_driven_ticks = 30,
+        .grudge_driven_rest = 60,
+        .grudge_rest = 60,
     };
     return s;
 }
@@ -873,6 +880,14 @@ static const SettingInfo TABLE[] = {
             "0: no grudges"),
     INT_ROW(grudge_feud, 0, 1, "1: a killer killed for a grudge leaves its own young one; 0: it "
             "ends there"),
+    INT_ROW(grudge_herd, 0, 1, "1: a plant-eater with a grudge goes at the killer with its herd "
+            "and drives it off; 0: never"),
+    INT_ROW(grudge_herd_cells, 1, 24, "how near the killer must be for a herd to go at it, in cells"),
+    INT_ROW(grudge_herd_min, 1, 49, "how many of a herd it takes to drive a killer off"),
+    INT_ROW(grudge_round, 1, 3, "how near a holder its herd must stand to go with it, in cells"),
+    INT_ROW(grudge_driven_ticks, 0, 10000, "ticks a killer driven off hunts and strikes nobody"),
+    INT_ROW(grudge_driven_rest, 0, 10000, "ticks after being driven off before a herd goes at it again"),
+    INT_ROW(grudge_rest, 0, 10000, "ticks a holder waits after a try at the killer"),
 };
 
 int settings_count(void)

@@ -136,12 +136,19 @@ static void test_grudges_saved(void)
     Creature *h = &a.pool.items[holder];
     h->grudge = (Grudge){.held = 1, .against = a.pool.items[killer].id, .slot = killer,
                          .since = 7, .tried = 1, .tried_at = 590};
+    /* Going at it with its herd, and the killer driven off some ticks ago. */
+    h->aim = (Aim){.kind = AIM_QUARRY, .grudge = 1, .quarry_slot = killer,
+                   .quarry_id = a.pool.items[killer].id};
+    a.pool.items[killer].driven = 2;
+    a.pool.items[killer].driven_at = 570;
     CHECK(save_write(&a, SAVE_FILE, err, sizeof(err)));
     CHECK(save_read(&b, SAVE_FILE, err, sizeof(err)));
     const Creature *l = &b.pool.items[holder];
     CHECK(l->father == h->father && l->grudge.held == 1 && l->grudge.slot == killer);
     CHECK(l->grudge.against == h->grudge.against && l->grudge.since == 7);
     CHECK(l->grudge.tried == 1 && l->grudge.tried_at == 590);
+    CHECK(l->aim.grudge == 1 && b.pool.items[killer].driven == 2 &&
+          b.pool.items[killer].driven_at == 570);
     CHECK(sim_checksum(&a) == sim_checksum(&b));
     b.pool.items[holder].grudge.tried_at++;
     CHECK(sim_checksum(&a) != sim_checksum(&b));
@@ -728,34 +735,34 @@ enum {
     AT_MOTHER = 171, /* B8: mother, mother_slot; save 55: father, the grudge (held, against, slot,
                       * since, tried, tried_at); fear, awake, home x, y, known: 45 bytes */
     AT_GRUDGE = 183, /* held, against, slot, since, tried, tried_at */
-    AT_DANGER = 216, /* danger, its x and y: 12 bytes */
-    AT_LEVEL = 228,
-    AT_EATEN = 232,
-    AT_GUT_SEED = 236, /* seven floats: 28 bytes */
-    AT_GUT_TICKS = 264,
-    AT_SINCE_MEAL = 266,
-    AT_MEAL_X = 268,
-    AT_MEAL_Y = 272,
-    AT_MEAL_AT = 276,
-    AT_MEAL_KNOWN = 280,
-    AT_AIM = 281, /* the held goal: kind, x, y, at, start_cells: 15 bytes */
-    AT_WAY = 296, /* its way round: edge, edge_dir, paused, edge_cells, x, y: 13 bytes */
-    AT_QUARRY = 309, /* rules 21: quarry id, slot, shared, flank x, y, best, gain_at: 17 bytes */
-    AT_SEASON_PLACES = 326, /* four places, x, y, at each: 48 bytes */
-    AT_SEASON_RATE = 374, /* four floats: 16 bytes */
-    AT_SEASON_KNOWN = 390,
-    AT_SEASON_REACHED = 391,
-    AT_SEASON_BEST = 392, /* x, y, at: 12 bytes */
-    AT_SEASON_BEST_RATE = 404,
-    AT_FEED_RATE = 408,
-    AT_PACE = 412, /* rules 20 */
-    AT_FISH_MEAL_AT = 416,
-    AT_FISH_FED = 420,
-    AT_SLEEP_TICKS = 421,
-    AT_HIBERNATING = 423,
-    AT_CALLING = 424,
-    AT_MEMORY = 425,
-    AT_MIND = 437, /* adjust then trace, MIND_LEN floats each */
+    AT_DANGER = 221, /* danger, its x and y: 12 bytes */
+    AT_LEVEL = 233,
+    AT_EATEN = 237,
+    AT_GUT_SEED = 241, /* seven floats: 28 bytes */
+    AT_GUT_TICKS = 269,
+    AT_SINCE_MEAL = 271,
+    AT_MEAL_X = 273,
+    AT_MEAL_Y = 277,
+    AT_MEAL_AT = 281,
+    AT_MEAL_KNOWN = 285,
+    AT_AIM = 286, /* the held goal: kind, x, y, at, start_cells: 15 bytes */
+    AT_WAY = 301, /* its way round: edge, edge_dir, paused, edge_cells, x, y: 13 bytes */
+    AT_QUARRY = 314, /* rules 21: quarry id, slot, shared, flank x, y, best, gain_at: 17 bytes */
+    AT_SEASON_PLACES = 332, /* four places, x, y, at each: 48 bytes */
+    AT_SEASON_RATE = 380, /* four floats: 16 bytes */
+    AT_SEASON_KNOWN = 396,
+    AT_SEASON_REACHED = 397,
+    AT_SEASON_BEST = 398, /* x, y, at: 12 bytes */
+    AT_SEASON_BEST_RATE = 410,
+    AT_FEED_RATE = 414,
+    AT_PACE = 418, /* rules 20 */
+    AT_FISH_MEAL_AT = 422,
+    AT_FISH_FED = 426,
+    AT_SLEEP_TICKS = 427,
+    AT_HIBERNATING = 429,
+    AT_CALLING = 430,
+    AT_MEMORY = 431,
+    AT_MIND = 443, /* adjust then trace, MIND_LEN floats each */
     AT_GENOME = AT_MIND + 2 * 4 * MIND_LEN,
     /* The life story: fourteen u32 counts, max_size, flags, two region bytes
      * and region_ticks (65 bytes); then events_noted and 8 events of 13 bytes each
@@ -895,7 +902,7 @@ static void test_layout_is_as_documented(void)
         return;
     }
     CHECK(memcmp(t.bytes, "VEREDASV", 8) == 0);
-    CHECK(get_le32(t.bytes + OFF_VERSION) == 55);
+    CHECK(get_le32(t.bytes + OFF_VERSION) == 56);
     CHECK(get_le32(t.bytes + OFF_CONTENT) == 0);
     CHECK(get_le32(t.bytes + OFF_WIDTH) == 8);
     CHECK(get_le32(t.bytes + OFF_HEIGHT) == 8);
@@ -1486,7 +1493,7 @@ static void test_older_versions_refused(void)
             char named[32];
             snprintf(named, sizeof(named), "save version %u", (unsigned)version);
             CHECK(strstr(err, named) != NULL);
-            CHECK(strstr(err, "reads only version 55") != NULL);
+            CHECK(strstr(err, "reads only version 56") != NULL);
         }
         free(mem);
     }
