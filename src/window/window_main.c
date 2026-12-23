@@ -1473,7 +1473,10 @@ static void restored_line(const App *a, char *out, size_t size)
     char name[16];
     if (a->inspect.following) {
         name_from_id(a->inspect.id, name, sizeof(name));
-        snprintf(out, size, "Year %d - %s - following %s", year, season, name);
+        char whom[32];
+        bar_follow_text(name, a->selection.origin == WATCH_FOLLOW_AUTOMATIC,
+                        whom, sizeof(whom));
+        snprintf(out, size, "Year %d - %s - %s", year, season, whom);
     } else if (a->death.subject.animal.present) {
         name_from_id(a->death.subject.animal.id, name, sizeof(name));
         snprintf(out, size, "Year %d - %s - %s has died", year, season, name);
@@ -2092,9 +2095,25 @@ static void fav_read(App *a)
     a->fav_ms = now;
 }
 
+/* A star on the animal the camera picked itself is the player choosing it (the
+ * owner's decision, 2026-12-23): from here it is followed like one clicked, so
+ * the camera stays, its death waits for the player, and a save keeps it so.
+ * True when that changed anything. */
+static bool star_chooses(App *a, uint32_t id)
+{
+    if (!a->inspect.following || a->inspect.id != id ||
+        a->selection.origin != WATCH_FOLLOW_AUTOMATIC) {
+        return false;
+    }
+    a->selection.origin = WATCH_FOLLOW_PLAYER;
+    a->look_now = false;
+    playlog_follow(&a->playlog, platform_now_ms());
+    return true;
+}
+
 /* Adds or removes one favourite, saying which, so the change is never
  * silent: a full list says how to make room, and a removal never stops the
- * follow under way. */
+ * follow under way, nor gives the animal back to the camera. */
 static void star_toggle(App *a, WatchFavouriteKind kind, uint32_t id, uint32_t lineage)
 {
     WatchFavouriteKey key = {kind, id};
@@ -2110,6 +2129,9 @@ static void star_toggle(App *a, WatchFavouriteKind kind, uint32_t id, uint32_t l
         if (added == WATCH_FAVOURITE_FULL) {
             snprintf(line, sizeof(line), "Favourites are full (%d). Remove a "
                      "favourite to add another (i)", WATCH_FAVOURITE_MAX);
+        } else if (kind == WATCH_ANIMAL && star_chooses(a, id)) {
+            snprintf(line, sizeof(line), "%s is a favourite animal: the camera "
+                     "stays on it. i lists them", name);
         } else {
             snprintf(line, sizeof(line), kind == WATCH_FAMILY
                          ? "the %s family is a favourite: i lists them"
@@ -3126,6 +3148,7 @@ static void draw_title(App *a, const Creature *followed)
     }
     if (followed != NULL) {
         name_from_id(followed->id, st.following, sizeof(st.following));
+        st.by_camera = a->selection.origin == WATCH_FOLLOW_AUTOMATIC;
     }
     snprintf(st.level, sizeof(st.level), "%s", levels_name(a->camera.level));
     snprintf(st.notice, sizeof(st.notice), "%s", a->notice);

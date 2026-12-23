@@ -381,6 +381,11 @@ static int weather_icon(int kind)
     }
 }
 
+void bar_follow_text(const char *name, bool by_camera, char *out, size_t size)
+{
+    snprintf(out, size, "%s %s", by_camera ? "camera on" : "following", name);
+}
+
 void bar_top_draw(Ui *u, Canvas *c, int w, const TopState *st)
 {
     (void)u; /* nothing on the top line is a button (yet); kept for the shape */
@@ -399,7 +404,7 @@ void bar_top_draw(Ui *u, Canvas *c, int w, const TopState *st)
     char text[300];
     int right = w - EDGE;
     if (st->following[0] != '\0') {
-        snprintf(text, sizeof(text), "following %s", st->following);
+        bar_follow_text(st->following, st->by_camera, text, sizeof(text));
         int fw = box_width(-1, text);
         if (fw <= w - 2 * EDGE) {
             right -= fw;

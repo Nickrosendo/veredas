@@ -54,10 +54,15 @@ typedef struct {
     float weather_left;       /* 1 at the event's start, 0 at its end */
     char weather_label[48];   /* "drought, ends in summer" */
     char following[24];       /* the followed animal's name, "" when nobody */
+    bool by_camera;           /* the camera picked it, not the player */
     char level[24];           /* the level shown, "" on the surface (levels.h) */
     char fps[24];             /* the frames-a-second counter (--fps), "" when off */
     char notice[256];         /* the message of the moment, "" for none */
 } TopState;
+
+/* Who is on screen and whose choice that is: "following X" for the player's,
+ * "camera on X" for one the camera picked itself, which it may leave. */
+void bar_follow_text(const char *name, bool by_camera, char *out, size_t size);
 
 /* The top line, UI_BAR_H tall across w pixels, as boxes: mode, year and
  * season, animals, speed (or paused, or game over), the level when not the
