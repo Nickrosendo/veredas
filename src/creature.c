@@ -3080,6 +3080,7 @@ static int act_mate(World *w, Pool *p, int idx, const Settings *s, Rng *r)
     make_child(child, a, b, &genes, heading, s);
     child->mother = a->id;
     child->mother_slot = idx;
+    child->father = b->id; /* the other parent, for the grudges (grudge.h) */
     int habitat = creature_habitat(child);
     if (habitat == HABITAT_SEA) {
         p->sea_alive++;

@@ -9,6 +9,7 @@
 #include "climate.h"
 #include "flora.h"
 #include "goal.h"
+#include "grudge.h"
 #include "route.h"
 #include "plankton.h"
 #include "fish.h"
@@ -801,6 +802,7 @@ static void accounting(Sim *s)
             }
             story_death(s, c, cause);
             s->brain.on_death(&s->brain, c->id);
+            grudge_on_death(&s->pool, c, cause == DEATH_WOUNDS, &s->set);
             pool_kill(&s->pool, &s->world, i, &s->set, cause);
         }
     }
@@ -953,7 +955,7 @@ static uint64_t fnv1a(uint64_t hash, const void *data, size_t len)
  * compiler puts in so that floats start at a multiple of 4 (after alive, after
  * heading, inside Action between kind and hold, and more), so its raw bytes
  * are not safe to hash. */
-static uint64_t hash_creature(uint64_t hash, const Creature *c)
+static uint64_t hash_creature(uint64_t hash, const Creature *c, bool grudges)
 {
     /* tally, events_noted and events are left out on purpose: they are the life
      * story, which no rule reads, and test_recording_leaves_fingerprints_equal
@@ -1055,6 +1057,17 @@ static uint64_t hash_creature(uint64_t hash, const Creature *c)
      * GENOME_LEN * sizeof(float): it has not decayed to a pointer here,
      * as an array passed to a function would. */
     hash = fnv1a(hash, c->genome.g, sizeof(c->genome.g));
+    /* Only while the rule is on: with it off nothing reads them, and a world
+     * keeps the fingerprint it had before there were grudges. */
+    if (grudges) {
+        hash = fnv1a(hash, &c->father, sizeof(c->father));
+        hash = fnv1a(hash, &c->grudge.held, sizeof(c->grudge.held));
+        hash = fnv1a(hash, &c->grudge.against, sizeof(c->grudge.against));
+        hash = fnv1a(hash, &c->grudge.slot, sizeof(c->grudge.slot));
+        hash = fnv1a(hash, &c->grudge.since, sizeof(c->grudge.since));
+        hash = fnv1a(hash, &c->grudge.tried, sizeof(c->grudge.tried));
+        hash = fnv1a(hash, &c->grudge.tried_at, sizeof(c->grudge.tried_at));
+    }
     return hash;
 }
 
@@ -1122,7 +1135,7 @@ uint64_t sim_checksum(const Sim *s)
     hash = fnv1a(hash, s->pool.deaths, sizeof(s->pool.deaths));
     for (int i = 0; i < s->pool.capacity; i++) {
         if (s->pool.items[i].alive) {
-            hash = hash_creature(hash, &s->pool.items[i]);
+            hash = hash_creature(hash, &s->pool.items[i], s->set.grudges != 0);
         }
     }
     return hash;

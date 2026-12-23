@@ -165,6 +165,21 @@ typedef struct {
     uint32_t quarry_gain_at;
 } Aim;
 
+/* Who killed its parent (grudge.h): held is a GRUDGE_ value, 0 for none, and
+ * the rest means something only while it is not. against and slot are the
+ * killer's id and slot (the id tells whether the slot is still its). since is
+ * the low 32 bits of the tick it was taken. tried is 1 once a try at the killer
+ * has ended, and tried_at when the last one did. All saved, and hashed while
+ * the grudges setting is on. */
+typedef struct {
+    uint8_t held;
+    uint32_t against;
+    int32_t slot;
+    uint32_t since;
+    uint8_t tried;
+    uint32_t tried_at;
+} Grudge;
+
 /* How a held goal ended (goal.h), for the measures. */
 enum {
     AIM_END_ARRIVED,  /* at its target */
@@ -269,6 +284,12 @@ typedef struct {
      * home_known is 1. */
     uint32_t mother;
     int32_t mother_slot;
+    /* The other parent's id, meaning something only while mother_slot is not
+     * -1, since both are set at the same birth; and its grudge, if its mother
+     * or father was killed. Saved, and hashed while the grudges setting is on:
+     * with it off no rule reads them. */
+    uint32_t father;
+    Grudge grudge;
     float fear;
     uint16_t awake;
     int32_t home_x, home_y;
@@ -505,6 +526,10 @@ typedef struct {
      * that help summed: measures like the above. */
     uint32_t quarry_dropped, pack_strikes, pack_holds;
     double pack_help;
+    /* Grudges taken, and killers killed by one that held a grudge against them
+     * (grudge.h). Measures like those above: read by no rule, neither saved nor
+     * hashed. */
+    uint32_t grudges_taken, grudges_avenged;
     /* Young that took their mother's season places on growing up (route.h).
      * A measure like the two above: read by no rule, neither saved nor
      * hashed. */

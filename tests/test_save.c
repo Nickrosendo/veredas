@@ -109,6 +109,53 @@ static int callers_now(const Sim *s)
     return n;
 }
 
+/* A world where grudges are held goes on the same after a load: the holders,
+ * their killers and their fathers are saved. */
+static void test_grudges_saved(void)
+{
+    Settings set = settings_default();
+    set.grudges = 1;
+    Sim a, b;
+    char err[256] = "";
+    CHECK(sim_init(&a, &set, 7, 64, 32));
+    for (int i = 0; i < 600; i++) {
+        sim_step(&a);
+    }
+    /* One made by hand, whatever this world's own kills have left: the first
+     * animal with a parent against the first other one. */
+    int killer = -1, holder = -1;
+    for (int i = 0; i < a.pool.capacity; i++) {
+        const Creature *c = &a.pool.items[i];
+        if (c->alive && c->mother_slot >= 0 && holder < 0) {
+            holder = i;
+        } else if (c->alive && killer < 0) {
+            killer = i;
+        }
+    }
+    CHECK(holder >= 0 && killer >= 0);
+    Creature *h = &a.pool.items[holder];
+    h->grudge = (Grudge){.held = 1, .against = a.pool.items[killer].id, .slot = killer,
+                         .since = 7, .tried = 1, .tried_at = 590};
+    CHECK(save_write(&a, SAVE_FILE, err, sizeof(err)));
+    CHECK(save_read(&b, SAVE_FILE, err, sizeof(err)));
+    const Creature *l = &b.pool.items[holder];
+    CHECK(l->father == h->father && l->grudge.held == 1 && l->grudge.slot == killer);
+    CHECK(l->grudge.against == h->grudge.against && l->grudge.since == 7);
+    CHECK(l->grudge.tried == 1 && l->grudge.tried_at == 590);
+    CHECK(sim_checksum(&a) == sim_checksum(&b));
+    b.pool.items[holder].grudge.tried_at++;
+    CHECK(sim_checksum(&a) != sim_checksum(&b));
+    b.pool.items[holder].grudge.tried_at--;
+    for (int i = 0; i < 200; i++) {
+        sim_step(&a);
+        sim_step(&b);
+    }
+    CHECK(sim_checksum(&a) == sim_checksum(&b));
+    sim_free(&a);
+    sim_free(&b);
+    remove(SAVE_FILE);
+}
+
 static void test_round_trip_and_continue(void)
 {
     Settings set = settings_default();
@@ -678,35 +725,37 @@ enum {
     AT_COURT_WITH = 128, /* courtship (B9): with, slot, at, ticks: 13 bytes */
     AT_FIGHT_WITH = 141, /* rules 14: with, slot, at, wind, braced, dove: 18 bytes */
     AT_WARN_WITH = 159, /* rules 14: the drive's warning: with, slot, at: 12 bytes */
-    AT_MOTHER = 171, /* B8: mother, mother_slot, fear, awake, home x, y, known: 23 bytes */
-    AT_DANGER = 194, /* danger, its x and y: 12 bytes */
-    AT_LEVEL = 206,
-    AT_EATEN = 210,
-    AT_GUT_SEED = 214, /* seven floats: 28 bytes */
-    AT_GUT_TICKS = 242,
-    AT_SINCE_MEAL = 244,
-    AT_MEAL_X = 246,
-    AT_MEAL_Y = 250,
-    AT_MEAL_AT = 254,
-    AT_MEAL_KNOWN = 258,
-    AT_AIM = 259, /* the held goal: kind, x, y, at, start_cells: 15 bytes */
-    AT_WAY = 274, /* its way round: edge, edge_dir, paused, edge_cells, x, y: 13 bytes */
-    AT_QUARRY = 287, /* rules 21: quarry id, slot, shared, flank x, y, best, gain_at: 17 bytes */
-    AT_SEASON_PLACES = 304, /* four places, x, y, at each: 48 bytes */
-    AT_SEASON_RATE = 352, /* four floats: 16 bytes */
-    AT_SEASON_KNOWN = 368,
-    AT_SEASON_REACHED = 369,
-    AT_SEASON_BEST = 370, /* x, y, at: 12 bytes */
-    AT_SEASON_BEST_RATE = 382,
-    AT_FEED_RATE = 386,
-    AT_PACE = 390, /* rules 20 */
-    AT_FISH_MEAL_AT = 394,
-    AT_FISH_FED = 398,
-    AT_SLEEP_TICKS = 399,
-    AT_HIBERNATING = 401,
-    AT_CALLING = 402,
-    AT_MEMORY = 403,
-    AT_MIND = 415, /* adjust then trace, MIND_LEN floats each */
+    AT_MOTHER = 171, /* B8: mother, mother_slot; save 55: father, the grudge (held, against, slot,
+                      * since, tried, tried_at); fear, awake, home x, y, known: 45 bytes */
+    AT_GRUDGE = 183, /* held, against, slot, since, tried, tried_at */
+    AT_DANGER = 216, /* danger, its x and y: 12 bytes */
+    AT_LEVEL = 228,
+    AT_EATEN = 232,
+    AT_GUT_SEED = 236, /* seven floats: 28 bytes */
+    AT_GUT_TICKS = 264,
+    AT_SINCE_MEAL = 266,
+    AT_MEAL_X = 268,
+    AT_MEAL_Y = 272,
+    AT_MEAL_AT = 276,
+    AT_MEAL_KNOWN = 280,
+    AT_AIM = 281, /* the held goal: kind, x, y, at, start_cells: 15 bytes */
+    AT_WAY = 296, /* its way round: edge, edge_dir, paused, edge_cells, x, y: 13 bytes */
+    AT_QUARRY = 309, /* rules 21: quarry id, slot, shared, flank x, y, best, gain_at: 17 bytes */
+    AT_SEASON_PLACES = 326, /* four places, x, y, at each: 48 bytes */
+    AT_SEASON_RATE = 374, /* four floats: 16 bytes */
+    AT_SEASON_KNOWN = 390,
+    AT_SEASON_REACHED = 391,
+    AT_SEASON_BEST = 392, /* x, y, at: 12 bytes */
+    AT_SEASON_BEST_RATE = 404,
+    AT_FEED_RATE = 408,
+    AT_PACE = 412, /* rules 20 */
+    AT_FISH_MEAL_AT = 416,
+    AT_FISH_FED = 420,
+    AT_SLEEP_TICKS = 421,
+    AT_HIBERNATING = 423,
+    AT_CALLING = 424,
+    AT_MEMORY = 425,
+    AT_MIND = 437, /* adjust then trace, MIND_LEN floats each */
     AT_GENOME = AT_MIND + 2 * 4 * MIND_LEN,
     /* The life story: fourteen u32 counts, max_size, flags, two region bytes
      * and region_ticks (65 bytes); then events_noted and 8 events of 13 bytes each
@@ -846,7 +895,7 @@ static void test_layout_is_as_documented(void)
         return;
     }
     CHECK(memcmp(t.bytes, "VEREDASV", 8) == 0);
-    CHECK(get_le32(t.bytes + OFF_VERSION) == 54);
+    CHECK(get_le32(t.bytes + OFF_VERSION) == 55);
     CHECK(get_le32(t.bytes + OFF_CONTENT) == 0);
     CHECK(get_le32(t.bytes + OFF_WIDTH) == 8);
     CHECK(get_le32(t.bytes + OFF_HEIGHT) == 8);
@@ -1053,6 +1102,9 @@ static void test_refuses_impossible_creature(void)
     refuses_u32(&t, c + AT_MEAL_X, 8, "creature");
     refuses_u32(&t, c + AT_MEAL_Y, 0xFFFFFFFFu, "creature");
     refuses_byte(&t, c + AT_MEAL_KNOWN, 2, "creature");
+    refuses_byte(&t, c + AT_GRUDGE, 3, "creature");      /* no such parent */
+    refuses_u32(&t, c + AT_GRUDGE + 5, 2, "creature");   /* past the pool's two slots */
+    refuses_byte(&t, c + AT_GRUDGE + 13, 2, "creature"); /* tried */
     refuses_byte(&t, c + AT_AIM, AIM_KINDS, "creature");
     /* The way round (route.h): an edge side, a heading, a cell on the map. */
     refuses_byte(&t, c + AT_WAY, ROUTE_WALL_RIGHT + 1, "creature");
@@ -1434,7 +1486,7 @@ static void test_older_versions_refused(void)
             char named[32];
             snprintf(named, sizeof(named), "save version %u", (unsigned)version);
             CHECK(strstr(err, named) != NULL);
-            CHECK(strstr(err, "reads only version 54") != NULL);
+            CHECK(strstr(err, "reads only version 55") != NULL);
         }
         free(mem);
     }
@@ -1444,6 +1496,7 @@ static void test_older_versions_refused(void)
 int main(void)
 {
     test_round_trip_and_continue();
+    test_grudges_saved();
     test_same_kind_round_trip();
     test_tree_size_saved();
     test_sleeper_saved();

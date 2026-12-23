@@ -444,6 +444,8 @@ Settings settings_default(void)
         .pack_bonus = 0.5f,
         .pack_hold = 1.0f,
         .pack_cells = 3,
+        .grudges = 0,
+        .grudge_feud = 1,
     };
     return s;
 }
@@ -867,6 +869,10 @@ static const SettingInfo TABLE[] = {
     FLOAT_ROW(pack_hold, 0, BIG, "share of a quarry's chance to break away from a fight that "
               "each relative of its attacker on the far side takes"),
     INT_ROW(pack_cells, 1, 8, "how near its quarry a relative must be to help, in cells"),
+    INT_ROW(grudges, 0, 1, "1: the young of a killed animal hold a grudge against its killer; "
+            "0: no grudges"),
+    INT_ROW(grudge_feud, 0, 1, "1: a killer killed for a grudge leaves its own young one; 0: it "
+            "ends there"),
 };
 
 int settings_count(void)

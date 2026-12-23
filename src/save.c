@@ -18,6 +18,7 @@
 #include "climate.h" /* REGION_NONE, REGION_COUNT */
 #include "content.h" /* CONTENT_NAME_MAX, content_has */
 #include "fight.h"   /* GRIP_ values */
+#include "grudge.h" /* GRUDGE_FATHER */
 #include "options.h" /* OPTIONS_MAX_SIDE */
 #include "route.h"   /* ROUTE_WALL_RIGHT */
 
@@ -120,7 +121,9 @@ _Static_assert(sizeof(SAVE_MAGIC_OLD) == SAVE_MAGIC_LEN + 1, "old save marker le
 /* 53: season_inherit_body, one setting (rules 22). */
 /* 54: the same-species rule, three settings, off (the same-species mating
  * plan, slice 2). */
-#define SAVE_VERSION 54u
+/* 55: grudges (the grudges plan): each creature's father and its grudge; the
+ * settings, off. */
+#define SAVE_VERSION 55u
 
 /* No value in a healthy world comes near this. Bounding them keeps sums
  * from reaching infinity, and float-to-int conversions defined. */
@@ -431,6 +434,13 @@ static void put_creature(Writer *w, const Creature *c)
     put_u32(w, c->warn_at);
     put_u32(w, c->mother);
     put_u32(w, (uint32_t)c->mother_slot);
+    put_u32(w, c->father);
+    put_bytes(w, &c->grudge.held, 1);
+    put_u32(w, c->grudge.against);
+    put_u32(w, (uint32_t)c->grudge.slot);
+    put_u32(w, c->grudge.since);
+    put_bytes(w, &c->grudge.tried, 1);
+    put_u32(w, c->grudge.tried_at);
     put_float(w, c->fear);
     put_u16(w, c->awake);
     put_u32(w, (uint32_t)c->home_x);
@@ -1166,6 +1176,21 @@ static void get_creature(Reader *r, Creature *c, const Settings *set,
     c->mother = get_u32(r);
     uint32_t mother_slot = get_u32(r);
     c->mother_slot = mother_slot < (uint32_t)set->pool_capacity ? (int32_t)mother_slot : -1;
+    c->father = get_u32(r);
+    /* The grudge (save 55): one of the three kinds, against a slot of the
+     * pool. grudge_killer checks the id each time. */
+    c->grudge.held = get_byte(r);
+    c->grudge.against = get_u32(r);
+    uint32_t grudge_slot = get_u32(r);
+    c->grudge.since = get_u32(r);
+    c->grudge.tried = get_byte(r);
+    c->grudge.tried_at = get_u32(r);
+    if (c->grudge.held > GRUDGE_FATHER || c->grudge.tried > 1 ||
+        grudge_slot >= (uint32_t)set->pool_capacity) {
+        fail(r, "a creature in the file is impossible");
+        return;
+    }
+    c->grudge.slot = (int32_t)grudge_slot;
     c->fear = get_float(r, 0.0f, 1.0f);
     c->awake = get_u16(r);
     /* As for the meal place: a place on the map, or nothing known. */
