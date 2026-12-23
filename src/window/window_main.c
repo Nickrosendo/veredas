@@ -706,9 +706,27 @@ static bool manual_death(const App *a)
            a->death.subject.origin == WATCH_FOLLOW_PLAYER;
 }
 
+/* Whether something the player opened hides the map's middle, where the death
+ * card goes: a Sandbox menu, a skip or its summary, the ? page. The card then
+ * waits until that is closed. */
+static bool card_covered(const App *a)
+{
+    return a->sandbox.menu != SANDBOX_MENU_NONE || sandbox_skipping(&a->sandbox) ||
+           a->keys_open;
+}
+
+/* Whether a death's card holds the world: once the fall has been seen, and
+ * only while the card can be seen too. Held under an open menu, the animals
+ * stood still with nothing on screen to say why, and m, which a menu takes
+ * like every key, did nothing (the owner's report, 2026-12-23). */
+static bool death_holds(const App *a)
+{
+    return manual_death(a) && !a->fall_watching && !card_covered(a);
+}
+
 static bool time_held(const App *a)
 {
-    return a->paused || a->asking || (manual_death(a) && !a->fall_watching);
+    return a->paused || a->asking || death_holds(a);
 }
 
 static void release_follow(App *a)
@@ -1700,7 +1718,8 @@ static void jump(App *a)
 static StoryWatchKind watch_kind(const App *a)
 {
     if (a->prelude.active || a->fall_watching ||
-        a->sandbox.menu != SANDBOX_MENU_NONE || sandbox_skipping(&a->sandbox)) {
+        a->sandbox.menu != SANDBOX_MENU_NONE || sandbox_skipping(&a->sandbox) ||
+        (manual_death(a) && card_covered(a))) {
         return STORY_WATCH_NONE;
     }
     if (a->children_open) {
@@ -2659,7 +2678,17 @@ static void handle_key(App *a, int key)
     }
 #ifndef VEREDAS_DEMO
     /* m while the ancestors evolve: Sandbox, and its setup screen, since a new
-     * start is cheapest before anything has been watched. */
+     * start is cheapest before anything has been watched. From Sandbox, back
+     * to Documentary: the setup screen, which holds the ancestors, closes as
+     * with Esc, and they go on with the rules they had. */
+    if (a->prelude.active && !a->prelude.replay && a->sandbox.on &&
+        (key == 'm' || key == 'M')) {
+        a->sandbox.on = false;
+        a->sandbox.menu = SANDBOX_MENU_NONE;
+        a->look_on = true;
+        a->redraw = true;
+        return;
+    }
     if (a->prelude.active && !a->prelude.replay && !in_setup &&
         (key == 'm' || key == 'M')) {
         a->sandbox.on = true;
@@ -5154,7 +5183,7 @@ static void thread_frame_ticks(App *a)
     }
     uint64_t shown = screen_world(a)->tick;
     /* The question holds the world too; what was owed is kept for after. */
-    bool held = a->asking || (manual_death(a) && !a->fall_watching);
+    bool held = a->asking || death_holds(a);
     uint64_t owed = held
                         ? 0 : (uint64_t)(a->ticks_due / FRAMES_PER_SECOND);
     uint64_t moved = tickthread_newest(&a->tick, shown + owed);
