@@ -5,6 +5,7 @@
 #include "brain.h"
 #include "chronicle.h"
 #include "genome.h"
+#include "grudge.h" /* DRIVEN_NOW */
 
 /* A fear below this is none: twelve twelfths taken off 1 leave a rounding
  * crumb, not exactly 0. */
@@ -213,7 +214,9 @@ void alarm_sense(const World *w, const Creature *c, float danger, int x, int y,
     if (danger <= 0.0f) {
         return;
     }
-    float loud = creature_is_hunter(c) ? -DANGER_LOUD : DANGER_LOUD;
+    /* A hunter driven off by a herd (grudge.h) reads it as its prey would. */
+    bool meal = creature_is_hunter(c) && c->driven != DRIVEN_NOW;
+    float loud = meal ? -DANGER_LOUD : DANGER_LOUD;
     int dx = wrapped_delta(c->x, x, w->w);
     int dy = wrapped_delta(c->y, y, w->h);
     int right = (c->heading + 1) % HEADING_COUNT;

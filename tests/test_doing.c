@@ -9,6 +9,7 @@
 #include "brain_script.h"
 #include "chronicle.h"
 #include "doing.h"
+#include "grudge.h"
 #include "fight.h" /* territory_warn, territory_forget */
 #include "sim.h"
 
@@ -108,6 +109,57 @@ static void test_attack(void)
     c->genome.g[GENE_FRUIT] = 0.0f;
     snprintf(want, sizeof(want), "hunting %s", name);
     CHECK(says(&sim, c, want));
+    sim_free(&sim);
+}
+
+/* Going at the animal that killed its parent with its herd, and
+ * being driven off; and the lines for who only remembers. */
+static void test_grudge_words(void)
+{
+    Sim sim;
+    make_sim(&sim);
+    uint32_t id = spawn_at(&sim, 4, 4)->id;
+    uint32_t killer_id = spawn_at(&sim, 9, 4)->id;
+    int me = -1, k = -1;
+    for (int i = 0; i < sim.pool.capacity; i++) {
+        if (sim.pool.items[i].alive) {
+            me = sim.pool.items[i].id == id ? i : me;
+            k = sim.pool.items[i].id == killer_id ? i : k;
+        }
+    }
+    CHECK(me >= 0 && k >= 0);
+    Creature *c = &sim.pool.items[me], *killer = &sim.pool.items[k];
+    char name[16], want[64], line[64];
+    name_from_id(killer_id, name, sizeof(name));
+    CHECK(!doing_grudge_text(&sim, c, line, sizeof(line)) && line[0] == '\0');
+    c->mother = 777;
+    c->mother_slot = 3;
+    c->grudge = (Grudge){.held = GRUDGE_MOTHER, .against = killer_id, .slot = k};
+    CHECK(doing_grudge_text(&sim, c, line, sizeof(line)));
+    snprintf(want, sizeof(want), "remembers %s, its mother's killer", name);
+    CHECK(strcmp(line, want) == 0);
+    CHECK(doing_remembering(&sim, 777) == 1 && doing_remembering(&sim, 778) == 0);
+    c->current.kind = ACT_MOVE;
+    c->aim = (Aim){.kind = AIM_QUARRY, .quarry_id = killer_id, .quarry_slot = k,
+                   .grudge = CHARGE_HERD};
+    snprintf(want, sizeof(want), "driving off %s with its herd", name);
+    CHECK(says(&sim, c, want));
+    CHECK(!doing_grudge_text(&sim, c, line, sizeof(line)));
+    /* The longest name there is, 15 letters, fits the line whole. */
+    CHECK(strlen("driving off  with its herd") + 15 < DOING_LEN);
+    killer->current.kind = ACT_MOVE;
+    killer->driven = DRIVEN_NOW;
+    CHECK(says(&sim, killer, "driven off by a herd"));
+    killer->driven = DRIVEN_RESTING;
+    CHECK(!says(&sim, killer, "driven off by a herd"));
+    doing_remember_text(0, killer_id, line, sizeof(line));
+    CHECK(line[0] == '\0');
+    doing_remember_text(1, killer_id, line, sizeof(line));
+    snprintf(want, sizeof(want), "Its young one will remember %s", name);
+    CHECK(strcmp(line, want) == 0);
+    doing_remember_text(2, killer_id, line, sizeof(line));
+    snprintf(want, sizeof(want), "Its 2 young will remember %s", name);
+    CHECK(strcmp(line, want) == 0);
     sim_free(&sim);
 }
 
@@ -251,6 +303,7 @@ int main(void)
     CHECK(brain_register(&BRAIN_SCRIPT));
     test_sleep();
     test_attack();
+    test_grudge_words();
     test_eat_mate_move();
     test_rest();
     test_warning();

@@ -15,6 +15,7 @@
 #include "tactics.h" /* tactics_note_hit */
 #include "years.h" /* SEASON_SUMMER */
 #include "goal.h" /* goal_cells */
+#include "grudge.h" /* grudge_bold, DRIVEN_NOW */
 #include "route.h" /* route_way, route_place */
 #include "kind.h" /* creature_kind lives in kind.c; declared in creature.h */
 
@@ -554,6 +555,9 @@ void creature_note_pace(Creature *c, const Settings *s)
 
 float creature_unaware(const Creature *c)
 {
+    if (c->aim.kind == AIM_QUARRY && c->aim.grudge != CHARGE_NONE) {
+        return 0.0f; /* going at a killer: it minds nothing else as much */
+    }
     float worst = c->fear > c->danger ? c->fear : c->danger;
     return clamp01(1.0f - worst);
 }
@@ -1342,8 +1346,8 @@ static void sense_prey(const World *w, const Pool *p, const Creature *c,
                        const Settings *s, float hunger, Senses *out)
 {
     int range = s->prey_smell_cells;
-    if (range <= 0 || !creature_is_hunter(c)) {
-        return;
+    if (range <= 0 || !creature_is_hunter(c) || c->driven == DRIVEN_NOW) {
+        return; /* driven off by a herd (grudge.h), it hunts nobody */
     }
     float sum = 0.0f, sum_x = 0.0f, sum_y = 0.0f;
     int nearest = range + 1;
@@ -1702,6 +1706,9 @@ void creature_sense(const World *w, const Pool *p, int idx,
     /* After the blinding, which can take a warning heard away. The Sim keeps
      * a warning that scares it more than it was (take_turn). */
     const Creature *c = &p->items[idx];
+    if (grudge_bold(c, s)) {
+        return; /* going at a killer, no attack nearby turns it away */
+    }
     if (out->warned > c->danger) {
         alarm_sense(w, c, out->warned, out->warned_x, out->warned_y, out);
     } else {
@@ -1753,7 +1760,9 @@ static void sense_all(const World *w, const Pool *p, int idx,
     sense_tired_home(w, c, s, out);
     sense_goal(w, p, idx, s, out);
     sense_season(w, p, c, s, out);
-    out->v[SENSE_FEAR] = c->fear;
+    /* Going at a killer it is not afraid of what went before (grudge.h). */
+    bool bold = grudge_bold(c, s);
+    out->v[SENSE_FEAR] = bold ? 0.0f : c->fear;
 
     /* Asleep, it feels only its own body and the time of year: everything
      * outside it (the way ahead, who is beside it, the three views, food in
@@ -1796,6 +1805,9 @@ static void sense_all(const World *w, const Pool *p, int idx,
             pool_kinship(p, c, &p->items[seen]) < s->family_peace) {
             quarry_clear = slots[VIEW_SEEN];
             out->quarry = seen + 1;
+        }
+        if (bold && seen == c->aim.quarry_slot) {
+            slots[VIEW_HUNTER] = 0.0f; /* the killer it goes at: no fear of it */
         }
         /* A hunter seen, not of its kin, frightens it as clearly as it is
          * seen; the Sim keeps the fear (take_turn). */
@@ -1898,6 +1910,13 @@ static bool may_strike(const Pool *p, const Creature *c, int idx, int other,
 {
     /* other == idx only in a world one cell across, where ahead wraps to itself. */
     if (other < 0 || other == idx || p->items[other].health <= 0.0f) {
+        return false;
+    }
+    /* Driven off by a herd, it strikes nobody; and the herd that goes at a
+     * killer drives it off without a hit (grudge.h). */
+    if (c->driven == DRIVEN_NOW ||
+        (c->aim.kind == AIM_QUARRY && c->aim.grudge == CHARGE_HERD &&
+         c->aim.quarry_id == p->items[other].id)) {
         return false;
     }
     /* Close relatives are not struck. The swing is still paid for, so choosing

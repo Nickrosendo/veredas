@@ -30,6 +30,7 @@
 #include "lifepage.h"
 #include "story_watch.h"
 #include "death_card.h"
+#include "doing.h" /* doing_remember_text */
 #include "favourites.h"
 #include "lookahead.h"
 #include "lookthread.h"
@@ -3603,8 +3604,14 @@ static void draw_death_card(App *a, const StoryWatchDraw *watch)
     if (heir_slot >= 0) {
         heir = &s->pool.items[heir_slot];
     }
+    char grudge[64] = "";
+    if (killer) {
+        doing_remember_text(doing_remembering(s, a->death.subject.animal.id),
+                            watch->killer.id, grudge, sizeof(grudge));
+    }
     DeathCard card = {
         .watch = watch,
+        .grudge = grudge,
         .name = name,
         .how = how,
         .life = life,
@@ -4045,6 +4052,14 @@ static void update_notices(App *a)
     }
     uint32_t before = a->notices.total;
     float record_before = a->notices.record_size;
+    /* Its starred animals' revenge is always told (notices.h). */
+    a->notices.starred_count = 0;
+    for (int i = 0; i < a->favourites.count; i++) {
+        const WatchFavouriteKey *key = &a->favourites.entries[i].key;
+        if (key->kind == WATCH_ANIMAL && a->notices.starred_count < NOTICE_STARRED) {
+            a->notices.starred[a->notices.starred_count++] = key->id;
+        }
+    }
     notices_check(&a->notices, screen_world(a));
     uint32_t fresh = a->notices.total - before;
     if (fresh == 0) {

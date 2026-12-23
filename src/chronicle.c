@@ -5,7 +5,14 @@
 #include <stdlib.h> /* malloc, free */
 
 #include "climate.h"
+#include "grudge.h" /* GRUDGE_FATHER */
 #include "years.h"
+
+/* Which parent a grudge is for (a GRUDGE_ value). */
+static const char *parent_word(int held)
+{
+    return held == GRUDGE_FATHER ? "father" : "mother";
+}
 
 bool chronicle_init(Chronicle *c)
 {
@@ -389,6 +396,9 @@ static void event_words(const LifeEvent *e, const LifeTally *t,
         snprintf(out, len, "scattered with %d others from an attack by %s",
                  (int)e->value - 1, other);
         break;
+    case LIFE_AVENGED:
+        snprintf(out, len, "avenged its %s: %s is dead", parent_word(e->value), other);
+        break;
     case LIFE_MOVED:
         snprintf(out, len, "moved into %s", region_words(e->value));
         break;
@@ -510,6 +520,9 @@ void chronicle_short_line(const LifeEvent *e, int ticks_per_year, char *out,
     case LIFE_SCATTERED:
         snprintf(words, sizeof(words), "scared by %s", other);
         break;
+    case LIFE_AVENGED:
+        snprintf(words, sizeof(words), "avenged %s", parent_word(e->value));
+        break;
     case LIFE_MOVED:
         snprintf(words, sizeof(words), "moved: %s", region_short(e->value));
         break;
@@ -584,6 +597,10 @@ bool chronicle_caption(const LifeEvent *e, const char *name, char *out,
     case LIFE_SCATTERED:
         snprintf(out, len, "%s and %d others scatter from %s", name,
                  (int)e->value - 1, other);
+        break;
+    case LIFE_AVENGED:
+        snprintf(out, len, "%s avenged its %s, killed by %s", name, parent_word(e->value),
+                 other);
         break;
     case LIFE_MOVED:
         snprintf(out, len, "%s settled in %s", name, region_words(e->value));

@@ -21,6 +21,14 @@
  * tool, built by "make grudge", never part of the tests; it changes nothing in
  * the simulation, which the CHECKSUM line shows: the same with --count 0.
  *
+ * With the setting grudges on it also counts what the rule did (the RULE and
+ * WORLD lines, printed with it off too, as the baseline tests/grudge_verdict.sh
+ * compares with): herds that went at a killer, killers driven off, how much
+ * farther from the place one was DRIVEN_LOOK ticks later, and killers killed by
+ * a holder; and the world at the end, hunting kills (a hunter's own strike
+ * killed, as fight_report counts them) and how old the animals that held a
+ * grudge, or would have, grew.
+ *
  * Prints a YEARS block for the seen years (after the default 2-year prelude)
  * and one for the ticks after FROM, then one SUMMARY line for the latter.
  *
@@ -36,6 +44,7 @@
 #include "chronicle.h"
 #include "creature.h"
 #include "genome.h"
+#include "grudge.h"
 #include "settings.h"
 #include "sim.h"
 
@@ -82,7 +91,63 @@ typedef struct {
     long chances, chances_near, chances_same, faster, mobs, mobs_same;
     long ended[2], got[GOT_COUNT], killer_first[2];
     double held_ticks[2];
+    long hunting_kills;  /* by a hunter's own strike */
 } Years;
+
+/* Ticks after a killer was driven off when its distance is measured: the
+ * grudge_driven_ticks default. */
+#define DRIVEN_LOOK 30
+
+/* What the world did after FROM, whatever the rule. A slot's animal is known
+ * by its id; holder says it took, or would have taken, a grudge. */
+typedef struct {
+    uint32_t id;
+    bool holder;
+    uint32_t age;
+    uint8_t driven;
+    int driven_x, driven_y; /* where it stood as it was driven off */
+    long driven_tick;
+} Life;
+typedef struct {
+    long holders_dead, gains;
+    double holders_age, gained;
+    uint32_t herds, driven, avenged, taken; /* the pool's counts at FROM */
+} Rule;
+
+/* After a tick: who died, who killed, and who was driven off. Before the
+ * lives are brought up to date by note_lives. */
+static void note_lives(const Sim *s, long t, Life *lives, const Pair *pairs, Rule *r,
+                       bool measuring)
+{
+    const World *w = &s->world;
+    for (int i = 0; i < s->pool.capacity; i++) {
+        const Creature *c = &s->pool.items[i];
+        Life *l = &lives[i];
+        if (l->holder && l->id == c->id && !c->alive && measuring) {
+            r->holders_dead++;
+            r->holders_age += c->age;
+        }
+        if (!c->alive || l->id != c->id) {
+            *l = (Life){.id = c->id};
+        }
+        if (!c->alive) {
+            continue;
+        }
+        l->holder = l->holder || (pairs[i].used && pairs[i].young == c->id);
+        if (c->driven == DRIVEN_NOW && l->driven != DRIVEN_NOW) {
+            l->driven_x = c->x;
+            l->driven_y = c->y;
+            l->driven_tick = t;
+        }
+        l->driven = c->driven;
+        if (measuring && l->driven_tick > 0 && t - l->driven_tick == DRIVEN_LOOK) {
+            int dx = abs(wrapped_delta(l->driven_x, c->x, w->w));
+            int dy = abs(wrapped_delta(l->driven_y, c->y, w->h));
+            r->gains++;
+            r->gained += dx > dy ? dx : dy;
+        }
+    }
+}
 
 static int find_id(const Sim *s, uint32_t id)
 {
@@ -160,6 +225,8 @@ static void note_death(const Sim *s, const Creature *c, const LifeEvent *e, long
     }
     y->killer_lives++;
     const Creature *k = &s->pool.items[ks];
+    bool chosen = k->current.kind == ACT_ATTACK || k->current.kind == ACT_BITE;
+    y->hunting_kills += chosen && creature_is_hunter(k);
     long found = 0;
     for (int i = 0; i < s->pool.capacity; i++) {
         const Creature *o = &s->pool.items[i];
@@ -382,11 +449,13 @@ int main(int argc, char **argv)
     Pair *pairs = calloc(cap, sizeof(*pairs));
     bool *alive = calloc(cap, sizeof(*alive));
     uint32_t *ids = calloc(cap, sizeof(*ids));
-    if (pairs == NULL || alive == NULL || ids == NULL) {
+    Life *lives = calloc(cap, sizeof(*lives));
+    if (pairs == NULL || alive == NULL || ids == NULL || lives == NULL) {
         fprintf(stderr, "out of memory\n");
         free(pairs);
         free(alive);
         free(ids);
+        free(lives);
         sim_free(&s);
         return 1;
     }
@@ -397,6 +466,7 @@ int main(int argc, char **argv)
     /* The seen years up to FROM and the ticks after it, never overlapping. */
     long prelude = (long)PRELUDE_YEARS * set.ticks_per_year;
     Years early = {0}, late = {0};
+    Rule rule = {0};
     long t = 0;
     while (t < ticks && !sim_is_over(&s)) {
         sim_step(&s);
@@ -404,6 +474,13 @@ int main(int argc, char **argv)
         if (count != 0) {
             count_tick(&s, t, pairs, alive, ids,
                        t > from ? &late : t > prelude ? &early : NULL);
+            note_lives(&s, t, lives, pairs, &rule, t > from);
+            if (t == from) {
+                rule.herds = s.pool.grudge_herds;
+                rule.driven = s.pool.grudge_driven_off;
+                rule.avenged = s.pool.grudges_avenged;
+                rule.taken = s.pool.grudges_taken;
+            }
         }
     }
     printf("WORLD seed %ld ticks %ld alive %d\n", seed, t, s.pool.count);
@@ -413,6 +490,30 @@ int main(int argc, char **argv)
         double late_years = (double)(t - from) / year;
         print_years("before_from", &early, (double)((t < from ? t : from) - prelude) / year);
         print_years("after_from", &late, late_years);
+        int walkers = 0, sea = 0, flyers = 0, hunters = 0, meat = 0;
+        for (int i = 0; i < s.pool.capacity; i++) {
+            const Creature *c = &s.pool.items[i];
+            if (!c->alive) {
+                continue;
+            }
+            int habitat = creature_habitat(c);
+            walkers += habitat == HABITAT_LAND;
+            sea += habitat == HABITAT_SEA;
+            flyers += habitat == HABITAT_AIR;
+            hunters += creature_is_hunter(c);
+            meat += c->level >= LEVEL_MEAT;
+        }
+        printf("RULE taken %u herds %u driven_off %u cells_gained %.1f avenged %u\n",
+               (unsigned)(s.pool.grudges_taken - rule.taken),
+               (unsigned)(s.pool.grudge_herds - rule.herds),
+               (unsigned)(s.pool.grudge_driven_off - rule.driven),
+               rule.gains > 0 ? rule.gained / (double)rule.gains : 0.0,
+               (unsigned)(s.pool.grudges_avenged - rule.avenged));
+        printf("END walkers %d sea %d flyers %d hunters %d meat_eaters %d alive %d wound_deaths %ld "
+               "hunting_kills %ld holders_dead %ld holders_age %.0f\n",
+               walkers, sea, flyers, hunters, meat, s.pool.count, late.deaths,
+               late.hunting_kills, rule.holders_dead,
+               rule.holders_dead > 0 ? rule.holders_age / (double)rule.holders_dead : 0.0);
         if (late_years > 0.0) {
             printf("SUMMARY seed %ld years %.2f grudges %ld hunter_grudges %ld hunters_far %ld "
                    "hunters_near %ld hunter_chances %ld herd_holders %ld herd_chances %ld "
@@ -425,6 +526,7 @@ int main(int argc, char **argv)
     free(pairs);
     free(alive);
     free(ids);
+    free(lives);
     sim_free(&s);
     return 0;
 }

@@ -468,6 +468,7 @@ static void start_sleep(const Sim *s, Creature *c, Action *a)
 static void take_turn(Sim *s, int idx)
 {
     Creature *c = &s->pool.items[idx];
+    grudge_driven_fade(c, s->pool.now, &s->set);
     if (c->hold_left == 0) {
         Senses in;
         /* Every field not named is 0. An array cannot be assigned as a whole,
@@ -1067,6 +1068,9 @@ static uint64_t hash_creature(uint64_t hash, const Creature *c, bool grudges)
         hash = fnv1a(hash, &c->grudge.since, sizeof(c->grudge.since));
         hash = fnv1a(hash, &c->grudge.tried, sizeof(c->grudge.tried));
         hash = fnv1a(hash, &c->grudge.tried_at, sizeof(c->grudge.tried_at));
+        hash = fnv1a(hash, &c->driven, sizeof(c->driven));
+        hash = fnv1a(hash, &c->driven_at, sizeof(c->driven_at));
+        hash = fnv1a(hash, &c->aim.grudge, sizeof(c->aim.grudge));
     }
     return hash;
 }

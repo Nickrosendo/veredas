@@ -147,12 +147,12 @@ static int draw_bars(Canvas *c, int x, int y, int w, const Sim *s,
 }
 
 /* Under its young: the same-species rule keeps it from having more, with
- * nobody of its kind in sight (partners.h). The words wrap onto a second line
+ * nobody of its kind in sight (partners.h), or the grudge it holds (doing.h). The words wrap onto a second line
  * on the card's narrow width. */
-static int draw_lonely(Canvas *c, int x, int y, int w)
+static int draw_note(Canvas *c, int x, int y, int w, const char *note)
 {
     char one[64], two[64];
-    int lines = wrap_two(PARTNERS_LINE, w - 2 * PAD, one, two, sizeof(one));
+    int lines = wrap_two(note, w - 2 * PAD, one, two, sizeof(one));
     line_cut(c, x + PAD, y, w - 2 * PAD, one, PALETTE_FRUIT);
     if (lines == 2) {
         line_cut(c, x + PAD, y + LINE_H, w - 2 * PAD, two, PALETTE_FRUIT);
@@ -309,8 +309,11 @@ void card_draw(Ui *u, Scene *sc, Canvas *c, int x, int y, int w, int h,
     }
     if (fits(at, 2 * LINE_H, bottom)) {
         at = draw_counts(c, x, at, w, followed);
-        if (lonely && fits(at, 2 * LINE_H, bottom)) {
-            at = draw_lonely(c, x, at, w);
+        /* One line of the two: having no partner matters every day. */
+        char grudge[64];
+        bool holds = doing_grudge_text(s, followed, grudge, sizeof(grudge));
+        if ((lonely || holds) && fits(at, 2 * LINE_H, bottom)) {
+            at = draw_note(c, x, at, w, lonely ? PARTNERS_LINE : grudge);
         }
     }
     at = draw_lately(c, x, at, w, bottom, s, followed);

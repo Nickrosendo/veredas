@@ -878,3 +878,24 @@ grudges = 0
 
 # 1: a killer killed for a grudge leaves its own young one; 0: it ends there (0 to 1)
 grudge_feud = 1
+
+# 1: a plant-eater with a grudge goes at the killer with its herd and drives it off; 0: never (0 to 1)
+grudge_herd = 1
+
+# how near the killer must be for a herd to go at it, in cells (1 to 24)
+grudge_herd_cells = 6
+
+# how many of a herd it takes to drive a killer off (1 to 49)
+grudge_herd_min = 3
+
+# how near a holder its herd must stand to go with it, in cells (1 to 3)
+grudge_round = 3
+
+# ticks a killer driven off hunts and strikes nobody (0 to 10000)
+grudge_driven_ticks = 30
+
+# ticks after being driven off before a herd goes at it again (0 to 10000)
+grudge_driven_rest = 60
+
+# ticks a holder waits after a try at the killer (0 to 10000)
+grudge_rest = 60

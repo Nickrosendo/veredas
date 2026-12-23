@@ -167,10 +167,17 @@ static void draw_full(Ui *ui, Scene *sc, Canvas *c, const Sim *s, int x, int y, 
     int tw = right - tx;
     char name[32];
     text_cut(card->name, tw / NAME_SCALE, name, sizeof(name));
-    text_draw_scaled(c, tx, top + 6, name, px(PALETTE_TEXT), NAME_SCALE);
-    words(c, tx, top + 6 + NAME_SCALE * TEXT_H + 6, tw, card->how, PALETTE_TEXT);
-    words(c, tx, top + 6 + NAME_SCALE * TEXT_H + 6 + TEXT_H + 2, tw, card->life,
-          PALETTE_TEXT_DIM);
+    /* Three lines under the name fill the picture's height exactly, so the
+     * air goes when its young hold a grudge. */
+    bool grudge = card->grudge != NULL && card->grudge[0] != '\0';
+    int air = grudge ? 0 : 6;
+    int line = top + air + NAME_SCALE * TEXT_H + (grudge ? 4 : 6);
+    text_draw_scaled(c, tx, top + air, name, px(PALETTE_TEXT), NAME_SCALE);
+    words(c, tx, line, tw, card->how, PALETTE_TEXT);
+    words(c, tx, line + TEXT_H + 2, tw, card->life, PALETTE_TEXT_DIM);
+    if (grudge) {
+        words(c, tx, line + 2 * (TEXT_H + 2), tw, card->grudge, PALETTE_TEXT);
+    }
     /* A rule between the life ended and the one offered. */
     int rule = top + PORT_H + GAP;
     canvas_rect(c, left, rule, right - left, 1, px(PALETTE_BUTTON_EDGE));
@@ -219,6 +226,10 @@ static void draw_compact(Ui *ui, Canvas *c, int x, int y, int w, const DeathCard
     } else {
         snprintf(line, sizeof(line), card->life[0] != '\0' ? "%s. %s" : "%s%s", card->how,
                  card->life);
+    }
+    if (card->grudge != NULL && card->grudge[0] != '\0') {
+        size_t used = strlen(line);
+        snprintf(line + used, sizeof(line) - used, "%s%s", used > 0 ? ". " : "", card->grudge);
     }
     words(c, left, line_y, width, line, PALETTE_TEXT);
     words(c, left, line_y + TEXT_H, width, watch->status, PALETTE_TEXT_DIM);

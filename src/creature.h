@@ -163,6 +163,9 @@ typedef struct {
      * not gained for its patience (goal.c, quarry_patience) is given up. */
     uint16_t quarry_best;
     uint32_t quarry_gain_at;
+    /* A CHARGE_ value (grudge.h): 0 for a hunt like any other, else the
+     * quarry killed its parent, or a herd-mate's, and it goes at it. */
+    uint8_t grudge;
 } Aim;
 
 /* Who killed its parent (grudge.h): held is a GRUDGE_ value, 0 for none, and
@@ -290,6 +293,11 @@ typedef struct {
      * with it off no rule reads them. */
     uint32_t father;
     Grudge grudge;
+    /* Driven off by a herd (grudge.h): a DRIVEN_ value, and the low 32 bits of
+     * the tick it was, meaning nothing while driven is 0. Saved, and hashed
+     * while the grudges setting is on. */
+    uint8_t driven;
+    uint32_t driven_at;
     float fear;
     uint16_t awake;
     int32_t home_x, home_y;
@@ -451,6 +459,15 @@ typedef struct {
  * family (kinship at mate_kin_pass or more), else neither (allowed while the
  * rule fades in, or with it off). PARTNER_UNKNOWN for a birth no longer kept. */
 enum { PARTNER_UNKNOWN, PARTNER_SAME, PARTNER_FAMILY, PARTNER_OTHER };
+/* An animal that killed its parent's killer (grudge.h), for the notices: who,
+ * whom, and for which parent (a GRUDGE_ value). */
+typedef struct {
+    uint64_t tick;
+    uint32_t avenger, killer;
+    uint8_t parent;
+} AvengeNote;
+#define AVENGES_KEPT 8
+
 /* One birth: the child and its two parents, by id, and how the parents stood
  * (a PARTNER_ value). */
 typedef struct {
@@ -530,6 +547,8 @@ typedef struct {
      * (grudge.h). Measures like those above: read by no rule, neither saved nor
      * hashed. */
     uint32_t grudges_taken, grudges_avenged;
+    /* Herds that went at a killer, and killers driven off: measures too. */
+    uint32_t grudge_herds, grudge_driven_off;
     /* Young that took their mother's season places on growing up (route.h).
      * A measure like the two above: read by no rule, neither saved nor
      * hashed. */
@@ -539,6 +558,9 @@ typedef struct {
      * nor hashed; a loaded world starts it empty. */
     HuntNote hunts[HUNTS_KEPT];
     uint32_t hunts_total;
+    /* The newest parents avenged, a ring like hunts, kept the same way. */
+    AvengeNote avenges[AVENGES_KEPT];
+    uint32_t avenges_total;
     /* The newest births, for the life page's young by partner: a ring like
      * hunts, the newest at births[(births_total - 1) % BIRTHS_KEPT], in birth
      * order, so the children's ids rise along it (pool_birth). Read by no

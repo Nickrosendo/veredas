@@ -3,6 +3,7 @@
 #include <limits.h> /* INT_MAX */
 
 #include "genome.h"
+#include "grudge.h"
 #include "route.h"
 
 int goal_time_limit(const Creature *c, const Settings *s)
@@ -58,7 +59,7 @@ static bool quarry_pick(const World *w, const Pool *p, const Creature *c,
 {
     *slot = -1;
     *partner = -1;
-    if (!s->quarry_goal || !creature_is_hunter(c)) {
+    if (!s->quarry_goal || !creature_is_hunter(c) || c->driven == DRIVEN_NOW) {
         return false;
     }
     int seen_reach = creature_herd_reach(c, p->light, s);
@@ -72,8 +73,9 @@ static bool quarry_pick(const World *w, const Pool *p, const Creature *c,
                 continue;
             }
             const Creature *o = &p->items[o_slot];
-            if (o == c || !o->alive || o->aim.kind != AIM_QUARRY) {
-                continue;
+            if (o == c || !o->alive || o->aim.kind != AIM_QUARRY ||
+                o->aim.grudge == CHARGE_HERD) {
+                continue; /* a herd driving a killer off hunts nobody */
             }
             int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
             int d = ax > ay ? ax : ay;
@@ -193,6 +195,13 @@ void goal_end(Pool *p, Creature *c, int how)
     p->aim_ends[c->aim.kind][how]++;
     p->aim_ticks[c->aim.kind][how] += (double)(p->now - c->aim.to.at);
     c->aim.kind = AIM_NONE;
+    if (c->aim.grudge != CHARGE_NONE) {
+        c->aim.grudge = CHARGE_NONE;
+        if (c->grudge.held != GRUDGE_NONE) {
+            c->grudge.tried = 1; /* it rests before the next (grudge_rest) */
+            c->grudge.tried_at = p->now;
+        }
+    }
 }
 
 /* Sets up c's quarry: which animal, and for a shared one, the flank side:
@@ -437,12 +446,97 @@ static void keep_way(const World *w, Creature *c, const Settings *s)
     c->aim = next;
 }
 
+/* ---- grudges (grudge.h) ---- */
+
+/* Sends c at the killer in slot k, whatever goal it held: a quarry like any
+ * other, but for how (a CHARGE_ value). */
+static void charge(const World *w, Pool *p, Creature *c, int k, int how)
+{
+    const Creature *q = &p->items[k];
+    goal_end(p, c, AIM_END_OTHER);
+    int d = goal_cells(w, c, q->x, q->y);
+    c->aim = (Aim){.kind = AIM_QUARRY,
+                   .to = {.x = q->x, .y = q->y, .at = p->now},
+                   .start_cells = (uint16_t)d,
+                   .edge = ROUTE_STRAIGHT,
+                   .quarry_id = q->id,
+                   .quarry_slot = k,
+                   .quarry_best = (uint16_t)d,
+                   .quarry_gain_at = p->now,
+                   .grudge = (uint8_t)how};
+}
+
+/* A plant-eater whose parent's killer is near, with enough of its herd round
+ * it: they all go at the killer. True when they do. */
+static bool herd_sets_out(const World *w, Pool *p, int idx, const Settings *s)
+{
+    Creature *c = &p->items[idx];
+    if (!s->grudge_herd || c->grudge.held == GRUDGE_NONE ||
+        (c->grudge.tried && p->now - c->grudge.tried_at < (uint32_t)s->grudge_rest)) {
+        return false;
+    }
+    int herd[GRUDGE_HERD_MAX];
+    int n = grudge_herd_round(w, p, idx, s, herd);
+    for (int i = 0; i < n; i++) {
+        charge(w, p, &p->items[herd[i]], c->grudge.slot, CHARGE_HERD);
+    }
+    p->grudge_herds += n > 0;
+    return n > 0;
+}
+
+/* One tick of c going at a killer with its herd: the target moves with it, and
+ * with enough of them close it is driven off, which ends it for them all. */
+static void herd_goes_on(const World *w, Pool *p, Creature *c, const Action *a,
+                         const Settings *s)
+{
+    const Creature *k = quarry_of(p, c);
+    /* Twice the reach it set out from: after that it has got away. The time a
+     * goal without resolve is held is time enough for so short a way. */
+    if (k == NULL || k->up > 0 || k->driven != DRIVEN_NOT || !grudge_bold(c, s) ||
+        goal_cells(w, c, k->x, k->y) > 2 * s->grudge_herd_cells ||
+        p->now - c->aim.to.at >= (uint32_t)s->goal_time_min) {
+        goal_end(p, c, AIM_END_LOST);
+        return;
+    }
+    if (a->kind == ACT_SLEEP || a->kind == ACT_MATE) {
+        goal_end(p, c, AIM_END_CHOSE);
+        return;
+    }
+    c->aim.to.x = k->x;
+    c->aim.to.y = k->y;
+    int slot = c->aim.quarry_slot;
+    if (goal_cells(w, c, k->x, k->y) <= GRUDGE_CLOSE &&
+        grudge_closing(w, p, slot) >= s->grudge_herd_min) {
+        goal_end(p, &p->items[slot], AIM_END_URGENT);
+        grudge_drive_off(p, slot, c->x, c->y);
+        goal_end(p, c, AIM_END_ARRIVED); /* the others see it on their turn */
+    }
+}
+
+/* What a grudge makes of idx's goal this tick. True when it goes at a killer,
+ * or has just ended going: its wants are not weighed then. */
+static bool grudge_goal(const World *w, Pool *p, int idx, const Action *a,
+                        const Settings *s)
+{
+    Creature *c = &p->items[idx];
+    if (c->aim.kind == AIM_QUARRY && c->aim.grudge == CHARGE_HERD) {
+        herd_goes_on(w, p, c, a, s);
+        return true;
+    }
+    return a->kind != ACT_SLEEP && a->kind != ACT_MATE && herd_sets_out(w, p, idx, s);
+}
+
 void goal_update(const World *w, Pool *p, int idx, const Senses *in, const Action *a,
                  const Settings *s)
 {
     Creature *c = &p->items[idx];
     if (!s->held_goal) {
         c->aim.kind = AIM_NONE; /* not counted: the rule is off */
+        c->aim.grudge = CHARGE_NONE;
+        return;
+    }
+    if (s->grudges && grudge_goal(w, p, idx, a, s)) {
+        keep_way(w, c, s);
         return;
     }
     bool calm = !urgent(c, in, s);
