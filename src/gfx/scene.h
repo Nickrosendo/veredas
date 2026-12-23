@@ -377,16 +377,25 @@ void scene_draw_cursor(Scene *sc, Canvas *c, const Camera *cam,
 
 /*
  * Names on the map, at the two closest zooms only, where a name fits beside a
- * body: the followed creature's, and the one whose life story page is open
- * (storied, which may be another creature, or a dead one, which gets none).
+ * body: the followed creature's, the one whose life story page is open
+ * (storied, which may be another creature, or a dead one, which gets none),
+ * and, while one is followed, its family's (watch_kin): its parents, brothers,
+ * sisters and young, and then the rest of its family line, those of its family
+ * name, SCENE_FAMILY_NAMES in all at most.
  * Nobody else is named: a name over every giant cluttered the view. The story's
- * creature is left out on a level it does not live on (a land animal seen
- * from underwater or the sky). The two names never overlap: the followed
- * creature's is placed first, under its body; the other goes under its own,
- * else above it, else a row lower, and is left out if none is free. A name
- * that would reach past the view is left out rather than cut. followed and
- * storied may be NULL, and may be the same creature.
+ * creature and the family are left out on a level they do not live on (a land
+ * animal seen from underwater or the sky). No two names overlap: the followed
+ * creature's is placed first, under its body; the story's goes under its own,
+ * else above it, else a row lower. The family's come after, close family before
+ * the rest of the line and those standing nearest the followed creature first,
+ * each above its body, else under it, else a row higher (the line's only above
+ * or under), and clear of the followed creature's picture too. A name with no
+ * free place is left out, and so is one that would reach past the view. The
+ * family's are quieter: a dim colour that says parent, sibling or young, and a
+ * grey on a see-through box for the line. followed and storied may be NULL, and may be the
+ * same creature.
  */
+#define SCENE_FAMILY_NAMES 60
 void scene_draw_names(Scene *sc, Canvas *c, const Camera *cam,
                       const Sim *s, const Creature *followed,
                       const Creature *storied, float tick_fraction,

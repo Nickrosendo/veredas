@@ -176,4 +176,22 @@ void watch_favourites_resolve(const Sim *s, const WatchFavourite *entries,
 void watch_children_counts(const Sim *s, const uint32_t *parents, int n,
                            int *counts);
 
+/* What other is to c: its close family, else one of its family line. */
+typedef enum {
+    WATCH_KIN_NONE,
+    WATCH_KIN_LINE, /* the same family name (lineage), and nothing closer */
+    WATCH_KIN_PARENT,
+    WATCH_KIN_SIBLING, /* one parent in common is enough */
+    WATCH_KIN_YOUNG
+} WatchKin;
+
+/* Read from the ids of its two parents that every animal born in the world
+ * keeps for life (LifeTally), so brothers and sisters are known after their
+ * parents have died, and in a loaded world. Founders and Sandbox gifts have no
+ * parents: only their young are close family. A child takes one parent's family
+ * name, or starts a family of its own, so close family can be of another line.
+ * An animal that is two of these at once
+ * (close family can mate) is the first of parent, young, sibling. */
+WatchKin watch_kin(const Creature *c, const Creature *other);
+
 #endif

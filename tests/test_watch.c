@@ -267,8 +267,40 @@ static void test_full_list_and_value_copy(void)
     CHECK(branch.favourites.entries[WATCH_FAVOURITE_MAX - 1].key.id == 0);
 }
 
+/* What one animal is to another: a parent, a brother or sister by either
+ * parent, alive or not, a young one, else one of its line by the family name;
+ * never itself; and a founder's parents mean nothing. */
+static void test_kin(void)
+{
+    Creature c = {.id = 20, .lineage = 5}, other = {.id = 30, .lineage = 5};
+    c.tally.parents[0] = 10;
+    c.tally.parents[1] = 11;
+    other.tally.parents[0] = 12;
+    other.tally.parents[1] = 13;
+    CHECK(watch_kin(&c, &other) == WATCH_KIN_LINE);
+    other.lineage = 6;
+    CHECK(watch_kin(&c, &other) == WATCH_KIN_NONE);
+    CHECK(watch_kin(&c, &c) == WATCH_KIN_NONE);
+    other.tally.parents[1] = 10; /* half: one parent, the other way round */
+    CHECK(watch_kin(&c, &other) == WATCH_KIN_SIBLING);
+    CHECK(watch_kin(&other, &c) == WATCH_KIN_SIBLING);
+    other.id = 11;
+    CHECK(watch_kin(&c, &other) == WATCH_KIN_PARENT); /* and a half sibling */
+    CHECK(watch_kin(&other, &c) == WATCH_KIN_YOUNG);
+    /* Founders: 0 and 0 as parents, and an animal with the id 0. */
+    Creature first = {.id = 0, .lineage = 0}, second = {.id = 1, .lineage = 1};
+    first.tally.flags = second.tally.flags = TALLY_FOUNDER;
+    CHECK(watch_kin(&first, &second) == WATCH_KIN_NONE);
+    CHECK(watch_kin(&second, &first) == WATCH_KIN_NONE);
+    c.tally.parents[0] = 0;
+    CHECK(watch_kin(&c, &first) == WATCH_KIN_PARENT);
+    CHECK(watch_kin(&first, &c) == WATCH_KIN_YOUNG);
+    CHECK(watch_kin(&c, &second) == WATCH_KIN_NONE);
+}
+
 int main(void)
 {
+    test_kin();
     test_child_and_favourite_resolution();
     test_pages_without_chronicle();
     test_full_list_and_value_copy();
