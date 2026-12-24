@@ -44,6 +44,7 @@ typedef struct {
     bool loss;            /* the followed animal's death card is up */
     uint32_t clicks;      /* buttons pressed so far */
     int pieces;           /* pieces of music there are */
+    int piece_seasons[MUSIC_PIECES_MAX]; /* SoundFile.seasons of each */
     bool music_on;        /* one is playing */
 } SoundFacts;
 
@@ -66,10 +67,10 @@ typedef struct {
     uint32_t notices, clicks;
     bool loss;
     uint64_t heard_ms[SOUND_KINDS]; /* when each kind last started, plus 1; 0 never */
-    /* The music: the order of this round, how far it has got, the last piece
-     * played, and when the next may start. */
-    int order[MUSIC_PIECES_MAX];
-    int pieces, at, last;
+    /* The music: how often each piece has started, the last one, and when the
+     * next may start. */
+    uint32_t plays[MUSIC_PIECES_MAX];
+    int last;
     bool was_on;
     uint64_t next_ms;
     uint32_t random; /* its own numbers: the world's are never drawn from */

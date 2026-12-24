@@ -49,6 +49,9 @@ enum {
 typedef struct SoundFile {
     int kind; /* a SOUND_ value */
     const uint8_t *start, *end;
+    /* For music: the seasons it is for, a bit each (1 << SEASON_SPRING and so
+     * on, years.h), or 0 for all of them. */
+    int seasons;
 } SoundFile;
 
 #endif

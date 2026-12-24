@@ -294,6 +294,85 @@ static void test_music(void)
     CHECK(o.music == -1);
 }
 
+/* The piece a fresh sitting starts with, for these facts. */
+static int first_piece(SoundFacts f, uint32_t seed)
+{
+    Soundscape s;
+    SoundOrders o;
+    soundscape_init(&s, seed);
+    soundscape_step(&s, &f, &o);
+    f.now_ms += MUSIC_FIRST_MS;
+    soundscape_step(&s, &f, &o);
+    return o.music;
+}
+
+/* A piece marked for some seasons starts only in those, and one with no mark
+ * in any, whatever the random numbers say. */
+static void test_music_fits_the_season(void)
+{
+    SoundFacts f = noon();
+    f.pieces = SEASON_COUNT;
+    for (int k = 0; k < SEASON_COUNT; k++) {
+        f.piece_seasons[k] = 1 << k;
+    }
+    for (int k = 0; k < SEASON_COUNT; k++) {
+        f.season = k;
+        for (uint32_t seed = 0; seed < 20; seed++) {
+            CHECK(first_piece(f, seed) == k);
+        }
+    }
+    /* Marked for two seasons: heard in both. */
+    f.piece_seasons[0] = 1 << SEASON_SPRING | 1 << SEASON_WINTER;
+    f.piece_seasons[SEASON_WINTER] = 1 << SEASON_AUTUMN;
+    f.season = SEASON_WINTER;
+    CHECK(first_piece(f, 5) == 0);
+    /* None for this season: a piece of another is better than none. */
+    f.piece_seasons[0] = 1 << SEASON_SPRING;
+    CHECK(first_piece(f, 5) >= 0);
+    /* Before there is a world there is no season: every piece may start. */
+    f.world = false;
+    f.season = SEASON_SPRING;
+    unsigned seen = 0;
+    for (uint32_t seed = 0; seed < 200; seed++) {
+        seen |= 1u << first_piece(f, seed * 7919u);
+    }
+    CHECK(seen == 15u);
+}
+
+/* A season's end never touches the piece that is playing, and the next one is
+ * the new season's. The season's only piece may come twice running. */
+static void test_music_waits_for_the_end(void)
+{
+    Soundscape s;
+    SoundOrders o;
+    SoundFacts f = noon();
+    f.pieces = 2;
+    f.piece_seasons[0] = 1 << SEASON_SPRING;
+    f.piece_seasons[1] = 1 << SEASON_SUMMER;
+    soundscape_init(&s, 9);
+    soundscape_step(&s, &f, &o);
+    f.now_ms += MUSIC_FIRST_MS;
+    soundscape_step(&s, &f, &o);
+    CHECK(o.music == 0);
+    f.music_on = true;
+    f.season = SEASON_SUMMER;
+    for (int i = 0; i < 100; i++) {
+        f.now_ms += 1500;
+        soundscape_step(&s, &f, &o);
+        CHECK(o.music == -1);
+    }
+    for (int turn = 0; turn < 2; turn++) {
+        f.music_on = false;
+        soundscape_step(&s, &f, &o);
+        CHECK(o.music == -1);
+        f.now_ms += MUSIC_GAP_MAX_MS;
+        soundscape_step(&s, &f, &o);
+        CHECK(o.music == 1);
+        f.music_on = true;
+        soundscape_step(&s, &f, &o);
+    }
+}
+
 int main(void)
 {
     test_reach();
@@ -304,5 +383,7 @@ int main(void)
     test_effects_are_heard();
     test_screen_sounds();
     test_music();
+    test_music_fits_the_season();
+    test_music_waits_for_the_end();
     TEST_SUMMARY();
 }

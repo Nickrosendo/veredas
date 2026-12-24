@@ -45,7 +45,7 @@ void sound_out_init(SoundOut *so);
  * reads its mixer. */
 bool sound_out_start(SoundOut *so, uint32_t seed);
 void sound_out_stop(SoundOut *so);
-/* One frame. Fills in f's pieces and music_on itself. */
+/* One frame. Fills in what f says of the music itself. */
 void sound_out_frame(SoundOut *so, SoundFacts *f);
 /* Sets the volumes and remembers them. */
 void sound_out_set(SoundOut *so, SoundSettings settings);

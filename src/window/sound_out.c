@@ -132,6 +132,9 @@ void sound_out_frame(SoundOut *so, SoundFacts *f)
      * hundredths of a second in hand; this takes far less than one. */
     platform_audio_lock();
     f->pieces = so->pieces;
+    for (int i = 0; i < so->pieces; i++) {
+        f->piece_seasons[i] = so->files[so->music[i]].seasons;
+    }
     f->music_on = mixer_stream_on(&so->mixer, STREAM_MUSIC);
     SoundOrders orders;
     soundscape_step(&so->scape, f, &orders);

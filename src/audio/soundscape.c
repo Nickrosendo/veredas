@@ -154,27 +154,38 @@ static void short_sounds(Soundscape *s, const SoundFacts *f, SoundOrders *out)
     }
 }
 
-/* A new round: every piece once, in a new order, not beginning with the one
- * that has just been heard. */
-static void shuffle(Soundscape *s, int pieces)
+/* Whether a piece suits the moment. Without a world on screen there is no
+ * season yet, and every piece does. */
+static bool fits(const SoundFacts *f, int piece)
 {
-    s->pieces = pieces;
-    s->at = 0;
+    int seasons = f->piece_seasons[piece];
+    return !f->world || seasons == 0 || (seasons & 1 << f->season) != 0;
+}
+
+/* The piece to start now: of those that fit, the ones heard least, and of
+ * these any one. So each comes round before one comes again, in an order that
+ * is never the same for long. The last piece is not repeated while another
+ * fits; and when none fits at all, every piece may come. */
+static int pick_piece(Soundscape *s, const SoundFacts *f, int pieces)
+{
+    int fitting = 0;
     for (int i = 0; i < pieces; i++) {
-        s->order[i] = i;
+        fitting += fits(f, i) ? 1 : 0;
     }
-    /* Fisher and Yates' shuffle: each place, from the end, swaps with one
-     * picked from those up to it. */
-    for (int i = pieces - 1; i > 0; i--) {
-        int j = (int)next_random(s, (uint32_t)i + 1u);
-        int kept = s->order[i];
-        s->order[i] = s->order[j];
-        s->order[j] = kept;
+    int best[MUSIC_PIECES_MAX], n = 0;
+    for (int i = 0; i < pieces; i++) {
+        if ((fitting > 0 && !fits(f, i)) ||
+            (i == s->last && (fitting > 0 ? fitting : pieces) > 1)) {
+            continue;
+        }
+        if (n > 0 && s->plays[i] < s->plays[best[0]]) {
+            n = 0; /* heard less than all so far: the list begins again */
+        }
+        if (n == 0 || s->plays[i] == s->plays[best[0]]) {
+            best[n++] = i;
+        }
     }
-    if (pieces > 1 && s->order[0] == s->last) {
-        s->order[0] = s->order[pieces - 1];
-        s->order[pieces - 1] = s->last;
-    }
+    return best[next_random(s, (uint32_t)n)];
 }
 
 static int next_music(Soundscape *s, const SoundFacts *f)
@@ -188,10 +199,8 @@ static int next_music(Soundscape *s, const SoundFacts *f)
     if (f->music_on || pieces <= 0 || f->now_ms < s->next_ms) {
         return -1;
     }
-    if (pieces != s->pieces || s->at >= s->pieces) {
-        shuffle(s, pieces);
-    }
-    s->last = s->order[s->at++];
+    s->last = pick_piece(s, f, pieces);
+    s->plays[s->last]++;
     /* Should the piece not start after all, the next is tried a gap later. */
     s->next_ms = f->now_ms + MUSIC_GAP_MIN_MS;
     return s->last;
