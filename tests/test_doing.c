@@ -142,11 +142,11 @@ static void test_grudge_words(void)
     c->current.kind = ACT_MOVE;
     c->aim = (Aim){.kind = AIM_QUARRY, .quarry_id = killer_id, .quarry_slot = k,
                    .grudge = CHARGE_HERD};
-    snprintf(want, sizeof(want), "driving off %s with its herd", name);
+    snprintf(want, sizeof(want), "its herd drives off %s", name);
     CHECK(says(&sim, c, want));
     CHECK(!doing_grudge_text(&sim, c, line, sizeof(line)));
     /* The longest name there is, 15 letters, fits the line whole. */
-    CHECK(strlen("driving off  with its herd") + 15 < DOING_LEN);
+    CHECK(strlen("its herd drives off ") + 15 < DOING_LEN);
     killer->current.kind = ACT_MOVE;
     killer->driven = DRIVEN_NOW;
     CHECK(says(&sim, killer, "driven off by a herd"));

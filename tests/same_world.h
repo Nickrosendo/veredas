@@ -60,7 +60,10 @@
 /* All three re-pinned for the same-species rule on by default (rules 23,
  * 2026-12-18): this machine's from its own test run, GitHub's two read from
  * run 50349445211's log (Linux gcc and clang alike, Windows MSYS2's gcc). */
-#define SAME_WORLD_MATHS 0x4208a41e4f54a8cfULL
+/* This machine's re-pinned for grudges on by default (rules 24, 2026-12-23)
+ * from its own test run; GitHub's two are rules 23's until a run there prints
+ * new ones (its Actions are off since 2026-12-20). */
+#define SAME_WORLD_MATHS 0xe852a22a101aa0d1ULL
 #define SAME_WORLD_MATHS_CI 0x2c9fe08e1e650b58ULL
 #define SAME_WORLD_MATHS_WINDOWS 0x44f7f017f73c6bbaULL
 
@@ -113,7 +116,10 @@
  * Rules 23's was 0xb6deaf3bccbdf302. GitHub's Actions are off (2026-12-20),
  * so its two (rules 23's: 0x9981185d1fb13dd3 and 0x6eecc8ba3d1dd38c) could
  * not be read again: 0, not compared, until a CI run prints them. */
-#define SEED_4_96X54 0xabea627140cf45b5ULL
+/* This machine's re-pinned for grudges on by default (rules 24, 2026-12-23):
+ * 87 animals growing to 104, as under rules 23, whose number was
+ * 0xabea627140cf45b5; the fathers and the grudges are now in the fingerprint. */
+#define SEED_4_96X54 0xb942c4708a94398cULL
 #define SEED_4_96X54_CI 0
 #define SEED_4_96X54_WINDOWS 0
 

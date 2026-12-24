@@ -120,7 +120,12 @@ typedef struct Sim {
 /* 22: a sea young of a land mother, or a land young of a sea mother, does not
  * take her season places (season_inherit_body on by default, the sea founders
  * study, 2026-12-15/16). */
-#define VEREDAS_RULES 22
+/* 23: young only with the same drawn animal or close kin (mate_same_kind, on
+ * by default 2026-12-18; the number was not raised in the code then, so worlds
+ * from it carry 22). */
+/* 24: grudges (grudge.h): a killed animal's young remember its killer, and
+ * herds drive it off (the grudges plan, 2026-12-23). */
+#define VEREDAS_RULES 24
 
 /* Allocates a w by h world and a creature pool, opens the brain named in
  * set and builds the world from seed. False if the size or the pool

@@ -444,7 +444,7 @@ Settings settings_default(void)
         .pack_bonus = 0.5f,
         .pack_hold = 1.0f,
         .pack_cells = 3,
-        .grudges = 0,
+        .grudges = 1,
         .grudge_feud = 1,
         .grudge_herd = 1,
         .grudge_herd_cells = 6,

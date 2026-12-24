@@ -408,6 +408,12 @@ for the build that wrote them; a build with a different format refuses them.
     until something bites. Any other sleep is a nap: it costs what resting does
     and lasts at least 10 ticks. Whether to hibernate is the brain's choice, so
     it evolves; in every world tested some creatures learned it.
+21. An animal killed by another leaves a grudge: its living young, by mother or
+    father, remember the killer until it dies, unless they are its close family. A
+    grown plant-eater with the killer near goes at it when three or more of
+    its herd stand together, and once they are close the killer drops its hunt and
+    leaves, hunting nobody for 30 ticks. Nobody is wounded, and a killer is driven
+    off at most once a day.
 
 ## Content packs
 
