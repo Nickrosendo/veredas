@@ -16,7 +16,7 @@
  *
  * With --sandbox 1 the players also act, all in one world: a hard winter at
  * the start of every other year, and in the years between a trait given to an
- * animal one of them follows.
+ * animal one of them follows, or with --gifts N the same trait to N of theirs.
  *
  * Prints, for the years after the ancestors':
  *   EARNED kind id  players that earned it, of how many, within HOUR years (an
@@ -33,6 +33,7 @@
  * a death, the comparison.
  *
  * Usage: achieve_report --seed N [--years Y] [--sandbox 0|1] [--players 0|1]
+ *                       [--gifts N]
  */
 #include <inttypes.h>
 #include <stdbool.h>
@@ -230,7 +231,7 @@ static void print_players(long year)
 
 int main(int argc, char **argv)
 {
-    long seed = -1, years = 25, sandbox = 0, watching = 1;
+    long seed = -1, years = 25, sandbox = 0, watching = 1, at_once = 1;
     for (int i = 1; i + 1 < argc; i += 2) {
         long v = strtol(argv[i + 1], NULL, 10);
         if (strcmp(argv[i], "--seed") == 0) {
@@ -241,6 +242,8 @@ int main(int argc, char **argv)
             sandbox = v;
         } else if (strcmp(argv[i], "--players") == 0) {
             watching = v;
+        } else if (strcmp(argv[i], "--gifts") == 0) {
+            at_once = v;
         } else {
             seed = -1;
             break;
@@ -248,7 +251,7 @@ int main(int argc, char **argv)
     }
     if (seed < 0 || years < 1) {
         fprintf(stderr, "usage: achieve_report --seed N [--years Y] [--sandbox 0|1] "
-                        "[--players 0|1]\n");
+                        "[--players 0|1] [--gifts N]\n");
         return 2;
     }
     Settings set = settings_default();
@@ -285,9 +288,13 @@ int main(int argc, char **argv)
         if (sandbox && t % (2 * year) == 1) {
             winters += actions_weather(&s, WEATHER_HARD_WINTER);
         } else if (sandbox && t % (2 * year) == year + 1) {
-            const Player *p = &players[rng_next(&dice) % PLAYERS_EACH];
-            int gene = ACTIONS_GIVABLE[gifts % ACTIONS_GIVABLE_COUNT];
-            gifts += p->following && actions_give_trait(&s, p->followed, gene, 0.8f);
+            /* Next to one another in the list, so not the same player twice. */
+            uint64_t from = rng_next(&dice) % PLAYERS_EACH;
+            int gene = ACTIONS_GIVABLE[t / (2 * year) % ACTIONS_GIVABLE_COUNT];
+            for (long g = 0; g < at_once; g++) {
+                const Player *p = &players[(from + (uint64_t)g) % PLAYERS_EACH];
+                gifts += p->following && actions_give_trait(&s, p->followed, gene, 0.8f);
+            }
         }
         sim_step(&s);
         uint32_t before = n.total;
