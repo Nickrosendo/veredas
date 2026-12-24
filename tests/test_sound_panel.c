@@ -1,6 +1,8 @@
 /* The sound box (gfx/sound_panel.h): its buttons, and where they are. */
 #include "test.h"
 
+#include <string.h> /* strstr */
+
 #include "sound_panel.h"
 
 static Ui u;
@@ -24,6 +26,29 @@ static void draw(Canvas *c, int w, int h, const SoundPanelState *st)
     ui_end(&u);
 }
 
+/* A row's mute says what a click would do, on the same button in the same
+ * place whatever it says. */
+static void test_row_mute(Canvas *c)
+{
+    static const int KEY = UI_KEY_SOUND_MUTE_FIRST + SOUND_ROW_MUSIC;
+    SoundPanelState st = {.volume = {3, 7}, .most = 10, .device = true};
+    draw(c, 400, 300, &st);
+    const UiHit *h = hit(KEY);
+    CHECK(h != NULL);
+    if (h == NULL) {
+        return;
+    }
+    UiHit before = *h; /* a copy: the next frame writes over the list */
+    CHECK(strstr(before.tip, "mute the music") == before.tip);
+    st.row_muted[SOUND_ROW_MUSIC] = true;
+    draw(c, 400, 300, &st);
+    h = hit(KEY);
+    CHECK(h != NULL && strstr(h->tip, "unmute the music") == h->tip);
+    CHECK(h != NULL && h->x == before.x && h->y == before.y && h->w == before.w);
+    h = hit(UI_KEY_SOUND_MUTE_FIRST + SOUND_ROW_EFFECTS);
+    CHECK(h != NULL && strstr(h->tip, "mute the effects") == h->tip);
+}
+
 /* How many pixels differ from the last picture kept; keeps this one. */
 static uint32_t kept[400 * 300];
 static int changed(const Canvas *c)
@@ -40,13 +65,16 @@ int main(void)
 {
     Canvas c;
     CHECK(canvas_init(&c, 400, 300));
+    test_row_mute(&c);
     SoundPanelState st = {.volume = {3, 7}, .most = 10, .device = true};
     draw(&c, 400, 300, &st);
     static const int KEYS[] = {UI_KEY_BLOCK, UI_KEY_SOUND_CLOSE,
                                UI_KEY_SOUND_LESS_FIRST + SOUND_ROW_MUSIC,
                                UI_KEY_SOUND_MORE_FIRST + SOUND_ROW_MUSIC,
                                UI_KEY_SOUND_LESS_FIRST + SOUND_ROW_EFFECTS,
-                               UI_KEY_SOUND_MORE_FIRST + SOUND_ROW_EFFECTS, UI_KEY_MUTE};
+                               UI_KEY_SOUND_MORE_FIRST + SOUND_ROW_EFFECTS,
+                               UI_KEY_SOUND_MUTE_FIRST + SOUND_ROW_MUSIC,
+                               UI_KEY_SOUND_MUTE_FIRST + SOUND_ROW_EFFECTS, UI_KEY_MUTE};
     CHECK(u.n_shown == (int)(sizeof(KEYS) / sizeof(KEYS[0])));
     CHECK(u.shown[0].key == UI_KEY_BLOCK); /* first, so the buttons win */
     const UiHit *box = hit(UI_KEY_BLOCK);
@@ -68,6 +96,9 @@ int main(void)
     draw(&c, 400, 300, &st);
     CHECK(changed(&c) > 0);
     st.focus = SOUND_ROW_EFFECTS;
+    draw(&c, 400, 300, &st);
+    CHECK(changed(&c) > 0);
+    st.row_muted[SOUND_ROW_EFFECTS] = true;
     draw(&c, 400, 300, &st);
     CHECK(changed(&c) > 0);
     st.muted = true;

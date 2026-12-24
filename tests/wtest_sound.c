@@ -62,6 +62,7 @@ static void none(long n)
     }
     if (n == 12) {
         CHECK(!app->sound_open && !shows(UI_KEY_SOUND_CLOSE));
+        CHECK(!shows(UI_KEY_SOUND));
         CHECK(!app->sound.settings.muted);
     }
 }
@@ -126,6 +127,9 @@ static void heard(long n)
     if (n == 34) { /* a volume turned is a wish to hear it; and there is a top */
         CHECK(!app->sound.settings.muted);
         CHECK(app->sound.settings.music == SOUND_VOLUME_MAX);
+        /* Only the one turned: the effects wait for a click of their own. */
+        CHECK(app->sound.mixer.groups[MIXER_EFFECTS].target == 0.0f);
+        click_on(UI_KEY_SOUND_MUTE_FIRST + SOUND_ROW_EFFECTS);
         click_on(UI_KEY_SOUND_CLOSE);
     }
     if (n == 36) {
@@ -135,6 +139,35 @@ static void heard(long n)
     }
     if (n == 38) {
         CHECK(!app->sound_open);
+        /* With the mouse alone: the bar's button, then the music's mute. */
+        before = app->sound.settings;
+        click_on(UI_KEY_SOUND);
+    }
+    if (n == 40) {
+        CHECK(app->sound_open);
+        click_on(UI_KEY_SOUND_MUTE_FIRST + SOUND_ROW_MUSIC);
+    }
+    if (n == 42) {
+        CHECK(app->sound.mixer.groups[MIXER_MUSIC].target == 0.0f);
+        CHECK(app->sound.mixer.groups[MIXER_EFFECTS].target > 0.0f);
+        CHECK(app->sound.settings.music == before.music);
+        click_on(UI_KEY_SOUND_MUTE_FIRST + SOUND_ROW_EFFECTS);
+    }
+    if (n == 44) {
+        CHECK(app->sound.mixer.groups[MIXER_EFFECTS].target == 0.0f);
+        click_on(UI_KEY_SOUND_MUTE_FIRST + SOUND_ROW_MUSIC);
+    }
+    if (n == 46) { /* back at the volume it had, the effects still off */
+        CHECK(app->sound.mixer.groups[MIXER_MUSIC].target ==
+              sound_volume_gain(before.music));
+        CHECK(app->sound.mixer.groups[MIXER_EFFECTS].target == 0.0f);
+        key(KEY_UP); /* from the row last changed, the music, to the effects */
+        key('\r');
+    }
+    if (n == 48) { /* Enter mutes or unmutes the chosen row */
+        CHECK(app->sound.mixer.groups[MIXER_EFFECTS].target ==
+              sound_volume_gain(before.effects));
+        click_on(UI_KEY_SOUND_CLOSE);
     }
     if (n == 190) { /* four seconds in: the music */
         CHECK(app->sound.heard[SOUND_MUSIC] == 1);

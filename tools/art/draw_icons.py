@@ -50,7 +50,7 @@ NAMES = [
     "other_branch", "compare", "new_start", "mode_watch", "mode_sandbox",
     "world", "help", "close", "let_go", "spring", "summer", "autumn",
     "winter", "animals", "drought", "hard_winter", "warm_year", "level_up",
-    "level_down",
+    "level_down", "sound", "sound_off",
 ]
 
 
@@ -452,6 +452,33 @@ def level_down():
     return g
 
 
+def speaker(g):
+    """A loudspeaker seen from the side: the box, and the cone opening right."""
+    rect(g, 1, 6, 3, 4, "l")
+    for i in range(4):
+        rect(g, 4 + i, 5 - i, 1, 6 + 2 * i, "w")
+
+
+def sound():
+    """The speaker with two waves coming out of it."""
+    g = blank()
+    speaker(g)
+    rect(g, 9, 6, 1, 4, "y")
+    put(g, ["yy..", "..y.", "...y", "...y", "...y", "...y", "...y", "...y",
+            "..y.", "yy.."], 10, 3)
+    return g
+
+
+def sound_off():
+    """The speaker with a red cross in place of the waves."""
+    g = blank()
+    speaker(g)
+    for i in range(5):
+        setp(g, 10 + i, 6 + i, "r")
+        setp(g, 14 - i, 6 + i, "r")
+    return g
+
+
 def spring():
     g = blank()
     for cx, cy in ((8, 4.5), (8, 11.5), (4.5, 8), (11.5, 8)):
@@ -575,6 +602,7 @@ DRAW = {
     "summer": summer, "autumn": autumn, "winter": winter, "animals": animals,
     "drought": drought, "hard_winter": hard_winter, "warm_year": warm_year,
     "level_up": level_up, "level_down": level_down,
+    "sound": sound, "sound_off": sound_off,
 }
 
 

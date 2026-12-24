@@ -44,6 +44,8 @@ enum {
     ICON_WARM_YEAR,
     ICON_LEVEL_UP,
     ICON_LEVEL_DOWN,
+    ICON_SOUND,
+    ICON_SOUND_OFF,
     ICON_COUNT
 };
 

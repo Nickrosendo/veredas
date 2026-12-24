@@ -682,8 +682,16 @@ if [ $HAVE_SOUND -eq 1 ]; then
     grep -q '^muted 1$' "$volumes" || fail "b was not remembered"
     SDL_AUDIODRIVER=dummy heard --sound --keys "b" >/dev/null
     grep -q '^muted 0$' "$volumes" || fail "the remembered b was not read back"
-    # p opens the box: less, more, on or off, close.
-    [ "$(heard --keys p | grep -c '^hit .* \(98\|3200\|321[01]\|322[01]\)$')" = 6 ] ||
+    # The music alone, muted with p and Enter: kept, its volume as it was.
+    SDL_AUDIODRIVER=dummy heard --sound --keys "p$(printf '\r')" >/dev/null
+    grep -q '^music_off 1$' "$volumes" && grep -q '^effects_off 0$' "$volumes" &&
+        grep -q '^music 7$' "$volumes" || fail "muted music was not remembered"
+    SDL_AUDIODRIVER=dummy heard --sound --keys "p$(printf '\r')" >/dev/null
+    grep -q '^music_off 0$' "$volumes" || fail "the remembered mute was not read back"
+    # The bar has the sound button: p.
+    heard | grep -q '^hit .* 112$' || fail "the bar lacks the sound button"
+    # p opens the box: less, more and mute for each, all on or off, close.
+    [ "$(heard --keys p | grep -c '^hit .* \(98\|3200\|321[01]\|322[01]\|323[01]\)$')" = 8 ] ||
         fail "the sound box lacks a button"
     heard --keys "p$(printf '\033')" | grep -q ' 3200$' && fail "Esc did not close the sound box"
     [ "$(heard --keys "pbp" | grep '^checksum')" = "$window" ] ||
@@ -691,6 +699,7 @@ if [ $HAVE_SOUND -eq 1 ]; then
 else
     echo "$loud" | grep -q '^sound off' || fail "a build without sounds opened a device"
     [ ! -e "$volumes" ] || fail "a build without sounds wrote volumes"
+    heard | grep -q '^hit .* 112$' && fail "a build without sounds shows its button"
 fi
 "$OUT/veredas-window" --help | grep -q -- '--no-sound' || fail "--help lacks --no-sound"
 if [ $HAVE_VEREDAS -eq 1 ]; then

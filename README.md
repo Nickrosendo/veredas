@@ -129,8 +129,8 @@ and never one name over another). Nobody else is named.
 | `d` | Continue latest save from the ancestors screen, the World menu or the map. Opens the `--save` file when given, otherwise the newest in your saves folder. The top line shows the result. It asks first, as `r` does, when a world is being watched; `s` there saves this world and then opens the save that was the latest before it. With `--save` both are the same file, so saving first is not offered |
 | `o` | open the world code on the clipboard, replayed up to where it was copied. A code that cannot be opened is said on the top line; a good one asks first, as `r` does, and `s` saves this world, then opens the code |
 | `q`, the window's X | quit. It asks first, as `r` does: Enter quits, `s` saves and then quits, Esc or a click outside keeps watching. It does not ask with `--save`, which saves on quitting (unless the world is split, since only the branch shown is saved, or the file cannot be written), nor on the ancestors screen or after the world has died out. Closing the window again while it asks always quits; a second `q` does not |
-| `p` | the volumes, in a build with sounds (below): music and effects apart. Up and Down choose, Left and Right change, `p` or Esc closes. Kept for the next time in `sound.txt`, beside the saves folder |
-| `b` | all sound off, or on again, in a build with sounds |
+| `p`, or the sound button on the bar | the volumes, in a build with sounds: music and effects apart, each with its own mute, which keeps the volume it had. Up and Down choose, Left and Right change, Enter mutes or unmutes, `p` or Esc closes. Kept for the next time in `sound.txt`, beside the saves folder |
+| `b` | all sound off, or on again (music or effects muted alone stay muted; if both were, both come back), in a build with sounds |
 | F3 | show or hide the frames a second on the top line. It works on every screen, the ancestors screen and a question's box included, and does nothing else |
 
 When an animal you chose dies, any fall plays before the death decision. An open
