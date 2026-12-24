@@ -154,12 +154,30 @@ static void short_sounds(Soundscape *s, const SoundFacts *f, SoundOrders *out)
     }
 }
 
-/* Whether a piece suits the moment. Without a world on screen there is no
- * season yet, and every piece does. */
+/* How long a number of ticks lasts at this speed. */
+static int ticks_ms(const SoundFacts *f, int ticks)
+{
+    return f->speed > 0 ? (int)((int64_t)ticks * 1000 / f->speed) : 0;
+}
+
+/* The night layer: nothing at half light, rising to all of it where the world
+ * is dark (a quarter light, years_light) and a little beyond. The light goes
+ * smoothly, so this does too: at the default speed about four seconds in, eight
+ * there, four out. */
+static float night_layer(const SoundFacts *f)
+{
+    if (!f->world || !f->music_on || ticks_ms(f, f->ticks_per_day) / 3 < NIGHT_MIN_MS) {
+        return 0.0f;
+    }
+    float dark = (0.5f - f->light) / 0.35f;
+    return dark < 0.0f ? 0.0f : dark > 1.0f ? 1.0f : dark;
+}
+
+/* Whether a piece suits the season. */
 static bool fits(const SoundFacts *f, int piece)
 {
     int seasons = f->piece_seasons[piece];
-    return !f->world || seasons == 0 || (seasons & 1 << f->season) != 0;
+    return seasons == 0 || (seasons & 1 << f->season) != 0;
 }
 
 /* The piece to start now: of those that fit, the ones heard least, and of
@@ -193,16 +211,21 @@ static int next_music(Soundscape *s, const SoundFacts *f)
     if (s->was_on && !f->music_on) {
         s->next_ms = f->now_ms + MUSIC_GAP_MIN_MS +
                      next_random(s, MUSIC_GAP_MAX_MS - MUSIC_GAP_MIN_MS);
+        s->rest_ms = f->now_ms + MUSIC_REST_MS;
     }
     s->was_on = f->music_on;
     int pieces = f->pieces < MUSIC_PIECES_MAX ? f->pieces : MUSIC_PIECES_MAX;
-    if (f->music_on || pieces <= 0 || f->now_ms < s->next_ms) {
+    bool new_season = f->world && s->last >= 0 && f->season != s->season &&
+                      ticks_ms(f, f->ticks_per_year) / SEASON_COUNT >= MUSIC_SEASON_MIN_MS;
+    uint64_t from = new_season ? s->rest_ms : s->next_ms;
+    if (f->music_on || pieces <= 0 || f->now_ms < from) {
         return -1;
     }
     s->last = pick_piece(s, f, pieces);
     s->plays[s->last]++;
     /* Should the piece not start after all, the next is tried a gap later. */
-    s->next_ms = f->now_ms + MUSIC_GAP_MIN_MS;
+    s->next_ms = s->rest_ms = f->now_ms + MUSIC_GAP_MIN_MS;
+    s->season = f->season;
     return s->last;
 }
 
@@ -223,4 +246,5 @@ void soundscape_step(Soundscape *s, const SoundFacts *f, SoundOrders *out)
     s->clicks = f->clicks;
     s->loss = f->loss;
     out->music = next_music(s, f);
+    out->night = night_layer(f);
 }

@@ -12,7 +12,8 @@ static SoundFacts noon(void)
 {
     return (SoundFacts){.now_ms = 1000, .world = true, .zoom = CAMERA_CLOSE,
                         .level = LEVEL_SURFACE, .speed = 2, .light = 1.0f,
-                        .season = SEASON_SPRING, .weather = WEATHER_NONE, .water = 0.3f};
+                        .season = SEASON_SPRING, .weather = WEATHER_NONE, .water = 0.3f,
+                        .ticks_per_year = 600, .ticks_per_day = 60};
 }
 
 static float level_of(const SoundOrders *o, int kind)
@@ -329,14 +330,10 @@ static void test_music_fits_the_season(void)
     /* None for this season: a piece of another is better than none. */
     f.piece_seasons[0] = 1 << SEASON_SPRING;
     CHECK(first_piece(f, 5) >= 0);
-    /* Before there is a world there is no season: every piece may start. */
+    /* The ancestors' screen comes before a spring. */
     f.world = false;
     f.season = SEASON_SPRING;
-    unsigned seen = 0;
-    for (uint32_t seed = 0; seed < 200; seed++) {
-        seen |= 1u << first_piece(f, seed * 7919u);
-    }
-    CHECK(seen == 15u);
+    CHECK(first_piece(f, 5) == 0);
 }
 
 /* A season's end never touches the piece that is playing, and the next one is
@@ -373,6 +370,141 @@ static void test_music_waits_for_the_end(void)
     }
 }
 
+static float night_of(SoundFacts f)
+{
+    f.music_on = true;
+    return orders_for(&f).night;
+}
+
+/* The night layer: over the music, in the dark, while a night is long enough
+ * to be heard as one. */
+static void test_night_layer(void)
+{
+    SoundFacts f = noon();
+    CHECK(night_of(f) == 0.0f);
+    f.light = 0.5f; /* dusk begins */
+    CHECK(night_of(f) == 0.0f);
+    f.light = 0.35f;
+    float dusk = night_of(f);
+    CHECK(dusk > 0.2f && dusk < 0.8f);
+    f.light = 0.0f;
+    CHECK(night_of(f) == 1.0f);
+    CHECK(orders_for(&f).night == 0.0f); /* no music, nothing to lie over */
+    f.world = false;
+    CHECK(night_of(f) == 0.0f);
+    f.world = true;
+    /* On at the two slowest speeds, off from 5 a second up. */
+    static const int SPEEDS[] = {1, 2, 5, 10, 15, 30, 60, 120};
+    for (int i = 0; i < 8; i++) {
+        f.speed = SPEEDS[i];
+        CHECK((night_of(f) > 0.0f) == (SPEEDS[i] <= 2));
+    }
+    /* It is the length that counts: long days are heard at 5 too. */
+    f.speed = 5;
+    f.ticks_per_day = 240;
+    CHECK(night_of(f) == 1.0f);
+}
+
+/* A year at a speed, pieces of a minute, two for each season: how many start,
+ * in how many of the seasons, and the seconds of music. */
+typedef struct {
+    int starts, wrong, silent_seasons;
+    double music_share;
+} YearHeard;
+
+static YearHeard listen(int speed, int years)
+{
+    Soundscape s;
+    SoundOrders o;
+    SoundFacts f = noon();
+    f.speed = speed;
+    f.pieces = 8;
+    for (int i = 0; i < 8; i++) {
+        f.piece_seasons[i] = 1 << (i / 2);
+    }
+    soundscape_init(&s, 4);
+    YearHeard h = {0};
+    uint64_t start = f.now_ms, ends = 0, frames = 0, on = 0;
+    int in_season = 1;
+    uint64_t length = (uint64_t)years * 600u * 1000u / (uint64_t)speed;
+    while (f.now_ms - start < length) {
+        uint64_t tick = (f.now_ms - start) * (uint64_t)speed / 1000u;
+        int season = years_season_of(tick, 600);
+        if (season != f.season) {
+            h.silent_seasons += in_season == 0 ? 1 : 0;
+            in_season = 0;
+            f.season = season;
+        }
+        f.music_on = f.now_ms < ends;
+        soundscape_step(&s, &f, &o);
+        if (o.music >= 0) {
+            CHECK(!f.music_on);
+            CHECK(ends == 0 || f.now_ms - ends >= MUSIC_REST_MS);
+            h.starts++;
+            in_season++;
+            h.wrong += o.music / 2 != season ? 1 : 0;
+            ends = f.now_ms + 60000u;
+        }
+        frames++;
+        on += f.music_on ? 1u : 0u;
+        f.now_ms += 100;
+    }
+    h.music_share = (double)on / (double)frames;
+    return h;
+}
+
+/* At the default speed and below, every season has a piece of its own; faster,
+ * the pieces keep their quiet and still open in their season. */
+static void test_seasons_heard_at_each_speed(void)
+{
+    YearHeard h = listen(1, 5);
+    CHECK(h.wrong == 0 && h.silent_seasons == 0);
+    h = listen(2, 5);
+    CHECK(h.wrong == 0 && h.silent_seasons == 0);
+    CHECK(h.starts == 20);
+    static const int FAST[] = {5, 10, 15, 30, 60, 120};
+    for (int i = 0; i < 6; i++) {
+        h = listen(FAST[i], 100);
+        CHECK(h.starts > 3 && h.wrong == 0);
+        CHECK(h.music_share < 0.55);
+    }
+}
+
+/* A new season's piece comes soon after the last has ended, but not on its
+ * heels, and a paused world's season does not call for one again. */
+static void test_new_season_starts_its_piece(void)
+{
+    Soundscape s;
+    SoundOrders o;
+    SoundFacts f = noon();
+    f.pieces = 2;
+    f.piece_seasons[0] = 1 << SEASON_SPRING;
+    f.piece_seasons[1] = 1 << SEASON_SUMMER;
+    soundscape_init(&s, 9);
+    soundscape_step(&s, &f, &o);
+    f.now_ms += MUSIC_FIRST_MS;
+    soundscape_step(&s, &f, &o);
+    f.music_on = true;
+    f.season = SEASON_SUMMER;
+    f.now_ms += 60000;
+    soundscape_step(&s, &f, &o);
+    f.music_on = false;
+    soundscape_step(&s, &f, &o);
+    f.now_ms += MUSIC_REST_MS - 1;
+    soundscape_step(&s, &f, &o);
+    CHECK(o.music == -1);
+    f.now_ms += 1;
+    soundscape_step(&s, &f, &o);
+    CHECK(o.music == 1);
+    f.music_on = true;
+    soundscape_step(&s, &f, &o);
+    f.music_on = false;
+    soundscape_step(&s, &f, &o);
+    f.now_ms += MUSIC_GAP_MIN_MS - 1;
+    soundscape_step(&s, &f, &o);
+    CHECK(o.music == -1); /* the same season waits the whole gap */
+}
+
 int main(void)
 {
     test_reach();
@@ -385,5 +517,8 @@ int main(void)
     test_music();
     test_music_fits_the_season();
     test_music_waits_for_the_end();
+    test_night_layer();
+    test_seasons_heard_at_each_speed();
+    test_new_season_starts_its_piece();
     TEST_SUMMARY();
 }
