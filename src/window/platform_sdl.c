@@ -214,6 +214,7 @@ bool platform_audio_open(int rate, void (*fill)(void *arg, int16_t *out, int fra
     platform_audio_close();
     /* Apart from SDL_Init in platform_open: a computer with no sound must
      * still get its window. */
+    SDL_SetHint(SDL_HINT_APP_NAME, "Veredas"); /* the name in the desktop's volumes */
     if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
         return false;
     }
