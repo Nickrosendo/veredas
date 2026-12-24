@@ -147,7 +147,7 @@ static void run_to(const char *options, void (*what)(long n), int exit_code)
     queued = taken = 0;
     stopped = false;
     script = what;
-    CHECK(veredas_window_main(argc, argv) == exit_code);
+    CHECK(window_program(argc, argv) == exit_code);
     /* The App is static, zeros only when a program starts: again here, for
      * the next run in this same program. */
     memset(app, 0, sizeof(*app));

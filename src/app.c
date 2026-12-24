@@ -4,8 +4,8 @@
 #include <inttypes.h> /* PRIx64 */
 #include <stdio.h>    /* snprintf */
 #include <string.h>   /* strncmp, strlen */
-#include <sys/stat.h>
 
+#include "files.h" /* files_exists */
 #include "panel.h" /* panel_format_count */
 #include "save.h"
 #include "userdir.h" /* userdir_new_save_path, userdir_newest_save */
@@ -260,9 +260,8 @@ static bool resolve_load_path(AppSavePath *chosen, const char *save_path,
 bool app_continue_available(const char *save_path)
 {
     AppSavePath chosen;
-    struct stat info;
     return resolve_load_path(&chosen, save_path, NULL, 0) &&
-           (save_path == NULL || stat(chosen.path, &info) == 0);
+           (save_path == NULL || files_exists(chosen.path));
 }
 
 bool app_load_now_resolved(Sim *fresh, const char *save_path, char *notice,
@@ -279,8 +278,7 @@ bool app_load_now_resolved(Sim *fresh, const char *save_path, char *notice,
     const char *path = chosen.path;
     /* An explicit --save file may not exist yet. A dated file that vanished
      * after resolution instead gets its read error, like an unreadable save. */
-    struct stat info;
-    if (save_path != NULL && stat(path, &info) != 0 && errno == ENOENT) {
+    if (save_path != NULL && !files_exists(path) && errno == ENOENT) {
         snprintf(notice, size, "no saves yet: press s in the world to save one");
         return false;
     }

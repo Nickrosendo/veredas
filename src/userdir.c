@@ -1,16 +1,10 @@
 #include "userdir.h"
 
-#include <dirent.h> /* opendir, readdir: POSIX, and MinGW has it too */
 #include <errno.h>
 #include <stdio.h>  /* snprintf */
-#include <stdlib.h> /* getenv */
 #include <string.h> /* strlen, strerror, memcpy, strcmp, strncmp */
 
-#ifdef _WIN32
-#include <direct.h> /* _mkdir: Windows' mkdir takes no permissions */
-#else
-#include <sys/stat.h> /* mkdir, mode bits */
-#endif
+#include "files.h" /* files_env, files_make_folder, files_list: paths in any language */
 
 /* An environment value that names something: unset and empty both do not. */
 static bool given(const char *value)
@@ -85,13 +79,7 @@ bool userdir_save_name(char *out, size_t size, UserdirSystem system,
 /* One mkdir. A folder that is already there is not a failure. */
 static bool make_one(const char *path)
 {
-#ifdef _WIN32
-    int result = _mkdir(path);
-#else
-    /* 0755 is asked for, and the user's umask may take more away. */
-    int result = mkdir(path, 0755);
-#endif
-    return result == 0 || errno == EEXIST;
+    return files_make_folder(path) || errno == EEXIST;
 }
 
 static bool is_separator(char c)
@@ -150,36 +138,33 @@ static bool is_save_name(const char *name)
            strcmp(name + len - e, end) == 0;
 }
 
+/* The last of our names so far; files_list hands over one name at a time. */
+typedef struct {
+    char name[256];
+} Newest;
+
+static void keep_newest(const char *name, void *arg)
+{
+    Newest *best = arg;
+    size_t len = strlen(name);
+    if (is_save_name(name) && len < sizeof(best->name) && strcmp(name, best->name) > 0) {
+        memcpy(best->name, name, len + 1); /* the '\0' included */
+    }
+}
+
 bool userdir_newest_save(char *out, size_t size, UserdirSystem system,
                          const char *folder)
 {
-    DIR *dir = opendir(folder);
-    if (dir == NULL) {
+    Newest best = {""};
+    if (!files_list(folder, keep_newest, &best)) {
         return false;
     }
-    char best[256] = "";
-    /* readdir hands back each entry in turn, in no promised order, and NULL
-     * at the end. The struct it points at is reused by the next call, so the
-     * name is copied out before reading on. */
-    errno = 0;
-    for (struct dirent *e = readdir(dir); e != NULL; e = readdir(dir)) {
-        size_t len = strlen(e->d_name);
-        if (is_save_name(e->d_name) && len < sizeof(best) &&
-            strcmp(e->d_name, best) > 0) {
-            /* memcpy with the length just checked, '\0' included. snprintf
-             * here made Windows' compiler warn: its d_name holds up to 260
-             * bytes, more than best, and it cannot see the check above. */
-            memcpy(best, e->d_name, len + 1);
-        }
-    }
-    int problem = errno;
-    closedir(dir);
-    if (problem != 0 || best[0] == '\0') {
-        errno = problem;
+    if (best.name[0] == '\0') {
+        errno = 0;
         return false;
     }
     char sep = system == USERDIR_WINDOWS ? '\\' : '/';
-    if (!fits(snprintf(out, size, "%s%c%s", folder, sep, best), size)) {
+    if (!fits(snprintf(out, size, "%s%c%s", folder, sep, best.name), size)) {
         errno = ENAMETOOLONG;
         return false;
     }
@@ -188,14 +173,19 @@ bool userdir_newest_save(char *out, size_t size, UserdirSystem system,
 
 bool userdir_saves_folder_here(char *out, size_t size)
 {
-    return userdir_saves_folder(out, size, this_system(), getenv("XDG_DATA_HOME"),
-                                getenv("HOME"), getenv("APPDATA"));
+    char xdg[4096], home[4096], appdata[4096];
+    return userdir_saves_folder(out, size, this_system(),
+                                files_env("XDG_DATA_HOME", xdg, sizeof(xdg)),
+                                files_env("HOME", home, sizeof(home)),
+                                files_env("APPDATA", appdata, sizeof(appdata)));
 }
 
 bool userdir_data_file_here(char *out, size_t size, const char *name, bool make_folder)
 {
-    const char *xdg = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
-    const char *appdata = getenv("APPDATA");
+    char xdg_text[4096], home_text[4096], appdata_text[4096];
+    const char *xdg = files_env("XDG_DATA_HOME", xdg_text, sizeof(xdg_text));
+    const char *home = files_env("HOME", home_text, sizeof(home_text));
+    const char *appdata = files_env("APPDATA", appdata_text, sizeof(appdata_text));
     if (!userdir_data_file(out, size, this_system(), xdg, home, appdata, name)) {
         return false;
     }

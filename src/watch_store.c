@@ -4,18 +4,10 @@
 #include <math.h> /* isfinite */
 #include <stdio.h>
 #include <string.h>
-#include <fcntl.h> /* open's O_ flags: O_EXCL, the exclusive create */
-#include <sys/stat.h>
-#ifndef _WIN32
-#include <unistd.h>
-#else
-#include <io.h> /* _open, _close */
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#endif
 
 #include "app.h" /* APP_SPEED_COUNT */
 #include "camera.h"
+#include "files.h" /* files_kind, files_create_new, files_replace */
 #include "levels.h"
 #include "options.h" /* OPTIONS_MAX_SIDE */
 #include "save.h"
@@ -454,86 +446,13 @@ static WatchStoreLoadResult decode(const unsigned char *file, size_t file_size,
     return WATCH_STORE_VALID;
 }
 
-typedef enum {
-    PATH_MISSING,
-    PATH_FILE,
-    PATH_UNUSABLE,
-    PATH_UNKNOWN
-} PathStatus;
-
-static PathStatus path_status(const char *path)
-{
-#ifdef _WIN32
-    DWORD attributes = GetFileAttributesA(path);
-    if (attributes != INVALID_FILE_ATTRIBUTES) {
-        DWORD other = FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT |
-                      FILE_ATTRIBUTE_DEVICE;
-        return (attributes & other) == 0 ? PATH_FILE : PATH_UNUSABLE;
-    }
-    DWORD problem = GetLastError();
-    if (problem == ERROR_FILE_NOT_FOUND || problem == ERROR_PATH_NOT_FOUND) {
-        return PATH_MISSING;
-    }
-    return problem == ERROR_FILENAME_EXCED_RANGE ? PATH_UNUSABLE : PATH_UNKNOWN;
-#else
-    struct stat info;
-    if (lstat(path, &info) == 0) {
-        return S_ISREG(info.st_mode) ? PATH_FILE : PATH_UNUSABLE;
-    }
-    if (errno == ENOENT) {
-        return PATH_MISSING;
-    }
-    return errno == ENAMETOOLONG ? PATH_UNUSABLE : PATH_UNKNOWN;
-#endif
-}
-
-static bool replace_file(const char *from, const char *to)
-{
-#ifdef _WIN32
-    return MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING) != 0;
-#else
-    return rename(from, to) == 0;
-#endif
-}
-
 /* Only the store's regular staging files can be discarded. A directory or
  * other object occupying one of those paths leaves the view write failed. */
 static void discard_staged(const char *path)
 {
-    if (path_status(path) == PATH_FILE) {
-        (void)remove(path);
+    if (files_kind(path) == FILES_FILE) {
+        (void)files_remove(path);
     }
-}
-
-/* A new file opened for writing, or NULL if anything (a file, a directory)
- * is already at path. C11's fopen mode "wbx" says the same, but the Windows
- * C library MSYS2's MINGW64 links against (msvcrt) does not know the x, and
- * there every companion write failed (the Windows CI, 2026-12-19). So the
- * file is made with open and O_EXCL, which both have, and then wrapped in a
- * FILE with fdopen. */
-static FILE *create_new(const char *path)
-{
-#ifdef _WIN32
-    int fd = _open(path, _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY, _S_IREAD | _S_IWRITE);
-    if (fd < 0) {
-        return NULL;
-    }
-    FILE *f = _fdopen(fd, "wb");
-    if (f == NULL) {
-        _close(fd);
-    }
-#else
-    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0644);
-    if (fd < 0) {
-        return NULL;
-    }
-    /* From here the FILE owns the descriptor: fclose closes both. */
-    FILE *f = fdopen(fd, "wb");
-    if (f == NULL) {
-        close(fd);
-    }
-#endif
-    return f;
 }
 
 static bool valid_path(const char *world_path)
@@ -550,14 +469,14 @@ WatchStoreLoadResult watch_store_load(const char *world_path, const Sim *world,
     }
     char path[VIEW_PATH_CAPACITY];
     snprintf(path, sizeof(path), "%s.view", world_path);
-    PathStatus status = path_status(path);
-    if (status == PATH_MISSING) {
+    FilesKind status = files_kind(path);
+    if (status == FILES_MISSING) {
         return WATCH_STORE_ABSENT;
     }
-    if (status != PATH_FILE) {
+    if (status != FILES_FILE) {
         return WATCH_STORE_INVALID;
     }
-    FILE *f = fopen(path, "rb");
+    FILE *f = files_open(path, "rb");
     if (f == NULL) {
         return errno == ENOENT ? WATCH_STORE_ABSENT : WATCH_STORE_INVALID;
     }
@@ -580,12 +499,12 @@ static bool write_companion(const char *path, const char *temp, const Sim *world
     unsigned char bytes[HEADER_BYTES + PAYLOAD_MAX];
     size_t size = encode(bytes, world, view);
     discard_staged(temp);
-    FILE *f = create_new(temp);
+    FILE *f = files_create_new(temp);
     if (f == NULL) {
         return false;
     }
     bool complete = fwrite(bytes, 1, size, f) == size;
-    if (fclose(f) == 0 && complete && replace_file(temp, path)) {
+    if (fclose(f) == 0 && complete && files_replace(temp, path)) {
         return true;
     }
     discard_staged(temp);
@@ -604,14 +523,14 @@ WatchStoreSaveResult watch_store_save(const char *world_path, const Sim *world,
     snprintf(path, sizeof(path), "%s.view", world_path);
     snprintf(previous, sizeof(previous), "%s.view.old", world_path);
     snprintf(temp, sizeof(temp), "%s.view.tmp", world_path);
-    PathStatus status = path_status(path);
-    bool staged = status == PATH_FILE;
-    if (status == PATH_UNKNOWN || (staged && !replace_file(path, previous))) {
+    FilesKind status = files_kind(path);
+    bool staged = status == FILES_FILE;
+    if (status == FILES_UNKNOWN || (staged && !files_replace(path, previous))) {
         snprintf(notice, notice_size, "cannot save: could not set aside prior viewing details");
         return WATCH_STORE_WORLD_FAILED;
     }
     if (!save_write(world, world_path, notice, notice_size)) {
-        if (staged && !replace_file(previous, path)) {
+        if (staged && !files_replace(previous, path)) {
             snprintf(notice, notice_size,
                      "cannot save: could not restore the previous viewing details");
         }
@@ -620,7 +539,7 @@ WatchStoreSaveResult watch_store_save(const char *world_path, const Sim *world,
     if (staged) {
         discard_staged(previous);
     }
-    if (status == PATH_UNUSABLE || !write_companion(path, temp, world, view)) {
+    if (status == FILES_OTHER || !write_companion(path, temp, world, view)) {
         snprintf(notice, notice_size, "World saved. Viewing details could not be saved.");
         return WATCH_STORE_VIEW_FAILED;
     }

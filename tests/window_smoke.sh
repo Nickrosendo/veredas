@@ -708,5 +708,41 @@ quiet=$("$OUT/veredas-window" --seed 3 --size 64x32 --speed 30 --frames 40 --key
 [ -n "$quiet" ] && [ "$quiet" = "$(printf '%s\n' "$earned" | grep '^checksum')" ] ||
     fail "without --earned: '$quiet'"
 
+# 20. Folders whose letters are outside the computer's code page (a Russian user
+# name on an English Windows): every file named on the command line, and s and d
+# in the saves folder, work there as anywhere. Under wine the saves folder is
+# reached through a link with a plain name (tools/wine_run.sh), so there s, d and
+# the volumes prove less: tests/test_userdir.c checks that folder's name.
+data="$TMP/Иван profile"
+mkdir -p "$data" || fail "could not create the Cyrillic folder"
+printf 'max_age = 2900\n' >"$data/my.conf"
+cyrillic() {
+    XDG_DATA_HOME="$data" APPDATA="$data" "$OUT/veredas-window" --checksum "$@"
+}
+first=$(cyrillic --seed 3 --size 64x32 --config "$data/my.conf" --frames 20 \
+    --save "$data/w.save" --playlog "$data/play.txt" --frame-log "$data/log.txt" \
+    --screenshot "$data/shot.ppm") || fail "a run writing into a Cyrillic folder failed"
+for f in w.save play.txt log.txt shot.ppm; do
+    [ -s "$data/$f" ] || fail "$f was not written in the Cyrillic folder"
+done
+again=$(cyrillic --frames 3 --paused --load "$data/w.save") ||
+    fail "a save in a Cyrillic folder did not load"
+[ -n "$first" ] && [ "$first" = "$again" ] || fail "the Cyrillic folder's save is another world"
+cyrillic --seed 3 --size 64x32 --frames 20 --keys s >/dev/null ||
+    fail "s with a Cyrillic saves folder failed"
+ls "$data/veredas/saves" 2>/dev/null | grep -q '^world-.*\.save$' ||
+    fail "s saved nothing in a Cyrillic saves folder"
+rm -rf "$data/veredas/saves"
+mkdir -p "$data/veredas/saves"
+cp "$data/w.save" "$data/veredas/saves/world-2026-12-24-090000.save"
+again=$(cyrillic --seed 5 --size 64x32 --frames 20 --paused --keys "d${enter}")
+[ -n "$first" ] && [ "$first" = "$again" ] || fail "d did not load from a Cyrillic saves folder"
+if [ $HAVE_SOUND -eq 1 ]; then
+    SDL_AUDIODRIVER=dummy cyrillic --seed 3 --size 64x32 --frames 20 --sound --keys b >/dev/null
+    grep -q '^muted 1$' "$data/veredas/sound.txt" || fail "the volumes were not kept in a Cyrillic folder"
+    SDL_AUDIODRIVER=dummy cyrillic --seed 3 --size 64x32 --frames 20 --sound --keys b >/dev/null
+    grep -q '^muted 0$' "$data/veredas/sound.txt" || fail "the volumes were not read in a Cyrillic folder"
+fi
+
 [ $failed -eq 0 ] && echo "window_smoke: all passed"
 exit $failed

@@ -1,9 +1,11 @@
 #include "canvas.h"
 
 #include <stddef.h> /* size_t */
-#include <stdio.h>  /* fopen, fprintf, fwrite, fclose */
+#include <stdio.h>  /* fprintf, fwrite, fclose */
 #include <stdlib.h> /* malloc, free */
 #include <string.h> /* memcpy */
+
+#include "files.h" /* files_open */
 #if defined(__SSE2__)
 #include <emmintrin.h> /* SSE2: four pixels at a time in darken_row */
 #endif
@@ -593,7 +595,7 @@ bool canvas_write_ppm_to(const Canvas *c, FILE *f)
 bool canvas_write_ppm(const Canvas *c, const char *path)
 {
     /* "wb": binary, or Windows would turn each byte 10 into two bytes. */
-    FILE *f = fopen(path, "wb");
+    FILE *f = files_open(path, "wb");
     if (f == NULL) {
         return false;
     }
