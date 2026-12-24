@@ -40,7 +40,6 @@ enum {
     ACHIEVE_STILL_STANDING,     /* it survives a fight that wounded it badly */
     ACHIEVE_LONG_SLEEP,         /* it wakes from a deep sleep */
     ACHIEVE_WANDERER,           /* it settles in new lands three times */
-    ACHIEVE_ELDER,              /* it becomes the oldest alive */
     ACHIEVE_GIANT,              /* it grows to giant size */
     ACHIEVE_OTHER_SIDE,         /* it is killed, and you follow its killer */
     ACHIEVE_HERD_REMEMBERS,     /* its herd drives off a killer, or drives it off */

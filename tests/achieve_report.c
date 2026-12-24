@@ -188,7 +188,6 @@ static void supply_look(Seen *seen, const Creature *c, long count[ACHIEVE_COUNT]
     }
     got |= b->moves >= ACHIEVE_MOVES ? ACHIEVE_BIT(ACHIEVE_WANDERER) : 0;
     uint8_t flags = (uint8_t)(b->flags & ~a->flags);
-    got |= flags & TALLY_WAS_OLDEST ? ACHIEVE_BIT(ACHIEVE_ELDER) : 0;
     got |= flags & TALLY_GIANT ? ACHIEVE_BIT(ACHIEVE_GIANT) : 0;
     got |= b->dive_kills > a->dive_kills ? ACHIEVE_BIT(ACHIEVE_FROM_ABOVE) : 0;
     got |= b->sea_kills > a->sea_kills ? ACHIEVE_BIT(ACHIEVE_BELOW_THE_SURFACE) : 0;

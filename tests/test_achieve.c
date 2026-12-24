@@ -89,7 +89,7 @@ static int season(const Bench *b)
 
 static void test_names(void)
 {
-    CHECK(ACHIEVE_COUNT == 23);
+    CHECK(ACHIEVE_COUNT == 22);
     for (int i = 0; i < ACHIEVE_COUNT; i++) {
         CHECK(strlen(achieve_id(i)) > 1 && strlen(achieve_title(i)) > 1);
         for (int j = 0; j < i; j++) {
@@ -108,8 +108,7 @@ static void test_your_animals_life(void)
 {
     static const struct { int event, achievement; } LIFE[] = {
         {LIFE_CHILD, ACHIEVE_NEW_ARRIVAL}, {LIFE_KILL, ACHIEVE_FIRST_HUNT},
-        {LIFE_SLEPT, ACHIEVE_LONG_SLEEP},  {LIFE_OLDEST, ACHIEVE_ELDER},
-        {LIFE_GIANT, ACHIEVE_GIANT},
+        {LIFE_SLEPT, ACHIEVE_LONG_SLEEP},  {LIFE_GIANT, ACHIEVE_GIANT},
     };
     for (size_t i = 0; i < sizeof(LIFE) / sizeof(LIFE[0]); i++) {
         Bench b;
@@ -196,6 +195,21 @@ static void test_one_id_many_times(void)
     CHECK(b.w.lives_count == 1);
     note(&b, first, LIFE_CHILD);
     CHECK(after(&b, 1) == ACHIEVE_BIT(ACHIEVE_NEW_ARRIVAL));
+    sim_free(&b.s);
+}
+
+/* Becoming the oldest alive earns nothing: it happens about once in ten years
+ * in a world, too rare to keep (dropped by the owner, 2026-12-24). */
+static void test_oldest_is_no_achievement(void)
+{
+    Bench b;
+    open_bench(&b);
+    Creature *c = living(&b, 0);
+    c->tally = (LifeTally){.flags = TALLY_FOUNDER};
+    follow(&b, c);
+    look(&b);
+    note(&b, c, LIFE_OLDEST);
+    CHECK(after(&b, 1) == 0);
     sim_free(&b.s);
 }
 
@@ -567,8 +581,8 @@ static void test_tell(void)
     achieve_tell(&told, ACHIEVE_BIT(ACHIEVE_GIANT), pass_on, f);
     CHECK(told == (ACHIEVE_BIT(ACHIEVE_GIANT) | ACHIEVE_BIT(ACHIEVE_WHAT_IF)));
     CHECK(strcmp(passed, "GIANT;WHAT_IF;") == 0);
-    achieve_tell(&told, ACHIEVE_BIT(ACHIEVE_ELDER), NULL, NULL);
-    CHECK(told & ACHIEVE_BIT(ACHIEVE_ELDER));
+    achieve_tell(&told, ACHIEVE_BIT(ACHIEVE_LONG_SLEEP), NULL, NULL);
+    CHECK(told & ACHIEVE_BIT(ACHIEVE_LONG_SLEEP));
     char text[128];
     rewind(f);
     size_t n = fread(text, 1, sizeof(text) - 1, f);
@@ -608,6 +622,7 @@ int main(void)
     test_starred_and_before();
     test_a_skip_does_not_count();
     test_one_id_many_times();
+    test_oldest_is_no_achievement();
     test_still_standing();
     test_wanderer();
     test_kills_from_the_air_and_at_sea();
