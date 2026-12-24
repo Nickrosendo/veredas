@@ -12,6 +12,7 @@
 #include "content.h"
 #include "mixer.h"
 #include "sounds.h"
+#include "years.h"
 #include "species.h"
 
 static void test_what_this_build_has(void)
@@ -47,12 +48,17 @@ static void test_sounds(void)
         CHECK(pack->sounds == NULL);
     }
     bool have[SOUND_KINDS] = {false};
+    int music_for = 0; /* the seasons with a piece, a bit each */
     static Mixer mixer;
     mixer_init(&mixer);
     for (int i = 0; i < pack->sound_count; i++) {
         const SoundFile *f = &pack->sounds[i];
         CHECK(f->kind >= 0 && f->kind < SOUND_KINDS);
         CHECK(f->end > f->start);
+        CHECK(f->seasons >= 0 && f->seasons < 1 << SEASON_COUNT);
+        if (f->kind == SOUND_MUSIC) {
+            music_for |= f->seasons == 0 ? (1 << SEASON_COUNT) - 1 : f->seasons;
+        }
         have[f->kind] = true;
         int size = (int)(f->end - f->start);
         if (f->kind >= SOUND_SHORT_FIRST) {
@@ -62,6 +68,7 @@ static void test_sounds(void)
         }
     }
     mixer_free(&mixer);
+    CHECK(pack->sound_count == 0 || music_for == (1 << SEASON_COUNT) - 1);
     for (int k = 0; pack->sound_count > 0 && k < SOUND_KINDS; k++) {
         CHECK(have[k]);
     }

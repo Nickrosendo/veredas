@@ -7,12 +7,16 @@
 #include "userdir.h"
 
 #define SETTINGS_FILE "sound.txt"
-/* The music has the mixer's first stream, the ambiences the ones after it. */
-enum { STREAM_MUSIC, STREAM_AMBIENCE };
+/* The music has the mixer's first stream, its night layer the next, and the
+ * ambiences the ones after them. */
+enum { STREAM_MUSIC, STREAM_NIGHT, STREAM_AMBIENCE };
 _Static_assert((int)STREAM_AMBIENCE + (int)SOUND_AMBIENCES <= (int)MIXER_STREAMS,
-               "the mixer has a stream for the music and one for every ambience");
+               "the mixer has a stream for the music, its night layer and every ambience");
 /* How long an ambience takes to its new loudness. */
 #define AMBIENCE_FADE_MS 1200
+/* And the night layer: longer, for when it goes other than by the light: the
+ * piece ends, or the player speeds the world up. */
+#define NIGHT_FADE_MS 2000
 
 bool sound_out_any(void)
 {
@@ -62,6 +66,9 @@ static void load_pack(SoundOut *so)
             if (so->pieces < MUSIC_PIECES_MAX) {
                 so->music[so->pieces++] = i;
             }
+        } else if (f->kind == SOUND_MUSIC_NIGHT) {
+            mixer_stream_open(&so->mixer, STREAM_NIGHT, f->start, file_size(f), true,
+                              MIXER_MUSIC);
         } else if (f->kind < SOUND_SHORT_FIRST) {
             mixer_stream_open(&so->mixer, STREAM_AMBIENCE + f->kind - SOUND_AMBIENCE_FIRST,
                               f->start, file_size(f), true, MIXER_EFFECTS);
@@ -123,6 +130,23 @@ static void play_music(SoundOut *so, int piece)
     }
 }
 
+/* Brings a stream that goes round and round to its new loudness; asked is the
+ * one last asked for. */
+static void follow(SoundOut *so, int stream, int kind, float *asked, float gain, int fade_ms)
+{
+    float change = gain - *asked;
+    bool off = gain == 0.0f && *asked != 0.0f;
+    /* Only a change an ear could tell starts a new fade: one begun afresh
+     * every frame would never arrive. */
+    if (off || change > 0.02f || change < -0.02f) {
+        if (*asked == 0.0f) {
+            so->heard[kind]++;
+        }
+        *asked = gain;
+        mixer_stream_gain(&so->mixer, stream, gain, fade_ms);
+    }
+}
+
 void sound_out_frame(SoundOut *so, SoundFacts *f)
 {
     if (!so->open) {
@@ -139,19 +163,10 @@ void sound_out_frame(SoundOut *so, SoundFacts *f)
     SoundOrders orders;
     soundscape_step(&so->scape, f, &orders);
     for (int i = 0; i < SOUND_AMBIENCES; i++) {
-        float change = orders.ambience[i] - so->ambience[i];
-        bool off = orders.ambience[i] == 0.0f && so->ambience[i] != 0.0f;
-        /* Only a change an ear could tell starts a new fade: one begun afresh
-         * every frame would never arrive. */
-        if (off || change > 0.02f || change < -0.02f) {
-            if (so->ambience[i] == 0.0f) {
-                so->heard[SOUND_AMBIENCE_FIRST + i]++;
-            }
-            so->ambience[i] = orders.ambience[i];
-            mixer_stream_gain(&so->mixer, STREAM_AMBIENCE + i, orders.ambience[i],
-                              AMBIENCE_FADE_MS);
-        }
+        follow(so, STREAM_AMBIENCE + i, SOUND_AMBIENCE_FIRST + i, &so->ambience[i],
+               orders.ambience[i], AMBIENCE_FADE_MS);
     }
+    follow(so, STREAM_NIGHT, SOUND_MUSIC_NIGHT, &so->night, orders.night, NIGHT_FADE_MS);
     for (int i = 0; i < orders.cue_count; i++) {
         play_kind(so, orders.cues[i].kind, orders.cues[i].gain);
     }

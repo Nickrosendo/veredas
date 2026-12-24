@@ -28,6 +28,7 @@ typedef struct {
     Soundscape scape;
     SoundSettings settings;
     float ambience[SOUND_AMBIENCES]; /* as last asked of the mixer */
+    float night;                     /* the same, of the music's night layer */
     bool open;   /* a device is playing */
     bool keep;   /* settings are read from and written to the player's file */
     uint32_t takes; /* which take of a sound comes next */

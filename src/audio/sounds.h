@@ -14,6 +14,8 @@
  * the pack table's `kind`. */
 enum {
     SOUND_MUSIC, /* one entry per piece, as many as the pack likes */
+    SOUND_MUSIC_NIGHT, /* lies over any piece in the dark, going round and
+                        * round, so all of them must be in its key */
 
     SOUND_WIND,       /* over open land, and louder in the sky */
     SOUND_WATER,      /* a shore, by how much water is in view */
