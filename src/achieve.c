@@ -21,7 +21,6 @@ static const struct {
     [ACHIEVE_STILL_STANDING] = {"STILL_STANDING", "Still Standing"},
     [ACHIEVE_LONG_SLEEP] = {"LONG_SLEEP", "Long Sleep"},
     [ACHIEVE_WANDERER] = {"WANDERER", "The Wanderer"},
-    [ACHIEVE_ELDER] = {"ELDER", "The Elder"},
     [ACHIEVE_GIANT] = {"GIANT", "Giant"},
     [ACHIEVE_OTHER_SIDE] = {"OTHER_SIDE", "The Other Side"},
     [ACHIEVE_HERD_REMEMBERS] = {"HERD_REMEMBERS", "The Herd Remembers"},
@@ -210,7 +209,6 @@ static uint32_t life_look(AchieveLife *l, const Creature *c, uint64_t since, con
     if (now->moves > was->moves && now->moves - l->moves_from >= ACHIEVE_MOVES) {
         got |= ACHIEVE_BIT(ACHIEVE_WANDERER);
     }
-    got |= fresh & TALLY_WAS_OLDEST ? ACHIEVE_BIT(ACHIEVE_ELDER) : 0;
     got |= fresh & TALLY_GIANT ? ACHIEVE_BIT(ACHIEVE_GIANT) : 0;
     got |= now->dive_kills > was->dive_kills ? ACHIEVE_BIT(ACHIEVE_FROM_ABOVE) : 0;
     got |= now->sea_kills > was->sea_kills ? ACHIEVE_BIT(ACHIEVE_BELOW_THE_SURFACE) : 0;
