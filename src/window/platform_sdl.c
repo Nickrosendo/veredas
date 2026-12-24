@@ -9,6 +9,8 @@
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 
+#include "keylayout.h"
+
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h> /* GetStdHandle */
@@ -68,8 +70,21 @@ void platform_close(void)
     SDL_Quit();
 }
 
-/* SDL's key to ours; 0 for a key we do not use. */
-static int key_code(SDL_Keycode sym)
+/* Whether the keyboard layout in use types Latin letters. Asked at each key
+ * press, since a player may switch layouts at any time; SDL answers from a
+ * table it keeps. */
+static bool layout_is_latin(void)
+{
+    int typed[KEYLAYOUT_LETTERS];
+    for (int i = 0; i < KEYLAYOUT_LETTERS; i++) {
+        typed[i] = (int)SDL_GetKeyFromScancode((SDL_Scancode)(KEYLAYOUT_FIRST_LETTER + i));
+    }
+    return keylayout_is_latin(typed);
+}
+
+/* SDL's key to ours; 0 for a key we do not use. sym is what the key types,
+ * place where it is on the keyboard. */
+static int key_code(SDL_Keycode sym, SDL_Scancode place)
 {
     switch (sym) {
     case SDLK_UP: return KEY_UP;
@@ -83,7 +98,7 @@ static int key_code(SDL_Keycode sym)
     case SDLK_KP_PLUS: return '+';
     case SDLK_KP_MINUS: return '-';
     default:
-        return sym > 0 && sym < 128 ? (int)sym : 0;
+        return keylayout_char((int)sym, (int)place, layout_is_latin());
     }
 }
 
@@ -96,7 +111,7 @@ static bool convert_event(const SDL_Event *in, Event *e)
         return true;
     case SDL_KEYDOWN:
         e->kind = EV_KEY;
-        e->key = key_code(in->key.keysym.sym);
+        e->key = key_code(in->key.keysym.sym, in->key.keysym.scancode);
         return e->key != 0;
     case SDL_MOUSEWHEEL:
         e->kind = EV_WHEEL;
