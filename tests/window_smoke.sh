@@ -698,5 +698,15 @@ if [ $HAVE_VEREDAS -eq 1 ]; then
     [ $? -eq 2 ] || fail "veredas accepted --no-sound"
 fi
 
+# 19. --earned prints a line as each achievement is earned (achieve.h), once:
+# a star given and taken back twice. Without it, nothing; the world is the same.
+earned=$("$OUT/veredas-window" --seed 3 --size 64x32 --speed 30 --frames 40 --keys "ljttt" \
+    --earned --checksum) || fail "the run with --earned failed"
+[ "$(printf '%s\n' "$earned" | grep '^earned')" = "earned NAME_TO_REMEMBER (A Name to Remember)" ] ||
+    fail "--earned printed: $earned"
+quiet=$("$OUT/veredas-window" --seed 3 --size 64x32 --speed 30 --frames 40 --keys "ljttt" --checksum)
+[ -n "$quiet" ] && [ "$quiet" = "$(printf '%s\n' "$earned" | grep '^checksum')" ] ||
+    fail "without --earned: '$quiet'"
+
 [ $failed -eq 0 ] && echo "window_smoke: all passed"
 exit $failed

@@ -52,6 +52,11 @@ typedef struct {
      * NULL and 0: then the game is silent and has no sound keys. */
     const struct SoundFile *sounds;
     int sound_count;
+    /* Told once a run, as the player earns it, of each achievement: id is its
+     * lasting name (achieve_id in achieve.h), such as "HELLO_YOU", in memory
+     * that is never freed. Called on the window's own thread, between two
+     * frames, so it must be quick. NULL for a pack that keeps none. */
+    void (*earned)(const char *id);
 } Content;
 
 /* The pack this program was built with. Never NULL. */

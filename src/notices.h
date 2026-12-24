@@ -102,9 +102,20 @@ enum {
  * a world would need four billion births to reach this one. */
 #define NOTICE_NOBODY UINT32_MAX
 
+/* What a notice tells of, for whoever counts them (achieve.h): only the kinds
+ * something counts have a value of their own. */
+enum {
+    NOTICE_OTHER,
+    NOTICE_TACTIC,  /* a family's tactic seen for the first time */
+    NOTICE_CROSSED, /* a family took to the sea or the air */
+    NOTICE_KIND,    /* a new kind's first young */
+    NOTICE_SPREAD   /* a trait the player gave spreads */
+};
+
 typedef struct {
     uint64_t tick;
     uint32_t creature; /* who it is about, or NOTICE_NOBODY */
+    uint8_t what;      /* a NOTICE_ value from the enum above */
     char text[NOTICE_TEXT];
 } Notice;
 
@@ -183,6 +194,10 @@ void notices_check(Notices *n, const Sim *s);
 /* Adds one notice; text is cut to fit. */
 void notices_add(Notices *n, uint64_t tick, uint32_t creature,
                  const char *text);
+/* The same, saying what it tells of (NOTICE_TACTIC...); notices_add's are
+ * NOTICE_OTHER. */
+void notices_tell(Notices *n, uint64_t tick, uint32_t creature, int what,
+                  const char *text);
 /* The notice back places from the newest (0 is the newest), or NULL when
  * there are not that many. A loan: valid until the next notice is added. */
 const Notice *notices_get(const Notices *n, uint32_t back);

@@ -83,6 +83,9 @@ until a grown hunter is mid-leap or a giant is announced, follows it and stops
 there; a `--frames` run's clock moves a fixed thirtieth of a second a frame, so
 the same command always draws the same picture. `--checksum` prints a fingerprint
 of the world on leaving, the same one the terminal program gives for that world.
+`--earned` prints a line as each achievement is earned (`src/achieve.h`), such as
+`earned NEW_ARRIVAL (New Arrival)`: the engine only notices them, and tells a
+content pack that asks.
 
 The window can play music, the sounds of the place (wind, water, birds by day,
 crickets by night, the weather) and short sounds for what the animals in view do;

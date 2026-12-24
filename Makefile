@@ -377,6 +377,13 @@ grudge:
 $(OUT)/grudge_report$(EXE): tests/grudge_report.c $(LIB_OBJ)
 	$(CC) $(CFLAGS) -MMD -MP $< $(LIB_OBJ) -o $@ $(LDLIBS)
 
+# The achievements (achieve.h): how often each would be earned.
+achieve:
+	$(MAKE) MODE=release $(RELEASE_OUT)/achieve_report
+
+$(OUT)/achieve_report$(EXE): tests/achieve_report.c $(LIB_OBJ)
+	$(CC) $(CFLAGS) -MMD -MP $< $(LIB_OBJ) -o $@ $(LDLIBS)
+
 # Where make install puts things: PREFIX is the usual setting, and DESTDIR
 # (empty unless a packager sets it) goes in front of it, to build a package
 # without touching the real system.
@@ -406,5 +413,5 @@ clean:
 # else; a bare .SECONDARY: keeps them, so objects survive between runs.
 .SECONDARY:
 
-.PHONY: all release balance speed ticks snapshots camera follow hunters alarm fight herd goal facing mating showing grudge window web test-window run-window-smoke test run-tests test-threads run-thread-tests test-slow run-slow-tests install uninstall \
+.PHONY: all release balance speed ticks snapshots camera follow hunters alarm fight herd goal facing mating showing grudge achieve window web test-window run-window-smoke test run-tests test-threads run-thread-tests test-slow run-slow-tests install uninstall \
 	check-windows clean

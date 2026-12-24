@@ -267,6 +267,17 @@ static void test_record_option(void)
     CHECK(fails_with(no_value, "--record"));
 }
 
+/* --earned: a line as each achievement is earned; off when not given. */
+static void test_earned_option(void)
+{
+    Options o;
+    char err[128];
+    char *none[] = {"veredas", NULL};
+    CHECK(parse(none, &o, err, sizeof(err)) && !o.earned);
+    char *given[] = {"veredas", "--earned", NULL};
+    CHECK(parse(given, &o, err, sizeof(err)) && o.earned);
+}
+
 /* --after: frames to go on for after --until's moment; 0 when not given. */
 static void test_after_option(void)
 {
@@ -340,6 +351,7 @@ int main(void)
     test_until_option();
     test_record_option();
     test_after_option();
+    test_earned_option();
     test_paused_option();
     test_parse_twice();
     test_default_speed();

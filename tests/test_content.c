@@ -26,6 +26,7 @@ static void test_what_this_build_has(void)
     if (pack->name[0] == '\0') {
         /* The public build: no pack, nothing added. */
         CHECK(pack->art_sets == NULL);
+        CHECK(pack->earned == NULL); /* nobody to tell of an achievement */
     }
 }
 

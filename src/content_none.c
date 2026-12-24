@@ -10,7 +10,7 @@ const Content *content_get(void)
 {
     /* static: one Content that lives as long as the program, so the pointer
      * returned stays good after this function returns. A plain local would
-     * be gone by then. */
-    static const Content none = {"", NULL, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0};
+     * be gone by then. Naming the one field set leaves the rest 0 or NULL. */
+    static const Content none = {.name = ""};
     return &none;
 }

@@ -11,6 +11,7 @@
 #include <string.h>   /* strcmp */
 #include <time.h>     /* time */
 
+#include "achieve.h"
 #include "app.h"
 #include "ask.h"
 #include "bars.h"
@@ -252,6 +253,7 @@ static const char WINDOW_USAGE[] =
     "  --hits            on leaving, print where the last frame drew each button,\n"
     "                    and a line on whom the window watches\n"
     "                    and the key it presses (for tests)\n"
+    "  --earned          print a line as each achievement is earned (for tests)\n"
     "  -h, --help        this text\n"
     "  --version         the version\n";
 
@@ -395,6 +397,10 @@ typedef struct {
     /* Rare things as they happen (notices.h): for the world shown, and for
      * the other branch while split. The screen's, not the world's. */
     Notices notices, other_notices;
+    /* What the achievements watch for (achieve.h), a world each as the
+     * notices, and those already told of since the program started. */
+    AchieveWatch achieve, other_achieve;
+    uint32_t earned;
     /* The card's look for a partner of the followed animal's kind, kept
      * between frames so its line holds steady (partners.h). */
     PartnersWatch partners;
@@ -844,6 +850,13 @@ static void level_key(App *a, int dir)
     levels_key(&a->levels, &a->camera, dir, a->inspect.following);
 }
 
+/* The achievements in got are earned: each is told once a run, to the content
+ * pack, and with --earned on a line of its own (achieve.h). */
+static void earn(App *a, uint32_t got)
+{
+    achieve_tell(&a->earned, got, content_get()->earned, a->opt->earned ? stdout : NULL);
+}
+
 static int notice_box(const App *a, int *x, int *y, int *w, int *h);
 static void follow_notice(App *a, const Notice *x);
 /* Declared here, defined further down: the new-world functions use it. */
@@ -975,6 +988,8 @@ static void forget_old_world(App *a)
     a->fav_valid = false;
     a->look_now = false;
     notices_reset(&a->notices);
+    a->achieve = (AchieveWatch){0};
+    a->other_achieve = (AchieveWatch){0};
     a->notices_open = false;
     family_reset(&a->families);
     a->ticks_due = 0;
@@ -1368,6 +1383,7 @@ static WatchViewSnapshot view_snapshot(const App *a)
         .story_open = a->page.open,
         .story_subject = {.present = a->page.open, .id = a->page.open ? a->page.id : 0},
         .favourites = a->favourites,
+        .achieve = a->achieve.kept,
     };
     if (a->inspect.following && a->selection.animal.present &&
         a->selection.animal.id == a->inspect.id) {
@@ -1459,6 +1475,7 @@ static bool apply_view(App *a, const WatchViewSnapshot *v)
     a->camera.level = levels_built(v->level) ? v->level : LEVEL_SURFACE;
     camera_centre_on(&a->camera, v->cx, v->cy);
     a->favourites = v->favourites;
+    a->achieve.kept = v->achieve;
     a->fav_valid = false; /* the panel reads the restored stars afresh */
     restore_selection(a, v);
     /* A pending death saved with its card or link showing comes back as the
@@ -1939,6 +1956,7 @@ static bool watch_action(App *a, int key)
             /* Looked for again: it may have died since the card was drawn. */
             int slot = watch_killer_slot(screen_world(a), shown->killer);
             if (slot >= 0) {
+                earn(a, achieve_followed_killer(&a->achieve, a->death.subject.animal.id));
                 close_story(a);
                 player_select(a, slot, true);
             } else {
@@ -2150,6 +2168,9 @@ static void star_toggle(App *a, WatchFavouriteKind kind, uint32_t id, uint32_t l
     } else {
         WatchAddResult added = watch_favourites_add(
             &a->favourites, (WatchFavourite){.key = key, .last_lineage = lineage});
+        if (added == WATCH_FAVOURITE_ADDED && kind == WATCH_ANIMAL) {
+            earn(a, ACHIEVE_BIT(ACHIEVE_NAME_TO_REMEMBER));
+        }
         if (added == WATCH_FAVOURITE_FULL) {
             snprintf(line, sizeof(line), "Favourites are full (%d). Remove a "
                      "favourite to add another (i)", WATCH_FAVOURITE_MAX);
@@ -2520,6 +2541,13 @@ static void switch_branch(App *a)
     a->favourites = a->other_favourites;
     a->other_favourites = stars;
     a->fav_valid = false;
+    /* And what is watched for in it. The branch now shown ran unseen until
+     * now: the next look takes it as it is. */
+    AchieveWatch watch = a->achieve;
+    a->achieve = a->other_achieve;
+    a->other_achieve = watch;
+    achieve_rest(&a->achieve);
+    a->achieve.notices_seen = a->notices.total;
     say(a, a->branches.shown == 0 ? "branch A" : "branch B", NOTICE_FRAMES);
 }
 
@@ -2531,6 +2559,7 @@ static void branch_key(App *a)
         if (branch_make(&a->branches, &a->sim, err, sizeof(err))) {
             a->other_notices = a->notices; /* the same past on both sides */
             a->other_favourites = a->favourites; /* copied by value */
+            a->other_achieve = a->achieve;
             playlog_verb(&a->playlog, PLAYLOG_VERB_SPLIT, platform_now_ms());
             say(a, "split in two: this is A, Tab shows B; "
                    "try something in one", 2 * NOTICE_FRAMES);
@@ -2543,6 +2572,7 @@ static void branch_key(App *a)
     } else {
         branch_keep_shown(&a->branches);
         a->other_favourites = (WatchFavourites){0}; /* the dropped branch's */
+        a->other_achieve = (AchieveWatch){0};
         a->keep_asked = false;
         say(a, "kept this branch; one world again", NOTICE_FRAMES);
     }
@@ -4187,6 +4217,26 @@ static void update_notices(App *a)
     a->redraw = true;
 }
 
+/* What this frame's ticks and the player's choices earned (achieve.h). counts
+ * is false when they were the ancestors' or a skip's. After update_notices,
+ * which it reads. */
+static void update_achievements(App *a, bool counts)
+{
+    AchieveView v = {
+        .counts = counts,
+        .following = a->inspect.following && a->selection.origin == WATCH_FOLLOW_PLAYER,
+        .followed = a->inspect.id,
+        .story_open = a->page.open,
+        .story = a->page.id,
+        .mourning = manual_death(a),
+        .mourned = a->death.subject.animal.id,
+    };
+    earn(a, achieve_look(&a->achieve, screen_world(a), &a->notices, &v));
+    if (a->compare_open && a->branches.split) {
+        earn(a, achieve_compared(screen_world(a), &a->branches.other));
+    }
+}
+
 /* Whether the look-ahead camera has work this frame. Not while the world is
  * split (it would be a third world), nor while the ancestors evolve or a skip
  * runs: those move the world too fast to follow, and the copy is made again
@@ -5509,6 +5559,8 @@ static void app_frame(void *arg)
         a->idle_frames = LOOK_IDLE_FRAMES - 5 * FRAMES_PER_SECOND;
     }
     sync_follow(a);
+    /* Before the ticks: a prelude or a skip that ends in this frame ran in it. */
+    bool watched = !a->prelude.active && !sandbox_skipping(&a->sandbox);
     if (a->prelude.active && a->sandbox.menu == SANDBOX_MENU_SETUP) {
         /* The setup screen holds the ancestors: Enter starts them with its
          * rules, Esc as they were. Said on the top line, every frame, so the
@@ -5590,6 +5642,7 @@ static void app_frame(void *arg)
         family_update(&a->families, screen_world(a));
     }
     update_notices(a);
+    update_achievements(a, watched);
     if (!world_away(a) && !a->prelude.active) {
         update_documentary(a);
     }

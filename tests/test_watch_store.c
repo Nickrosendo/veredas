@@ -359,6 +359,62 @@ static void test_dead_body(const Paths *paths, const Sim *world, WatchViewSnapsh
     }
 }
 
+/* What the achievements remember of a world (version 3 of the file), with a
+ * dead body and without; and nothing of it in a world not watched yet. */
+static void test_achievements(const Paths *paths, const Sim *world, WatchViewSnapshot view)
+{
+    const FallNote *fall = &world->pool.falls[(world->pool.falls_total - 1) % FALLS_KEPT];
+    AchieveKept *k = &view.achieve;
+    k->watched = UINT64_C(0x123456789a);
+    k->following = k->from_first = true;
+    k->followed = 0;
+    k->followed_ticks = UINT64_C(0x100000002);
+    for (uint32_t i = 0; i < ACHIEVE_CHOSEN; i++) {
+        k->chosen[k->chosen_count++] =
+            (AchieveChosen){.id = 1000 + i, .parents = {i, 2 * i}, .born_here = i % 2 == 0,
+                            .followed = i % 3 == 0};
+    }
+    for (int with_body = 0; with_body < 2; with_body++) {
+        view.pending_death.body = with_body ? watch_dead_body(fall) : (WatchDeadBody){0};
+        CHECK(watch_store_save(paths->world, world, &view, NULL, 0) == WATCH_STORE_SAVED);
+        WatchViewSnapshot actual = {0};
+        CHECK(watch_store_load(paths->world, world, &actual) == WATCH_STORE_VALID);
+        check_view(&actual, &view);
+        const AchieveKept *is = &actual.achieve;
+        CHECK(is->watched == k->watched && is->following && is->from_first);
+        CHECK(is->followed == k->followed && is->followed_ticks == k->followed_ticks);
+        CHECK(is->chosen_count == ACHIEVE_CHOSEN);
+        for (int i = 0; i < is->chosen_count; i++) {
+            const AchieveChosen *a = &is->chosen[i], *b = &k->chosen[i];
+            CHECK(a->id == b->id && a->parents[0] == b->parents[0] &&
+                  a->parents[1] == b->parents[1] && a->born_here == b->born_here &&
+                  a->followed == b->followed);
+        }
+    }
+    /* Cut anywhere, or with a count of animals that is not there, unused. */
+    unsigned char bytes[4096];
+    FILE *f = fopen(paths->view, "rb");
+    CHECK(f != NULL);
+    if (f == NULL) {
+        return;
+    }
+    size_t size = fread(bytes, 1, sizeof(bytes), f);
+    CHECK(fclose(f) == 0 && size > FULL_SIZE && size < sizeof(bytes));
+    CHECK(memcmp(bytes, "VEREDASW\3\0\0\0", 12) == 0);
+    for (size_t cut = FULL_SIZE; cut < size; cut += 7) {
+        uint32_t payload = (uint32_t)(cut - HEADER), hash = UINT32_C(2166136261);
+        for (size_t i = HEADER; i < cut; i++) {
+            hash = (hash ^ bytes[i]) * UINT32_C(16777619);
+        }
+        put32(bytes + 12, payload); /* a whole file, by its size and hash */
+        put32(bytes + AT_HASH, hash);
+        put_file(paths->view, bytes, cut);
+        check_bad(paths->world, world, WATCH_STORE_INVALID);
+    }
+    view.achieve.chosen_count = ACHIEVE_CHOSEN + 1;
+    CHECK(watch_store_save(paths->world, world, &view, NULL, 0) == WATCH_STORE_VIEW_FAILED);
+}
+
 static void test_overwrites(const Paths *paths, Sim *world, WatchViewSnapshot view,
                             const unsigned char *world_bytes, size_t world_size)
 {
@@ -476,6 +532,7 @@ static void test_world_files(const Paths *paths, Sim *world, WatchViewSnapshot v
     check_newest(paths);
     test_corruption(paths, world);
     test_dead_body(paths, world, view);
+    test_achievements(paths, world, view);
     test_overwrites(paths, world, view, world_bytes, world_size);
     CHECK(sim_checksum(world) == checksum && sim_story_checksum(world) == story);
     CHECK(world->follows.count == 1 && world->follows.next == 0);

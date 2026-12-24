@@ -77,6 +77,8 @@ typedef struct {
     /* --hits: on leaving, print every button of the last frame drawn, one a
      * line, so a test can find a page's close button. */
     bool hits;
+    /* --earned: print a line as each achievement is earned (achieve.h). */
+    bool earned;
     /* Paths from the command line, NULL when not given. They point into
      * argv, which lives as long as main does; nothing is copied or freed. */
     const char *config_path;
