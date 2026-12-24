@@ -36,21 +36,21 @@ static bool fits(int wanted, size_t size)
     return wanted >= 0 && (size_t)wanted < size;
 }
 
-bool userdir_saves_folder(char *out, size_t size, UserdirSystem system,
-                          const char *xdg_data_home, const char *home,
-                          const char *appdata)
+bool userdir_data_file(char *out, size_t size, UserdirSystem system,
+                       const char *xdg_data_home, const char *home,
+                       const char *appdata, const char *name)
 {
     int wanted = -1;
     if (system == USERDIR_WINDOWS) {
         if (given(appdata)) {
-            wanted = snprintf(out, size, "%s\\veredas\\saves", appdata);
+            wanted = snprintf(out, size, "%s\\veredas\\%s", appdata, name);
         }
     } else if (given(xdg_data_home) && xdg_data_home[0] == '/') {
         /* The XDG rules say a relative XDG_DATA_HOME is to be ignored: it
          * would follow wherever the game happened to be started from. */
-        wanted = snprintf(out, size, "%s/veredas/saves", xdg_data_home);
+        wanted = snprintf(out, size, "%s/veredas/%s", xdg_data_home, name);
     } else if (given(home)) {
-        wanted = snprintf(out, size, "%s/.local/share/veredas/saves", home);
+        wanted = snprintf(out, size, "%s/.local/share/veredas/%s", home, name);
     }
     if (!fits(wanted, size)) {
         if (size > 0) {
@@ -59,6 +59,13 @@ bool userdir_saves_folder(char *out, size_t size, UserdirSystem system,
         return false;
     }
     return true;
+}
+
+bool userdir_saves_folder(char *out, size_t size, UserdirSystem system,
+                          const char *xdg_data_home, const char *home,
+                          const char *appdata)
+{
+    return userdir_data_file(out, size, system, xdg_data_home, home, appdata, "saves");
 }
 
 bool userdir_save_name(char *out, size_t size, UserdirSystem system,
@@ -183,6 +190,22 @@ bool userdir_saves_folder_here(char *out, size_t size)
 {
     return userdir_saves_folder(out, size, this_system(), getenv("XDG_DATA_HOME"),
                                 getenv("HOME"), getenv("APPDATA"));
+}
+
+bool userdir_data_file_here(char *out, size_t size, const char *name, bool make_folder)
+{
+    const char *xdg = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
+    const char *appdata = getenv("APPDATA");
+    if (!userdir_data_file(out, size, this_system(), xdg, home, appdata, name)) {
+        return false;
+    }
+    if (!make_folder) {
+        return true;
+    }
+    char folder[4096], why[512];
+    /* A file with no name is its folder; mkdir takes the separator left. */
+    return userdir_data_file(folder, sizeof(folder), this_system(), xdg, home, appdata, "") &&
+           userdir_make_folder(folder, why, sizeof(why));
 }
 
 bool userdir_new_save_path(char *out, size_t size, char *err, size_t errlen)

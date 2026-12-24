@@ -32,6 +32,8 @@
 # names another. Needs Xvfb, xdotool and ImageMagick (import, montage):
 #   apt-get install -y xvfb xdotool imagemagick
 # Run from the repository's root.
+# A build with sounds plays them to nobody, unless told to use another driver.
+export SDL_AUDIODRIVER="${SDL_AUDIODRIVER:-dummy}"
 set -u
 
 OUT=${PLAYTEST_OUT:-build/playtest}

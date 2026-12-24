@@ -24,6 +24,8 @@ struct TreeArt;
 struct PropArt;
 /* vfx.h's, the same way. */
 struct VfxArt;
+/* sounds.h's recording, the same way. */
+struct SoundFile;
 
 typedef struct {
     /* The pack's name, as a world that needs it records it: "" for none. */
@@ -46,6 +48,10 @@ typedef struct {
      * particles for those moments. */
     const struct VfxArt *vfx;
     int vfx_count;
+    /* Music, ambiences and short sounds (sounds.h): sound_count recordings, or
+     * NULL and 0: then the game is silent and has no sound keys. */
+    const struct SoundFile *sounds;
+    int sound_count;
 } Content;
 
 /* The pack this program was built with. Never NULL. */

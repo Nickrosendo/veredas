@@ -14,6 +14,7 @@ enum {
     KEYHELP_SANDBOX = 1u << 0,
     KEYHELP_DEMO = 1u << 1,
     KEYHELP_PAGE = 1u << 2,
+    KEYHELP_SOUND = 1u << 3, /* a build that has sounds (content.h) */
 };
 
 /* The most lines a column has, and the widest a line is, in characters. */

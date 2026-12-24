@@ -36,6 +36,8 @@
 #            player sees); "dummy" runs with no screen, as the cloud does
 # Takes about 25 minutes on a cloud machine without --slow: 5 of them the live
 # runs of bars 3 and 4, which open a window for 60 + 120 + 120 seconds.
+# A build with sounds plays them to nobody, unless told to use another driver.
+export SDL_AUDIODRIVER="${SDL_AUDIODRIVER:-dummy}"
 SKIP_TESTS=0
 SLOW=0
 KEEP=""

@@ -297,6 +297,11 @@ static void test_paused_option(void)
     CHECK(parse(none, &o, err, sizeof(err)) && !o.fps);
     char *fps[] = {"veredas", "--fps", NULL};
     CHECK(parse(fps, &o, err, sizeof(err)) && o.fps);
+    CHECK(!o.sound && !o.no_sound);
+    char *sound[] = {"veredas", "--sound", NULL};
+    CHECK(parse(sound, &o, err, sizeof(err)) && o.sound && !o.no_sound);
+    char *no_sound[] = {"veredas", "--no-sound", NULL};
+    CHECK(parse(no_sound, &o, err, sizeof(err)) && o.no_sound && !o.sound);
     /* The parser accepts them; the terminal program's main refuses it, like
      * --frames (window_smoke.sh checks the exit code). */
 }

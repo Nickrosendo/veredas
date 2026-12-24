@@ -84,6 +84,14 @@ there; a `--frames` run's clock moves a fixed thirtieth of a second a frame, so
 the same command always draws the same picture. `--checksum` prints a fingerprint
 of the world on leaving, the same one the terminal program gives for that world.
 
+The window can play music, the sounds of the place (wind, water, birds by day,
+crickets by night, the weather) and short sounds for what the animals in view do;
+they fade as you zoom out or speed up. The recordings are not in this repository:
+they come with a content pack, so a build of this repository alone is silent and
+has no sound keys. Sound only listens: a world goes the same way with it or without,
+and with no sound device the game starts silent. `--no-sound` opens no device, and
+a `--frames` run is silent unless `--sound` is given.
+
 Both programs start at 2 ticks a second, slow enough to watch one animal; `+`
 speeds up through 5, 10, 15, 30, 60 and 120, and `--speed` starts at any of them.
 
@@ -118,6 +126,8 @@ and never one name over another). Nobody else is named.
 | `d` | Continue latest save from the ancestors screen, the World menu or the map. Opens the `--save` file when given, otherwise the newest in your saves folder. The top line shows the result. It asks first, as `r` does, when a world is being watched; `s` there saves this world and then opens the save that was the latest before it. With `--save` both are the same file, so saving first is not offered |
 | `o` | open the world code on the clipboard, replayed up to where it was copied. A code that cannot be opened is said on the top line; a good one asks first, as `r` does, and `s` saves this world, then opens the code |
 | `q`, the window's X | quit. It asks first, as `r` does: Enter quits, `s` saves and then quits, Esc or a click outside keeps watching. It does not ask with `--save`, which saves on quitting (unless the world is split, since only the branch shown is saved, or the file cannot be written), nor on the ancestors screen or after the world has died out. Closing the window again while it asks always quits; a second `q` does not |
+| `p` | the volumes, in a build with sounds (below): music and effects apart. Up and Down choose, Left and Right change, `p` or Esc closes. Kept for the next time in `sound.txt`, beside the saves folder |
+| `b` | all sound off, or on again, in a build with sounds |
 | F3 | show or hide the frames a second on the top line. It works on every screen, the ancestors screen and a question's box included, and does nothing else |
 
 When an animal you chose dies, any fall plays before the death decision. An open
@@ -433,3 +443,5 @@ MIT
 
 - The window's letters are Spleen 8x16 by Frederic Cambus (BSD 2-clause,
   `licenses/BSD-Spleen.txt`), turned into C by `tools/font/bdf_to_c.py`.
+- Sound files are read by stb_vorbis by Sean Barrett (MIT or public domain,
+  `licenses/stb_vorbis.txt`), in `src/audio/vendor/`.

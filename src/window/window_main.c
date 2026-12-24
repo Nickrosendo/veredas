@@ -45,6 +45,8 @@
 #include "platform.h"
 #include "rng.h"
 #include "sandbox.h"
+#include "sound_out.h"
+#include "sound_panel.h"
 #include "compare.h"
 #include "keyhelp.h"
 #include "playlog.h"
@@ -136,6 +138,11 @@ enum { UNTIL_NONE, UNTIL_POUNCE, UNTIL_GIANT, UNTIL_FIGHT, UNTIL_SEA_FIGHT,
 #define DEFAULT_WORLD_W 256
 #define DEFAULT_WORLD_H 144
 #endif
+/* How often the view's water is looked for, for the shore's sound, and in how
+ * many places across and down: enough to tell a pond from a coast. */
+#define WATER_LOOK_MS 250
+#define WATER_COLS 16
+#define WATER_ROWS 9
 #define NOTICE_FRAMES (2 * FRAMES_PER_SECOND)
 /* A notice (notices.h) stays longer, so there is time to press j. */
 #define RARE_NOTICE_FRAMES (10 * FRAMES_PER_SECOND)
@@ -226,6 +233,8 @@ static const char WINDOW_USAGE[] =
     "  --no-art          draw the animals from the skeleton, not their drawn frames\n"
     "  --fps             start with the frames a second on the top line, and how\n"
     "                    long each one's work took (the F3 key switches)\n"
+    "  --no-sound        play nothing and open no sound device\n"
+    "  --sound           with --frames, which is silent otherwise: play sound\n"
     "  --sandbox         start in Sandbox mode, with the tools (the m key switches)\n"
     "  --code TEXT       open this world code (or a link holding one) and replay\n"
     "                    it up to where it was copied, instead of a new world\n"
@@ -286,6 +295,8 @@ static const char WINDOW_KEYS[] =
     "      c copies the world's code (seed, settings and everything done to\n"
     "      it) to the clipboard, in either mode; o opens a code from the\n"
     "      clipboard and replays it up to where it was copied.\n"
+    "      p opens the volumes (music, effects), kept for the next time, and\n"
+    "      b turns all sound off or on; both only in a build with sounds.\n"
     "      F3 shows or hides the frames a second on the top line, on every\n"
     "      screen.\n"
     "mouse: wheel zooms, dragging moves, clicking a creature follows it,\n"
@@ -530,6 +541,15 @@ typedef struct {
      * a skip ends while split. was_skipping: a skip was running last frame. */
     bool compare_open;
     bool was_skipping;
+    /* Sound (sound_out.h): its box open or not, the row the arrow keys change,
+     * how many buttons were pressed, and the share of the view that is water,
+     * looked at again every WATER_LOOK_MS. */
+    SoundOut sound;
+    bool sound_open;
+    int sound_row;
+    uint32_t button_clicks;
+    float water_share;
+    uint64_t water_ms;
     Playlog playlog; /* counted always, written only with --playlog */
     FrameLog frame_log; /* off unless --frame-log */
     /* The panel's facts as last counted from the world (panel_now), and what
@@ -2696,6 +2716,67 @@ static void ask_key(App *a, int key)
     }
 }
 
+/* One volume a step up or down. */
+static void change_volume(App *a, int row, int by)
+{
+    SoundSettings s = a->sound.settings;
+    int *volume = row == SOUND_ROW_MUSIC ? &s.music : &s.effects;
+    int to = *volume + by;
+    if (to >= 0 && to <= SOUND_VOLUME_MAX) {
+        *volume = to;
+    }
+    s.muted = false; /* whoever turns a volume wants to hear it */
+    a->sound_row = row;
+    sound_out_set(&a->sound, s);
+}
+
+/* The sound's keys, on every screen: p its box, b off or on, and with the box
+ * open the arrows and Esc. False for a key that is not theirs; in a build
+ * with no sounds that is every key. */
+static bool sound_key(App *a, int key)
+{
+    if (!sound_out_any()) {
+        return false;
+    }
+    if (key == 'b' || key == 'B') {
+        SoundSettings s = a->sound.settings;
+        s.muted = !s.muted;
+        sound_out_set(&a->sound, s);
+        if (!a->sound_open) { /* the box shows it */
+            say(a, s.muted ? "sound off (b)" : "sound on (b)", NOTICE_FRAMES);
+        }
+    } else if (key == 'p' || key == 'P') {
+        a->sound_open = !a->sound_open;
+    } else if (!a->sound_open) {
+        return false;
+    } else if (key == KEY_ESCAPE) {
+        a->sound_open = false;
+    } else if (key == KEY_UP || key == KEY_DOWN) {
+        a->sound_row = (a->sound_row + 1) % SOUND_ROWS; /* two rows: the other */
+    } else if (key == KEY_LEFT || key == KEY_RIGHT) {
+        change_volume(a, a->sound_row, key == KEY_RIGHT ? 1 : -1);
+    } else {
+        return false;
+    }
+    a->redraw = true;
+    return true;
+}
+
+/* The box's buttons. */
+static bool sound_button(App *a, int key)
+{
+    if (key == UI_KEY_SOUND_CLOSE) {
+        a->sound_open = false;
+    } else if (key >= UI_KEY_SOUND_LESS_FIRST && key < UI_KEY_SOUND_LESS_FIRST + SOUND_ROWS) {
+        change_volume(a, key - UI_KEY_SOUND_LESS_FIRST, -1);
+    } else if (key >= UI_KEY_SOUND_MORE_FIRST && key < UI_KEY_SOUND_MORE_FIRST + SOUND_ROWS) {
+        change_volume(a, key - UI_KEY_SOUND_MORE_FIRST, 1);
+    } else {
+        return false;
+    }
+    return true;
+}
+
 static void handle_key(App *a, int key)
 {
     /* F3 first: it only shows or hides the counter, so it works on every
@@ -2708,6 +2789,11 @@ static void handle_key(App *a, int key)
     }
     if (a->asking) {
         ask_key(a, key);
+        return;
+    }
+    /* Before the prelude, which most keys end, and the menus, which take
+     * every key: sound has nothing to do with either. */
+    if (sound_key(a, key)) {
         return;
     }
     bool resume = !PLATFORM_IS_PAGE && (key == UI_KEY_CONTINUE || key == 'D');
@@ -2979,6 +3065,10 @@ static void press_button(App *a, int key)
     /* After the background test: a click on a box beside its buttons is a
      * click, but not on a button. */
     playlog_button(&a->playlog, key);
+    a->button_clicks++;
+    if (sound_button(a, key)) {
+        return;
+    }
     if (key == UI_KEY_WORLD_MENU) {
         a->world_menu_open = !a->world_menu_open;
         if (!PLATFORM_IS_PAGE && a->world_menu_open) {
@@ -3185,7 +3275,7 @@ static void draw_bottom(App *a)
         bar_world_menu_draw(&a->ui, &a->canvas, a->canvas.w - 2,
                             a->layout.help_y - 2, PLATFORM_IS_PAGE,
                             a->prelude.active && a->prelude.replay,
-                            a->save_available);
+                            a->save_available, sound_out_any());
     }
 }
 
@@ -4332,6 +4422,9 @@ static unsigned key_flags(const App *a)
     if (PLATFORM_IS_PAGE) {
         flags |= KEYHELP_PAGE;
     }
+    if (sound_out_any()) {
+        flags |= KEYHELP_SOUND;
+    }
     return flags;
 }
 
@@ -4539,6 +4632,24 @@ static void draw_ask(App *a)
     a->ask_shown = true;
 }
 
+/* The volumes' box, over everything but the question. */
+static void draw_sound(App *a)
+{
+    if (!a->sound_open) {
+        return;
+    }
+    const Layout *l = &a->layout;
+    const SoundSettings *s = &a->sound.settings;
+    SoundPanelState st = {
+        .volume = {[SOUND_ROW_MUSIC] = s->music, [SOUND_ROW_EFFECTS] = s->effects},
+        .most = SOUND_VOLUME_MAX,
+        .focus = a->sound_row,
+        .muted = s->muted,
+        .device = a->sound.open,
+    };
+    sound_panel_draw(&a->ui, &a->canvas, l->view_x, l->view_y, l->view_w, l->view_h, &st);
+}
+
 static void draw_frame(App *a, float fraction)
 {
     /* Every frame records its buttons afresh; ui_end makes them the ones a
@@ -4575,6 +4686,7 @@ static void draw_frame(App *a, float fraction)
         if (a->sandbox.before_start) {
             draw_sandbox(a);
         }
+        draw_sound(a);
         ui_tip(&a->ui, &a->canvas, platform_now_ms());
         ui_end(&a->ui);
         return;
@@ -4618,6 +4730,7 @@ static void draw_frame(App *a, float fraction)
     draw_title(a, followed);
     draw_panel(a, followed);
     draw_bottom(a);
+    draw_sound(a);
     draw_ask(a);
     ui_tip(&a->ui, &a->canvas, platform_now_ms());
     ui_end(&a->ui);
@@ -4641,6 +4754,56 @@ static void advance_weather_fx(App *a, uint64_t elapsed)
     if (a->weather_fx != was) {
         a->redraw = true;
     }
+}
+
+/* The share of the view's middle and sides that is water, looked for in
+ * WATER_COLS by WATER_ROWS places. */
+static float water_in_view(const App *a)
+{
+    int wet = 0;
+    for (int row = 0; row < WATER_ROWS; row++) {
+        for (int col = 0; col < WATER_COLS; col++) {
+            int sx = (2 * col + 1) * a->camera.view_w / (2 * WATER_COLS);
+            int sy = (2 * row + 1) * a->camera.view_h / (2 * WATER_ROWS);
+            wet += water_under(a, sx, sy); /* a bool counts as 0 or 1 */
+        }
+    }
+    return (float)wet / (float)(WATER_COLS * WATER_ROWS);
+}
+
+/* Tells the sound what this frame shows. It only reads: the screen's snapshot
+ * of the world, never the world itself, so with sound or without a world goes
+ * the same way. */
+static void sound_frame(App *a)
+{
+    if (!a->sound.open) {
+        return;
+    }
+    SoundFacts f = {.now_ms = a->last_ms, .clicks = a->button_clicks};
+    f.world = !a->prelude.active && !world_away(a) && !sandbox_skipping(&a->sandbox) &&
+              !world_top(a).over;
+    if (f.world) {
+        const Sim *s = screen_world(a);
+        if (a->last_ms - a->water_ms >= WATER_LOOK_MS) {
+            a->water_ms = a->last_ms;
+            a->water_share = water_in_view(a);
+        }
+        f.still = time_held(a);
+        f.zoom = a->camera.zoom;
+        f.level = a->camera.level;
+        f.speed = APP_SPEEDS[a->speed];
+        f.light = years_light(s->tick, s->set.ticks_per_day);
+        f.season = years_season_of(s->tick, s->set.ticks_per_year);
+        f.weather = a->weather_fx_kind;
+        f.weather_strength = a->weather_fx;
+        f.water = a->water_share;
+        f.notices = a->notices.total;
+        f.loss = a->death_card_up;
+    }
+    for (int k = 0; k < VFX_KINDS; k++) {
+        f.effects[k] = a->scene.vfx.plays[k];
+    }
+    sound_out_frame(&a->sound, &f);
 }
 
 static void advance_clocks(App *a)
@@ -5476,6 +5639,8 @@ static void app_frame(void *arg)
         }
     }
 
+    /* After the drawing, which starts the effects the short sounds follow. */
+    sound_frame(a);
     /* The open window's ticks come after its picture is shown: a tick
      * changes what many animals do, so the frame after it draws many new
      * pictures (about 20 ms on a big world), and a tick of its own took
@@ -5623,6 +5788,12 @@ static int app_leave(App *a)
             printf("hit %d %d %d %d %d\n", h->x, h->y, h->w, h->h, h->key);
         }
         print_watch(a);
+        /* What was heard, by kind (sounds.h). */
+        printf("sound %s", a->sound.open ? "on" : "off");
+        for (int k = 0; k < SOUND_KINDS; k++) {
+            printf(" %u", (unsigned)a->sound.heard[k]);
+        }
+        printf("\n");
     }
     if (a->opt->checksum) {
         printf("checksum 0x%016" PRIx64 "\n", sim_checksum(&a->sim));
@@ -5832,6 +6003,7 @@ int main(int argc, char **argv)
         return EXIT_USAGE;
 #endif
     }
+    sound_out_init(&app.sound);
     if (!platform_open("Veredas", window_w, window_h, err, sizeof(err))) {
         platform_error(err);
         return EXIT_FAILED;
@@ -5857,6 +6029,12 @@ int main(int argc, char **argv)
         }
     }
 
+    /* No device is no failure: the game is silent, and its box says why. The
+     * cast keeps the clock's low half: any number will do. */
+    if (!opt.no_sound && (opt.frames == 0 || opt.sound)) {
+        (void)sound_out_start(&app.sound, (uint32_t)time(NULL));
+    }
+
     platform_run(app_frame, &app, opt.frames > 0 ? 0 : FRAMES_PER_SECOND);
 
     /* A quit during the ancestors' years: the world comes back before it is
@@ -5866,6 +6044,7 @@ int main(int argc, char **argv)
     close_ask(&app); /* a window closed on the question about another world */
     int result = app_leave(&app);
     frame_log_close(&app.frame_log);
+    sound_out_stop(&app.sound);
     platform_close();
     canvas_free(&app.canvas);
     family_free(&app.families);

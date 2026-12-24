@@ -35,6 +35,12 @@ bool userdir_saves_folder(char *out, size_t size, UserdirSystem system,
                           const char *xdg_data_home, const char *home,
                           const char *appdata);
 
+/* A file of the program's own called name, in the folder that holds the saves
+ * folder (~/.local/share/veredas/sound.txt), as above. */
+bool userdir_data_file(char *out, size_t size, UserdirSystem system,
+                       const char *xdg_data_home, const char *home,
+                       const char *appdata, const char *name);
+
 /* A save's file in folder, named by the moment: world-2026-12-14-153012.save.
  * False when it does not fit in size. */
 bool userdir_save_name(char *out, size_t size, UserdirSystem system,
@@ -54,6 +60,10 @@ bool userdir_newest_save(char *out, size_t size, UserdirSystem system,
 /* The saves folder for this machine, as userdir_saves_folder gives it from
  * the real environment; it is not made. */
 bool userdir_saves_folder_here(char *out, size_t size);
+
+/* userdir_data_file for this machine; with make_folder, its folder is made too,
+ * for a file about to be written. */
+bool userdir_data_file_here(char *out, size_t size, const char *name, bool make_folder);
 
 /* All of the above for this machine and this moment: reads the environment,
  * makes the saves folder and names a new file in it. False with the reason

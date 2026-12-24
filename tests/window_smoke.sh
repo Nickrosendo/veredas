@@ -3,6 +3,8 @@
 # Usage: tests/window_smoke.sh build/test
 OUT=$1
 export SDL_VIDEODRIVER=dummy
+# And nothing the tests start may play through the speakers.
+export SDL_AUDIODRIVER=dummy
 # SDL's drivers keep some memory on purpose, for the life of the program; the
 # leak checker would report that as ours. Bad accesses are still caught.
 export ASAN_OPTIONS=detect_leaks=0
@@ -255,14 +257,24 @@ same_file "$TMP/f3off.ppm" "$TMP/nofps.ppm" ||
 
 # 8b. The keys of the debugging views taken away on 2026-12-20 (a the skeletons,
 # b the species lab, p its parts, and the lab's 1 to 6) do nothing: the same
-# world and the very same picture as a run without keys.
+# world and the very same picture as a run without keys. b and p are the sound's
+# since 2026-12-24, in a build that has sounds (a content pack); the public
+# build has none, and there they still do nothing.
+if "$OUT/veredas-window" --seed 3 --size 64x32 --frames 5 --keys p --hits |
+    grep -q ' 3200$'; then # the sound box's close button
+    HAVE_SOUND=1
+    freed_keys="aA123456"
+else
+    HAVE_SOUND=0
+    freed_keys="aAbBpP123456b"
+fi
 freed=$("$OUT/veredas-window" --seed 3 --size 64x32 --speed 30 --frames 500 \
-    --keys "aAbBpP123456b" --screenshot "$TMP/freed.ppm" --checksum) ||
+    --keys "$freed_keys" --screenshot "$TMP/freed.ppm" --checksum) ||
     fail "the run with the freed keys failed"
 [ -n "$freed" ] && [ "$freed" = "$window" ] ||
     fail "a freed key changed the world: '$freed' against '$window'"
 same_file "$TMP/freed.ppm" "$TMP/nofps.ppm" ||
-    fail "a freed key (a, b, p or 1 to 6) changed the picture"
+    fail "a freed key ($freed_keys) changed the picture"
 
 # 8c. The level keys only look too: > goes under the water, a picture of its
 # own and the same world; > then < comes back to the very picture of the
@@ -633,6 +645,57 @@ if [ -z "$RUN" ] && [ $HAVE_VEREDAS -eq 1 ]; then
     kill -0 $live 2>/dev/null || fail "one SIGTERM closed a window with a world to lose"
     kill -TERM $live 2>/dev/null
     wait $live || fail "the second SIGTERM did not close the window properly"
+fi
+
+# 18. Sound. It only listens: the same world with it as without, on SDL's
+# silent driver (dummy, which takes the samples in real time and plays
+# nothing) and with no driver to be had at all, when the game starts anyway.
+# A --frames run is silent unless --sound asks, and never touches the player's
+# own volumes; with --sound they are read and kept, here in a folder of the
+# test's. --hits prints "sound on" or "off" and how many of each kind started.
+sound_home=$TMP/sound
+heard() {
+    XDG_DATA_HOME=$sound_home APPDATA=$sound_home "$OUT/veredas-window" --seed 3 \
+        --size 64x32 --speed 30 --frames 500 --zoom close --checksum --hits "$@"
+}
+quiet=$(heard) || fail "the run without sound failed"
+echo "$quiet" | grep -q '^sound off 0 0' || fail "a --frames run played sound unasked"
+loud=$(SDL_AUDIODRIVER=dummy heard --sound) || fail "the run with sound failed"
+none=$(SDL_AUDIODRIVER=no-such-driver heard --sound) ||
+    fail "without a sound device the window did not start"
+echo "$none" | grep -q '^sound off' || fail "a sound device that is not there opened"
+for run in "$loud" "$none"; do
+    [ "$(echo "$run" | grep '^checksum')" = "$(echo "$quiet" | grep '^checksum')" ] ||
+        fail "sound changed the world"
+done
+[ "$(echo "$quiet" | grep '^checksum')" = "$window" ] ||
+    fail "the sound test's world is not the one without a window"
+volumes=$sound_home/veredas/sound.txt
+if [ $HAVE_SOUND -eq 1 ]; then
+    # The music, the wind and some animal were heard.
+    echo "$loud" | grep -q '^sound on 1 1 .*[1-9]' || fail "nothing was heard: $loud"
+    [ ! -e "$volumes" ] || fail "volumes were written with nothing changed"
+    heard --keys "b" >/dev/null && [ ! -e "$volumes" ] ||
+        fail "a silent run wrote the player's volumes"
+    # b turns it off, and the next sitting starts so.
+    SDL_AUDIODRIVER=dummy heard --sound --keys "b" >/dev/null
+    grep -q '^muted 1$' "$volumes" || fail "b was not remembered"
+    SDL_AUDIODRIVER=dummy heard --sound --keys "b" >/dev/null
+    grep -q '^muted 0$' "$volumes" || fail "the remembered b was not read back"
+    # p opens the box: less, more, on or off, close.
+    [ "$(heard --keys p | grep -c '^hit .* \(98\|3200\|321[01]\|322[01]\)$')" = 6 ] ||
+        fail "the sound box lacks a button"
+    heard --keys "p$(printf '\033')" | grep -q ' 3200$' && fail "Esc did not close the sound box"
+    [ "$(heard --keys "pbp" | grep '^checksum')" = "$window" ] ||
+        fail "the sound keys changed the world"
+else
+    echo "$loud" | grep -q '^sound off' || fail "a build without sounds opened a device"
+    [ ! -e "$volumes" ] || fail "a build without sounds wrote volumes"
+fi
+"$OUT/veredas-window" --help | grep -q -- '--no-sound' || fail "--help lacks --no-sound"
+if [ $HAVE_VEREDAS -eq 1 ]; then
+    "$OUT/veredas" --no-sound >/dev/null 2>&1
+    [ $? -eq 2 ] || fail "veredas accepted --no-sound"
 fi
 
 [ $failed -eq 0 ] && echo "window_smoke: all passed"

@@ -3,7 +3,7 @@ CC = gcc
 # can include a header from another by its bare name.
 CFLAGS = -std=c11 -D_POSIX_C_SOURCE=200809L \
 				 -Wall -Wextra -Wpedantic -Wshadow -Wconversion \
-				 -Isrc -Isrc/gfx -Isrc/window
+				 -Isrc -Isrc/gfx -Isrc/audio -Isrc/window
 
 LDLIBS = -lm
 
@@ -82,7 +82,9 @@ RELEASE_OUT = build/release
 ifdef CONTENT
 OUT := $(OUT)-content
 RELEASE_OUT = build/release-content
-CFLAGS += -I$(CONTENT)/include
+# -Wa hands the assembler its own -I: where the pack's .incbin lines, which
+# paste a sound file into the program as it is, look for their files.
+CFLAGS += -I$(CONTENT)/include -Wa,-I$(CONTENT)
 endif
 
 # The test build is the debug build with every warning turned into an error.
@@ -93,10 +95,12 @@ endif
 # The code comes in groups, by what it may depend on.
 # TERM: the terminal program's own files. CORE: everything shared by both
 # programs (it never touches the terminal or SDL). GFX: pure drawing into a
-# block of pixels. WIN: the window program's own files.
+# block of pixels. AUDIO: mixing and choosing sounds, which never touches SDL
+# either. WIN: the window program's own files.
 TERM_SRC = src/main.c src/term.c src/render.c src/cells_term.c
 CORE_SRC = $(filter-out $(TERM_SRC), $(wildcard src/*.c))
 GFX_SRC = $(wildcard src/gfx/*.c)
+AUDIO_SRC = $(wildcard src/audio/*.c)
 WIN_SRC = $(wildcard src/window/*.c)
 
 CORE_OBJ = $(CORE_SRC:src/%.c=$(OUT)/%.o)
@@ -108,14 +112,15 @@ CORE_OBJ := $(filter-out $(OUT)/content_none.o, $(CORE_OBJ)) \
 endif
 TERM_OBJ = $(TERM_SRC:src/%.c=$(OUT)/%.o)
 GFX_OBJ = $(GFX_SRC:src/%.c=$(OUT)/%.o)
+AUDIO_OBJ = $(AUDIO_SRC:src/%.c=$(OUT)/%.o)
 WIN_OBJ = $(WIN_SRC:src/%.c=$(OUT)/%.o)
 OBJ = $(CORE_OBJ) $(TERM_OBJ)
 # What a test program links against: everything except main.o. Windows has no
 # terminal files, so panel.c's drawing calls link to the window's version.
-LIB_OBJ = $(filter-out $(OUT)/main.o, $(OBJ)) $(GFX_OBJ)
+LIB_OBJ = $(filter-out $(OUT)/main.o, $(OBJ)) $(GFX_OBJ) $(AUDIO_OBJ)
 TEST_SRC = $(wildcard tests/test_*.c)
 ifeq ($(PLATFORM), windows)
-LIB_OBJ = $(CORE_OBJ) $(GFX_OBJ) $(OUT)/window/cells_canvas.o
+LIB_OBJ = $(CORE_OBJ) $(GFX_OBJ) $(AUDIO_OBJ) $(OUT)/window/cells_canvas.o
 # It checks the characters the terminal program sends, which Windows lacks.
 TEST_SRC := $(filter-out tests/test_render.c, $(TEST_SRC))
 endif
@@ -131,7 +136,7 @@ TEST_SUPPORT_OBJ = $(OUT)/tests/brain_script.o
 # these see SDL: cells_canvas.c draws into a block of pixels and nothing more.
 WTEST_SRC = $(wildcard tests/wtest_*.c)
 WTEST_BIN = $(WTEST_SRC:tests/%.c=$(OUT)/tests/%$(EXE))
-WTEST_OBJ = $(CORE_OBJ) $(GFX_OBJ) $(OUT)/window/cells_canvas.o
+WTEST_OBJ = $(CORE_OBJ) $(GFX_OBJ) $(AUDIO_OBJ) $(OUT)/window/cells_canvas.o
 
 ifeq ($(PLATFORM), windows)
 all: $(OUT)/veredas-window$(EXE)
@@ -158,7 +163,7 @@ endif
 
 window: $(OUT)/veredas-window$(EXE)
 
-$(OUT)/veredas-window$(EXE): $(CORE_OBJ) $(GFX_OBJ) $(WIN_OBJ)
+$(OUT)/veredas-window$(EXE): $(CORE_OBJ) $(GFX_OBJ) $(AUDIO_OBJ) $(WIN_OBJ)
 	$(CC) $(CFLAGS) $(WINDOW_LDFLAGS) $^ -o $@ $(SDL_LIBS) $(LDLIBS)
 
 # The browser page: emcc turns the same objects into WebAssembly. Its memory is
@@ -170,9 +175,9 @@ web:
 
 WEB_LDFLAGS = -sALLOW_MEMORY_GROWTH=0 -sINITIAL_MEMORY=128MB -sSTACK_SIZE=1MB
 
-build/web/index.html: $(CORE_OBJ) $(GFX_OBJ) $(WIN_OBJ) web/shell.html
+build/web/index.html: $(CORE_OBJ) $(GFX_OBJ) $(AUDIO_OBJ) $(WIN_OBJ) web/shell.html
 	@mkdir -p build/web
-	$(CC) $(CFLAGS) $(WEB_LDFLAGS) $(CORE_OBJ) $(GFX_OBJ) $(WIN_OBJ) \
+	$(CC) $(CFLAGS) $(WEB_LDFLAGS) $(CORE_OBJ) $(GFX_OBJ) $(AUDIO_OBJ) $(WIN_OBJ) \
 		--shell-file web/shell.html -o $@ $(SDL_LIBS) $(LDLIBS)
 
 # Only this one file sees SDL's headers.
@@ -201,6 +206,9 @@ $(OUT)/content/%.o: $(CONTENT)/src/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
+# .incbin pastes files the compiler never sees, so -MMD does not list them.
+$(OUT)/content/content_sounds.o: $(wildcard $(CONTENT)/audio/*.ogg)
+
 $(OUT)/tests/brain_script.o: tests/brain_script.c | $(OUT)/tests
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
@@ -216,7 +224,7 @@ $(TEST_BIN) $(SLOW_BIN): $(OUT)/tests/%$(EXE): tests/%.c $(LIB_OBJ) $(TEST_SUPPO
 	$(CC) $(CFLAGS) -MMD -MP $< $(LIB_OBJ) $(TEST_SUPPORT_OBJ) \
 		-o $@ $(LDLIBS)
 
--include $(OBJ:.o=.d) $(GFX_OBJ:.o=.d) $(WIN_OBJ:.o=.d) $(TEST_BIN:$(EXE)=.d) $(WTEST_BIN:$(EXE)=.d) $(SLOW_BIN:$(EXE)=.d) \
+-include $(OBJ:.o=.d) $(GFX_OBJ:.o=.d) $(AUDIO_OBJ:.o=.d) $(WIN_OBJ:.o=.d) $(TEST_BIN:$(EXE)=.d) $(WTEST_BIN:$(EXE)=.d) $(SLOW_BIN:$(EXE)=.d) \
 	$(TEST_SUPPORT_OBJ:.o=.d)
 
 $(OUT)/tests:

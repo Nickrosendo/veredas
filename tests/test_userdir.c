@@ -65,6 +65,27 @@ static void test_windows_folder(void)
     CHECK(text_is(out, ""));
 }
 
+/* A file of the program's own, beside the saves folder. */
+static void test_data_file(void)
+{
+    char out[256];
+    CHECK(userdir_data_file(out, sizeof(out), USERDIR_UNIX, "/x/data", "/home/ana",
+                            NULL, "sound.txt"));
+    CHECK(text_is(out, "/x/data/veredas/sound.txt"));
+    CHECK(userdir_data_file(out, sizeof(out), USERDIR_UNIX, NULL, "/home/ana", NULL,
+                            "sound.txt"));
+    CHECK(text_is(out, "/home/ana/.local/share/veredas/sound.txt"));
+    CHECK(userdir_data_file(out, sizeof(out), USERDIR_WINDOWS, NULL, NULL, "C:\\r",
+                            "sound.txt"));
+    CHECK(text_is(out, "C:\\r\\veredas\\sound.txt"));
+    CHECK(!userdir_data_file(out, sizeof(out), USERDIR_UNIX, NULL, NULL, NULL,
+                             "sound.txt"));
+    CHECK(text_is(out, ""));
+    CHECK(!userdir_data_file(out, 30, USERDIR_UNIX, NULL, "/home/ana", NULL,
+                             "sound.txt"));
+    CHECK(text_is(out, ""));
+}
+
 /* A folder that does not fit is refused, never cut into another folder. */
 static void test_too_long(void)
 {
@@ -174,6 +195,7 @@ int main(void)
 {
     test_unix_folder();
     test_windows_folder();
+    test_data_file();
     test_too_long();
     test_save_name();
     test_make_folder();

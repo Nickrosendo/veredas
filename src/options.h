@@ -58,6 +58,9 @@ typedef struct {
     bool paused;             /* --paused: start as if space were pressed */
     bool no_art;             /* --no-art: draw animals from the skeleton */
     bool fps;                /* --fps: the frames a second on the top line (fps.h) */
+    /* --sound: play sound in a --frames run too, which is otherwise silent, so
+     * tests can (with SDL's silent driver). --no-sound: open no sound device. */
+    bool sound, no_sound;
     bool sandbox;            /* --sandbox: the window starts in Sandbox mode (m) */
     /* --code: a world code, or a link holding one, that the window opens at
      * the start instead of a new world. Points into argv. */
