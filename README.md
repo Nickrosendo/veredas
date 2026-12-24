@@ -83,6 +83,9 @@ until a grown hunter is mid-leap or a giant is announced, follows it and stops
 there; a `--frames` run's clock moves a fixed thirtieth of a second a frame, so
 the same command always draws the same picture. `--checksum` prints a fingerprint
 of the world on leaving, the same one the terminal program gives for that world.
+`--earned` prints a line as each achievement is earned (`src/achieve.h`), such as
+`earned NEW_ARRIVAL (New Arrival)`: the engine only notices them, and tells a
+content pack that asks.
 
 Both programs start at 2 ticks a second, slow enough to watch one animal; `+`
 speeds up through 5, 10, 15, 30, 60 and 120, and `--speed` starts at any of them.
