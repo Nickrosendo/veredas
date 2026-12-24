@@ -10,6 +10,8 @@
 
 #include "art.h"
 #include "content.h"
+#include "mixer.h"
+#include "sounds.h"
 #include "species.h"
 
 static void test_what_this_build_has(void)
@@ -32,6 +34,36 @@ static void test_which_worlds_open(void)
     CHECK(content_has(""));                     /* needs none: opens anywhere */
     CHECK(content_has(content_get()->name));    /* needs this build's own pack */
     CHECK(!content_has("no-such-pack"));
+}
+
+/* A pack's sounds: every kind the engine asks for, and every one of them a
+ * recording the mixer can play. The public build has none. */
+static void test_sounds(void)
+{
+    const Content *pack = content_get();
+    CHECK((pack->sounds == NULL) == (pack->sound_count == 0));
+    if (pack->name[0] == '\0') {
+        CHECK(pack->sounds == NULL);
+    }
+    bool have[SOUND_KINDS] = {false};
+    static Mixer mixer;
+    mixer_init(&mixer);
+    for (int i = 0; i < pack->sound_count; i++) {
+        const SoundFile *f = &pack->sounds[i];
+        CHECK(f->kind >= 0 && f->kind < SOUND_KINDS);
+        CHECK(f->end > f->start);
+        have[f->kind] = true;
+        int size = (int)(f->end - f->start);
+        if (f->kind >= SOUND_SHORT_FIRST) {
+            CHECK(mixer_add_clip(&mixer, f->start, size) >= 0);
+        } else {
+            CHECK(mixer_stream_open(&mixer, 0, f->start, size, false, MIXER_MUSIC));
+        }
+    }
+    mixer_free(&mixer);
+    for (int k = 0; pack->sound_count > 0 && k < SOUND_KINDS; k++) {
+        CHECK(have[k]);
+    }
 }
 
 /* art_set_in on a made-up table, so it needs no pack to test. */
@@ -68,6 +100,7 @@ int main(void)
 {
     test_what_this_build_has();
     test_which_worlds_open();
+    test_sounds();
     test_lookup_in_a_table();
     test_pack_frames_come_first();
     TEST_SUMMARY();

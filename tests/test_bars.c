@@ -166,7 +166,7 @@ static void test_world_menu(void)
     Canvas c;
     CHECK(canvas_init(&c, 400, 300));
     ui_begin(&u);
-    bar_world_menu_draw(&u, &c, 390, 290, false, false, true);
+    bar_world_menu_draw(&u, &c, 390, 290, false, false, true, false);
     ui_end(&u);
     CHECK(bar_has_key('r') && bar_has_key('c') && bar_has_key('o') &&
           bar_has_key(UI_KEY_CONTINUE) && bar_has_key('s') && bar_has_key('q') &&
@@ -184,19 +184,33 @@ static void test_world_menu(void)
         }
     }
     ui_begin(&u);
-    bar_world_menu_draw(&u, &c, 390, 290, true, false, true);
+    bar_world_menu_draw(&u, &c, 390, 290, true, false, true, false);
     ui_end(&u);
     CHECK(bar_has_key('r') && bar_has_key('c') && bar_has_key('o') &&
           bar_has_key(UI_KEY_FAVOURITES)); /* no file in it: a page has it too */
     CHECK(!bar_has_key('s') && !bar_has_key('q') && !bar_has_key(UI_KEY_CONTINUE));
     ui_begin(&u);
-    bar_world_menu_draw(&u, &c, 390, 290, false, true, true);
+    bar_world_menu_draw(&u, &c, 390, 290, false, true, true, false);
     ui_end(&u);
     CHECK(!bar_has_key(UI_KEY_CONTINUE) && bar_has_key('q'));
+    CHECK(!bar_has_key(UI_KEY_SOUND)); /* a build without sounds */
+    /* With sounds, one row more: volumes, in a page too. */
+    ui_begin(&u);
+    bar_world_menu_draw(&u, &c, 390, 290, false, false, true, true);
+    ui_end(&u);
+    CHECK(bar_has_key(UI_KEY_SOUND) && bar_has_key('q') && bar_has_key(UI_KEY_CONTINUE));
+    CHECK(u.n_shown == 9);
+    for (int i = 0; i < u.n_shown; i++) {
+        CHECK(u.shown[i].y + u.shown[i].h <= 290);
+    }
+    ui_begin(&u);
+    bar_world_menu_draw(&u, &c, 390, 290, true, false, true, true);
+    ui_end(&u);
+    CHECK(bar_has_key(UI_KEY_SOUND) && !bar_has_key('q'));
     /* The menu starts at the top of the smallest window. Continue fits. */
     ui_begin(&u);
     bar_world_menu_draw(&u, &c, SCENE_MIN_W - 2, SCENE_MIN_H - UI_BAR_H - 2,
-                        false, false, false);
+                        false, false, false, false);
     ui_end(&u);
     CHECK(u.shown[0].key == UI_KEY_BLOCK);
     CHECK(u.shown[0].y == 0 && u.shown[0].x >= 0);

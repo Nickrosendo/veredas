@@ -30,7 +30,7 @@ static bool lists_key(const char **lines, int n, const char *key)
  * KEYHELP_WIDTH. */
 static void test_every_list_fits(void)
 {
-    for (unsigned flags = 0; flags < 8; flags++) {
+    for (unsigned flags = 0; flags < 16; flags++) {
         for (int column = 0; column < 2; column++) {
             const char *lines[KEYHELP_MAX_LINES + 1];
             int n = keyhelp_column(flags, column, lines, KEYHELP_MAX_LINES + 1);
@@ -59,6 +59,16 @@ static void test_desktop_lists_every_key(void)
     }
 }
 
+/* The sound keys only in a build that has sounds. */
+static void test_sound_keys(void)
+{
+    const char *all[2 * KEYHELP_MAX_LINES];
+    int n = both(KEYHELP_SOUND, all, 2 * KEYHELP_MAX_LINES);
+    CHECK(lists_key(all, n, "p  b"));
+    n = both(0, all, 2 * KEYHELP_MAX_LINES);
+    CHECK(!lists_key(all, n, "p  b"));
+}
+
 /* The demo lists only the tools it has, and a page neither saves nor quits. */
 static void test_demo_and_page_leave_out(void)
 {
@@ -80,6 +90,7 @@ int main(void)
 {
     test_every_list_fits();
     test_desktop_lists_every_key();
+    test_sound_keys();
     test_demo_and_page_leave_out();
     TEST_SUMMARY();
 }

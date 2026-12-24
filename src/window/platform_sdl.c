@@ -24,6 +24,9 @@ static SDL_Renderer *renderer;
 static SDL_Texture *texture;
 static int texture_w, texture_h;
 static bool stop_requested;
+static SDL_AudioDeviceID audio; /* 0: none open */
+static void (*audio_fill)(void *arg, int16_t *out, int frames);
+static void *audio_arg;
 
 bool platform_open(const char *title, int w, int h, char *err, size_t errlen)
 {
@@ -48,6 +51,7 @@ bool platform_open(const char *title, int w, int h, char *err, size_t errlen)
 
 void platform_close(void)
 {
+    platform_audio_close();
     /* Each SDL_Destroy refuses NULL with an error, so check first. */
     if (texture != NULL) {
         SDL_DestroyTexture(texture);
@@ -193,6 +197,63 @@ uint64_t platform_now_us(void)
     uint64_t count = SDL_GetPerformanceCounter();
     uint64_t counter_hz = SDL_GetPerformanceFrequency();
     return count / counter_hz * 1000000u + count % counter_hz * 1000000u / counter_hz;
+}
+
+/* SDL counts bytes: a frame is two samples of two bytes. */
+static void SDLCALL audio_callback(void *arg, Uint8 *stream, int bytes)
+{
+    (void)arg;
+    /* SDL hands the buffer over as bytes, aligned for the samples it asked
+     * for; going through void * says the change of type is meant. */
+    audio_fill(audio_arg, (int16_t *)(void *)stream, bytes / 4);
+}
+
+bool platform_audio_open(int rate, void (*fill)(void *arg, int16_t *out, int frames),
+                         void *arg)
+{
+    platform_audio_close();
+    /* Apart from SDL_Init in platform_open: a computer with no sound must
+     * still get its window. */
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
+        return false;
+    }
+    audio_fill = fill;
+    audio_arg = arg;
+    /* 1024 frames is a fortieth of a second between a bite and its sound. The
+     * 0 at the end lets SDL change nothing: a device of another rate is its
+     * business to convert for. */
+    SDL_AudioSpec want = {.freq = rate, .format = AUDIO_S16SYS, .channels = 2,
+                          .samples = 1024, .callback = audio_callback};
+    audio = SDL_OpenAudioDevice(NULL, 0, &want, NULL, 0);
+    if (audio == 0) {
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);
+        return false;
+    }
+    SDL_PauseAudioDevice(audio, 0); /* devices open paused */
+    return true;
+}
+
+void platform_audio_lock(void)
+{
+    if (audio != 0) {
+        SDL_LockAudioDevice(audio);
+    }
+}
+
+void platform_audio_unlock(void)
+{
+    if (audio != 0) {
+        SDL_UnlockAudioDevice(audio);
+    }
+}
+
+void platform_audio_close(void)
+{
+    if (audio != 0) {
+        SDL_CloseAudioDevice(audio);
+        audio = 0;
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    }
 }
 
 int platform_cpu_cores(void)

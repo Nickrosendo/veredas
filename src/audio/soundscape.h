@@ -1,0 +1,86 @@
+/*
+ * soundscape: decides what should be heard, from what the screen shows. The
+ * window tells it a few facts each frame; it answers how loud each ambience
+ * should be, which short sounds start now, and when the next piece of music
+ * does. Only rules: it plays nothing, reads no clock of its own and never sees
+ * the simulation, so sound cannot change a world, and a test can walk it
+ * through an hour in a moment.
+ */
+#ifndef VEREDAS_SOUNDSCAPE_H
+#define VEREDAS_SOUNDSCAPE_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "sounds.h"
+#include "vfx.h" /* VFX_KINDS: the drawn effects bring the short sounds */
+
+/* The quiet between two pieces of music, at least and at most, and the wait
+ * before the first. */
+#define MUSIC_GAP_MIN_MS 60000u
+#define MUSIC_GAP_MAX_MS 120000u
+#define MUSIC_FIRST_MS 4000u
+/* The most pieces a pack's music is chosen from. */
+enum { MUSIC_PIECES_MAX = 16 };
+/* The most short sounds started in one frame. */
+enum { SOUND_CUES_MAX = 8 };
+
+/* What the window shows at a frame. */
+typedef struct {
+    uint64_t now_ms;      /* the window's clock */
+    bool world;           /* a living world is on screen: not its ancestors, not
+                           * a skip ahead, not one that has died out */
+    bool still;           /* paused, or waiting on a question */
+    int zoom;             /* a CAMERA_ value */
+    int level;            /* a LEVEL_ value */
+    int speed;            /* ticks a second */
+    float light;          /* years_light: 1 at noon, 0 at midnight */
+    int season;           /* a SEASON_ value */
+    int weather;          /* a WEATHER_ value, and how strongly it is drawn */
+    float weather_strength;
+    float water;          /* the share of the view that is water, 0 to 1 */
+    uint32_t effects[VFX_KINDS]; /* Vfx.plays: drawn effects started so far */
+    uint32_t notices;     /* Notices.total */
+    bool loss;            /* the followed animal's death card is up */
+    uint32_t clicks;      /* buttons pressed so far */
+    int pieces;           /* pieces of music there are */
+    bool music_on;        /* one is playing */
+} SoundFacts;
+
+typedef struct {
+    int kind; /* a SOUND_ value */
+    float gain;
+} SoundCue;
+
+typedef struct {
+    float ambience[SOUND_AMBIENCES]; /* by kind - SOUND_AMBIENCE_FIRST */
+    SoundCue cues[SOUND_CUES_MAX];
+    int cue_count;
+    int music; /* the piece to start now, or -1 */
+} SoundOrders;
+
+typedef struct {
+    bool started;
+    /* The counts at the last frame: what has been added since is new. */
+    uint32_t effects[VFX_KINDS];
+    uint32_t notices, clicks;
+    bool loss;
+    uint64_t heard_ms[SOUND_KINDS]; /* when each kind last started, plus 1; 0 never */
+    /* The music: the order of this round, how far it has got, the last piece
+     * played, and when the next may start. */
+    int order[MUSIC_PIECES_MAX];
+    int pieces, at, last;
+    bool was_on;
+    uint64_t next_ms;
+    uint32_t random; /* its own numbers: the world's are never drawn from */
+} Soundscape;
+
+/* seed makes the music's order and gaps: any number, another each sitting. */
+void soundscape_init(Soundscape *s, uint32_t seed);
+void soundscape_step(Soundscape *s, const SoundFacts *f, SoundOrders *out);
+/* How much of an animal's sound reaches the view, 0 to 1: less further out and
+ * at higher speeds, where hundreds of animals would only be noise; none from
+ * Far on, nor at 60 ticks a second. */
+float soundscape_reach(int zoom, int speed);
+
+#endif

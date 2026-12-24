@@ -86,6 +86,15 @@ enum {
     UI_KEY_FAV_OPEN_FIRST = 3120,
     UI_KEY_FAV_REMOVE_FIRST = 3130
 };
+/* The sound box (sound_panel.h). Its less and more are the row (SOUND_ROW_)
+ * added to a FIRST value. */
+enum {
+    UI_KEY_SOUND_CLOSE = 3200,
+    UI_KEY_SOUND_LESS_FIRST = 3210,
+    UI_KEY_SOUND_MORE_FIRST = 3220
+};
+/* And the keyboard's: the box, and sound on or off. */
+enum { UI_KEY_SOUND = 'p', UI_KEY_MUTE = 'b' };
 /* The keyboard's: the panel, a favourite animal, a favourite family. */
 enum { UI_KEY_FAVOURITES = 'i', UI_KEY_STAR_ANIMAL = 't', UI_KEY_STAR_FAMILY = 'z' };
 

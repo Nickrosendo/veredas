@@ -66,6 +66,21 @@ void platform_stop(void);
 /* Puts an EV_QUIT in the queue, exactly what the window's X button does. */
 void platform_post_quit(void);
 
+/*
+ * The sound device: rate frames a second, each a 16-bit sample for the left
+ * and one for the right. fill(arg, out, frames) is called on a thread of the
+ * device's own whenever it wants more, and writes 2 * frames samples. False
+ * when there is no device or it will not open. Whatever fill reads may be
+ * changed only between platform_audio_lock and platform_audio_unlock, which
+ * keep fill waiting; both do nothing with no device open.
+ */
+bool platform_audio_open(int rate, void (*fill)(void *arg, int16_t *out, int frames),
+                         void *arg);
+void platform_audio_lock(void);
+void platform_audio_unlock(void);
+/* Stops the calls to fill for good; none is under way when this returns. */
+void platform_audio_close(void);
+
 /* How many logical cores the computer has (a core running two threads counts
  * twice), for the playlog's machine line; at least 1. */
 int platform_cpu_cores(void);

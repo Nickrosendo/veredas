@@ -132,6 +132,8 @@ enum {
     OPT_PAUSED,
     OPT_NO_ART,
     OPT_FPS,
+    OPT_SOUND,
+    OPT_NO_SOUND,
     OPT_SANDBOX,
     OPT_CODE,
     OPT_PLAYLOG,
@@ -168,6 +170,8 @@ static const struct option LONG_OPTIONS[] = {
     {"paused", no_argument, NULL, OPT_PAUSED},
     {"no-art", no_argument, NULL, OPT_NO_ART},
     {"fps", no_argument, NULL, OPT_FPS},
+    {"sound", no_argument, NULL, OPT_SOUND},
+    {"no-sound", no_argument, NULL, OPT_NO_SOUND},
     {"sandbox", no_argument, NULL, OPT_SANDBOX},
     {"code", required_argument, NULL, OPT_CODE},
     {"playlog", required_argument, NULL, OPT_PLAYLOG},
@@ -210,6 +214,12 @@ static bool take_value(int opt, const char *value, Options *o, char *err,
         return true;
     case OPT_FPS:
         o->fps = true;
+        return true;
+    case OPT_SOUND:
+        o->sound = true;
+        return true;
+    case OPT_NO_SOUND:
+        o->no_sound = true;
         return true;
     case OPT_SANDBOX:
         o->sandbox = true;

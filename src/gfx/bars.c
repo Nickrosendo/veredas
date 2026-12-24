@@ -259,19 +259,25 @@ void bar_continue_draw(Ui *u, Canvas *c, int x, int y, int w,
 }
 
 void bar_world_menu_draw(Ui *u, Canvas *c, int right_x, int bottom_y, bool page,
-                         bool replay, bool save_available)
+                         bool replay, bool save_available, bool has_sound)
 {
-    /* A struct array initialised in place; page has the first four only. */
     UiButton rows[] = {
         {-1, "new world", "a new world, asks first (r)", 'r', false, false, false},
         {-1, "copy code", "copy this world's code (c)", 'c', false, false, false},
         {-1, "open code", "open a world's code, asks first (o)", 'o', false, false, false},
         {-1, "favourites", "favourite animals and families (i)", UI_KEY_FAVOURITES,
          false, false, false},
+        {-1, "sound", "volumes, sound on or off (p)", UI_KEY_SOUND, false, false, false},
         {-1, "save", "save (s)", 's', false, false, false},
         {-1, "quit", "quit (q)", 'q', false, false, false},
     };
-    int n = page ? 4 : 6;
+    int n = 0;
+    for (int i = 0; i < (int)(sizeof(rows) / sizeof(rows[0])); i++) {
+        bool file = rows[i].key == 's' || rows[i].key == 'q';
+        if (!(page && file) && (has_sound || rows[i].key != UI_KEY_SOUND)) {
+            rows[n++] = rows[i]; /* moved up over the rows left out */
+        }
+    }
     bool show_continue = !page && !replay;
     UiButton resume = continue_button(right_x - 8, save_available);
     int widest = 0;
