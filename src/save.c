@@ -8,17 +8,11 @@
 #include <stdlib.h> /* realloc, free */
 #include <string.h> /* memcpy, memcmp, memset, strlen, strnlen, strerror */
 
-#ifdef _WIN32
-/* Asks the huge windows.h for its core only. Must come before the include:
- * a header is pasted text, and this changes what the text says. */
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h> /* MoveFileExA */
-#endif
-
 #include "climate.h" /* REGION_NONE, REGION_COUNT */
 #include "content.h" /* CONTENT_NAME_MAX, content_has */
 #include "fight.h"   /* GRIP_ values */
-#include "grudge.h" /* GRUDGE_, CHARGE_ and DRIVEN_ values */
+#include "files.h"   /* files_open, files_replace */
+#include "grudge.h"  /* GRUDGE_, CHARGE_ and DRIVEN_ values */
 #include "options.h" /* OPTIONS_MAX_SIDE */
 #include "route.h"   /* ROUTE_WALL_RIGHT */
 
@@ -661,27 +655,6 @@ static void put_everything(Writer *w, const Sim *s)
     put_actions(w, &s->follows);
 }
 
-/*
- * Moves the finished file over the old save, as one step. Standard C leaves
- * open what rename does when the new name is taken: Linux replaces the old
- * file, and Windows refuses. So Windows gets its own call; only one of these
- * two bodies is compiled.
- */
-static bool replace_file(const char *from, const char *to)
-{
-#ifdef _WIN32
-    if (MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING)) {
-        return true;
-    }
-    /* Windows calls report through GetLastError, and leave errno alone. The
-     * caller prints errno, so it needs a meaningful value. */
-    errno = EACCES;
-    return false;
-#else
-    return rename(from, to) == 0;
-#endif
-}
-
 bool save_write(const Sim *s, const char *path, char *err, size_t errlen)
 {
     /* The file is built under another name and renamed when complete. On
@@ -698,7 +671,7 @@ bool save_write(const Sim *s, const char *path, char *err, size_t errlen)
     /* "wb": the b means bytes as they are. It changes nothing on Linux,
      * and on Windows stops newlines being translated. */
     /* Named fields: a list by position would now put true into buf. */
-    Writer w = {.f = fopen(tmp, "wb"), .ok = true};
+    Writer w = {.f = files_open(tmp, "wb"), .ok = true};
     if (w.f == NULL) {
         snprintf(err, errlen, "cannot write %s: %s", tmp, strerror(errno));
         return false;
@@ -711,12 +684,12 @@ bool save_write(const Sim *s, const char *path, char *err, size_t errlen)
     }
     if (!w.ok) {
         snprintf(err, errlen, "cannot write %s: %s", tmp, strerror(errno));
-        remove(tmp);
+        files_remove(tmp);
         return false;
     }
-    if (!replace_file(tmp, path)) {
+    if (!files_replace(tmp, path)) {
         snprintf(err, errlen, "cannot write %s: %s", path, strerror(errno));
-        remove(tmp);
+        files_remove(tmp);
         return false;
     }
     return true;
@@ -1582,7 +1555,7 @@ static bool read_world(Reader *r, Sim *s, const char *name, char *err,
 bool save_read(Sim *s, const char *path, char *err, size_t errlen)
 {
     *s = (Sim){0};
-    Reader r = {.f = fopen(path, "rb")};
+    Reader r = {.f = files_open(path, "rb")};
     if (r.f == NULL) {
         snprintf(err, errlen, "cannot open %s: %s", path, strerror(errno));
         return false;

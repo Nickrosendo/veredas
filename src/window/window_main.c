@@ -22,6 +22,7 @@
 #include "cells.h"
 #include "cells_canvas.h"
 #include "family.h"
+#include "files.h" /* files_args, files_open */
 #include "fps.h"
 #include "frame_log.h"
 #include "font.h"
@@ -5854,7 +5855,9 @@ static int app_leave(App *a)
     return result;
 }
 
-int main(int argc, char **argv)
+/* The whole program, with its arguments as UTF-8. Apart from main so that the
+ * tests can start it with arguments of their own (tests/window_rig.h). */
+static int window_program(int argc, char **argv)
 {
     /* static, like app below: in a browser page main never finishes and its
      * stack is reused, while frames keep reading the options through app.opt.
@@ -6073,7 +6076,7 @@ int main(int argc, char **argv)
     /* "wb": binary, as for a screenshot. Opened last, once nothing else can
      * fail before the frames, so no early return leaves it open. */
     if (opt.record_path != NULL) {
-        app.record = fopen(opt.record_path, "wb");
+        app.record = files_open(opt.record_path, "wb");
         if (app.record == NULL) {
             platform_error("--record: could not open the file to write");
             frame_log_close(&app.frame_log);
@@ -6109,4 +6112,10 @@ int main(int argc, char **argv)
     tickthread_stop(&app.tick);
     sim_free(&app.sim);
     return result;
+}
+
+int main(int argc, char **argv)
+{
+    files_args(&argc, &argv);
+    return window_program(argc, argv);
 }

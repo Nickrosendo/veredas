@@ -3,6 +3,8 @@
 #include <errno.h>
 #include <string.h> /* strerror */
 
+#include "files.h" /* files_open */
+
 void frame_log_init(FrameLog *f)
 {
     *f = (FrameLog){0}; /* out is NULL: off */
@@ -11,7 +13,7 @@ void frame_log_init(FrameLog *f)
 bool frame_log_open(FrameLog *f, const char *path, char *err, size_t len)
 {
     frame_log_init(f);
-    f->out = fopen(path, "w");
+    f->out = files_open(path, "w");
     if (f->out == NULL) {
         snprintf(err, len, "--frame-log: cannot write %s: %s", path, strerror(errno));
         return false;

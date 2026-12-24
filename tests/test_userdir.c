@@ -6,6 +6,8 @@
 
 #ifdef _WIN32
 #include <direct.h> /* _rmdir */
+#include <stdlib.h> /* _wputenv_s */
+#include <wchar.h>  /* _wfopen, _wrmdir */
 #define remove_folder _rmdir
 #else
 #include <unistd.h> /* rmdir */
@@ -191,6 +193,41 @@ static void test_newest_save(void)
     remove_folder("userdir-test-list");
 }
 
+/* A Windows user name with letters the machine's code page lacks (Cyrillic on
+ * an English Windows): the folder comes out of the environment whole, as
+ * UTF-8, and is made under its true name. The \x and \u spell out the same
+ * four letters, Ivan in Russian, so this file stays plain ASCII. */
+static void test_windows_user_name(void)
+{
+#ifdef _WIN32
+    char out[256];
+    char err[256] = "";
+    CHECK(_wputenv_s(L"APPDATA", L"userdir-\u0418\u0432\u0430\u043d") == 0);
+    CHECK(userdir_saves_folder_here(out, sizeof(out)));
+    CHECK(text_is(out, "userdir-\xd0\x98\xd0\xb2\xd0\xb0\xd0\xbd\\veredas\\saves"));
+    CHECK(userdir_make_folder(out, err, sizeof(err)));
+    CHECK(text_is(err, ""));
+    char volumes[256];
+    CHECK(userdir_data_file_here(volumes, sizeof(volumes), "sound.txt", true));
+    CHECK(text_is(volumes, "userdir-\xd0\x98\xd0\xb2\xd0\xb0\xd0\xbd\\veredas\\sound.txt"));
+    /* Looked for with Windows' own wide calls, which cannot mistake it. */
+    const wchar_t *file = L"userdir-\u0418\u0432\u0430\u043d\\veredas\\saves\\"
+                          L"world-2026-12-24-090000.save";
+    FILE *f = _wfopen(file, L"wb");
+    CHECK(f != NULL);
+    if (f != NULL) {
+        fclose(f);
+    }
+    char newest[256];
+    CHECK(userdir_newest_save(newest, sizeof(newest), USERDIR_WINDOWS, out));
+    CHECK(strstr(newest, "world-2026-12-24-090000.save") != NULL);
+    _wremove(file);
+    _wrmdir(L"userdir-\u0418\u0432\u0430\u043d\\veredas\\saves");
+    _wrmdir(L"userdir-\u0418\u0432\u0430\u043d\\veredas");
+    _wrmdir(L"userdir-\u0418\u0432\u0430\u043d");
+#endif
+}
+
 int main(void)
 {
     test_unix_folder();
@@ -201,5 +238,6 @@ int main(void)
     test_make_folder();
     test_make_folder_fails();
     test_newest_save();
+    test_windows_user_name();
     TEST_SUMMARY();
 }

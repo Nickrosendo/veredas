@@ -1,8 +1,10 @@
 #include "playlog.h"
 
 #include <errno.h>  /* errno */
-#include <stdio.h>  /* fopen, fprintf, fclose, snprintf */
+#include <stdio.h>  /* fprintf, fclose, snprintf */
 #include <string.h> /* strerror */
+
+#include "files.h" /* files_open */
 
 void playlog_init(Playlog *p)
 {
@@ -197,9 +199,9 @@ static void key_name(int key, char *out, size_t size)
 bool playlog_write(const Playlog *p, const char *path, const char *version,
                    char *err, size_t len)
 {
-    FILE *f = fopen(path, "w");
+    FILE *f = files_open(path, "w");
     if (f == NULL) {
-        /* errno: the reason fopen failed, kept by the C library in a global
+        /* errno: the reason files_open failed, kept by the C library in a global
          * number; strerror turns it into words. Read at once, before any other
          * call can change it. */
         snprintf(err, len, "cannot write the playlog %s: %s", path, strerror(errno));

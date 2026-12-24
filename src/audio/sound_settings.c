@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <string.h> /* strcmp */
 
+#include "files.h" /* files_open */
+
 SoundSettings sound_settings_default(void)
 {
     return (SoundSettings){.music = 7, .effects = 7, .muted = false};
@@ -15,7 +17,7 @@ static int within(int value, int most)
 
 void sound_settings_read(SoundSettings *s, const char *path)
 {
-    FILE *f = fopen(path, "rb");
+    FILE *f = files_open(path, "rb");
     if (f == NULL) {
         return;
     }
@@ -42,7 +44,7 @@ void sound_settings_read(SoundSettings *s, const char *path)
 
 bool sound_settings_write(const SoundSettings *s, const char *path)
 {
-    FILE *f = fopen(path, "wb");
+    FILE *f = files_open(path, "wb");
     if (f == NULL) {
         return false;
     }

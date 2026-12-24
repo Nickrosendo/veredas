@@ -6,6 +6,7 @@
 #include <string.h> /* strcmp, strlen, strchr, strerror, memchr */
 
 #include "brain.h"   /* BLIND_ALL */
+#include "files.h"   /* files_open */
 #include "genome.h"  /* GENE_TRAITS, for the jump bits' range */
 #include "options.h" /* parse_long */
 #include "years.h"   /* YEARS_MIN_LENGTH */
@@ -1108,7 +1109,7 @@ static bool load_lines(Settings *s, FILE *f, const char *path, char *err,
 
 bool settings_load(Settings *s, const char *path, char *err, size_t errlen)
 {
-    FILE *f = fopen(path, "r");
+    FILE *f = files_open(path, "r");
     if (f == NULL) {
         /* errno is the C library's last error, a plain global number that
          * only means something straight after a call that failed.
