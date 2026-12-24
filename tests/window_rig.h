@@ -15,6 +15,8 @@
 #define main veredas_window_main
 #include "../src/window/window_main.c"
 #undef main
+/* It calls the platform too, so it can only be linked where the stand-in is. */
+#include "../src/window/sound_out.c"
 
 #include <sys/stat.h> /* stat */
 #ifdef _WIN32

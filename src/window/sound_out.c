@@ -44,14 +44,14 @@ static void set_volumes(SoundOut *so)
 
 /* The device's thread asks for its next samples here. platform_sdl.c holds the
  * device's lock round it, as platform_audio_lock does for this file. */
-static void fill(void *arg, int16_t *out, int frames)
+static void feed_device(void *arg, int16_t *out, int frames)
 {
     mixer_fill(arg, out, frames);
 }
 
 /* Unpacks the short sounds, opens the ambiences (silent still) and lists the
  * music. */
-static void load(SoundOut *so)
+static void load_pack(SoundOut *so)
 {
     for (int i = 0; i < so->count; i++) {
         const SoundFile *f = &so->files[i];
@@ -79,10 +79,10 @@ bool sound_out_start(SoundOut *so, uint32_t seed)
     if (userdir_data_file_here(path, sizeof(path), SETTINGS_FILE, false)) {
         sound_settings_read(&so->settings, path);
     }
-    load(so);
+    load_pack(so);
     set_volumes(so);
     soundscape_init(&so->scape, seed);
-    so->open = platform_audio_open(MIXER_RATE, fill, &so->mixer);
+    so->open = platform_audio_open(MIXER_RATE, feed_device, &so->mixer);
     return so->open;
 }
 
