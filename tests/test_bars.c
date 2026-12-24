@@ -161,6 +161,46 @@ static void test_demo(void)
     canvas_free(&c);
 }
 
+/* The sound's own button, on the bar in both modes, so nobody has to know p
+ * or look in a menu. A build without sounds has none. */
+static void test_sound_button(void)
+{
+    Canvas c;
+    CHECK(canvas_init(&c, 1, 1));
+    BottomState st = {.speed = 2};
+    draw_bar(&c, 1280, &st);
+    CHECK(!bar_has_key(UI_KEY_SOUND));
+    st.has_sound = true;
+    draw_bar(&c, 1280, &st);
+    CHECK(bar_has_key(UI_KEY_SOUND));
+    CHECK(no_overlaps_and_inside(1280));
+    for (int i = 0; i < u.n_shown; i++) {
+        if (u.shown[i].key == 'l') {
+            CHECK(u.shown[i].w > 30); /* the words still fit beside it */
+        }
+    }
+    /* Silent looks different. */
+    static uint32_t on[1280 * UI_BAR_H];
+    memcpy(on, c.px, sizeof(on));
+    st.silent = true;
+    draw_bar(&c, 1280, &st);
+    CHECK(memcmp(on, c.px, sizeof(on)) != 0);
+    /* It outlasts most of the bar as the window narrows. */
+    st.sandbox = true;
+    st.split = true;
+    for (int w = 1280; w >= SCENE_MIN_W; w -= 7) {
+        draw_bar(&c, w, &st);
+        CHECK(no_overlaps_and_inside(w));
+        CHECK(bar_has_key(UI_KEY_SOUND) || !bar_has_key('l'));
+    }
+    /* A Sandbox menu dims the bar, but p works under it, so this does. */
+    st.split = false;
+    st.menu_open = true;
+    draw_bar(&c, 1280, &st);
+    CHECK(bar_has_key(UI_KEY_SOUND) && !bar_has_key('+'));
+    canvas_free(&c);
+}
+
 static void test_world_menu(void)
 {
     Canvas c;
@@ -388,5 +428,6 @@ int main(void)
     test_narrow();
     test_demo();
     test_world_menu();
+    test_sound_button();
     TEST_SUMMARY();
 }

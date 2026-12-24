@@ -19,9 +19,12 @@ typedef struct {
     /* Whether a level key would go anywhere: a level above, a level below. */
     bool level_up, level_down;
     int speed;            /* ticks a second, for the "2/s" label */
+    bool has_sound;       /* a build that has any: the sound button is there */
+    bool silent;          /* all of it muted: the button's speaker crossed out */
+    bool sound_open;      /* its box is open: the button drawn pressed */
     bool world_menu_open; /* the world button drawn pressed */
     bool menu_open;       /* a Sandbox menu or skip open: the bar dim, every
-                           * button pressing UI_KEY_MENU_FIRST */
+                           * button but sound pressing UI_KEY_MENU_FIRST */
 } BottomState;
 
 /* The bar, UI_BAR_H tall, from (0, y) across w pixels. Too narrow for every

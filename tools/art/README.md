@@ -328,7 +328,7 @@ before the body is found.
 
 ## The icons (2026-11-14)
 
-The 31 icons on the window's buttons, top line, menus and card are 16 x 16
+The 35 icons on the window's buttons, top line, menus and card are 16 x 16
 pictures drawn by `draw_icons.py`, not generated: at that size every pixel
 is a decision, so each is a few shapes (discs, lines, rectangles) or rows of
 letters, one letter per colour, with a dark outline added around every

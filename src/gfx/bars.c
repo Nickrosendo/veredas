@@ -113,6 +113,13 @@ static void list_items(Items *list, const BottomState *st, char *speed_word)
                    st->sandbox ? "Sandbox > Documentary" : "Documentary > Sandbox",
                    st->sandbox ? "switch to Documentary (m)" : "switch to Sandbox (m)",
                    'm', false, false, st->sandbox});
+    if (st->has_sound) {
+        add(list, GROUP_RIGHT, 59,
+            (UiButton){st->silent ? ICON_SOUND_OFF : ICON_SOUND, "sound",
+                       st->silent ? "sound is muted: open to unmute (p)"
+                                  : "volumes, mute music or effects (p)",
+                       UI_KEY_SOUND, false, st->sound_open, false});
+    }
     add(list, GROUP_RIGHT, 85,
         (UiButton){ICON_WORLD, "world", "world: new, code, save, quit", UI_KEY_WORLD_MENU,
                    false, st->world_menu_open, false});
@@ -120,9 +127,10 @@ static void list_items(Items *list, const BottomState *st, char *speed_word)
         (UiButton){ICON_HELP, NULL, "every key (?)", '?', false, false, false});
     if (st->menu_open) {
         /* A Sandbox menu takes every key while open: nothing on the bar would
-         * do what it says, so all of it is dim and says so when clicked. */
+         * do what it says, so it is dim and says so when clicked. But sound's
+         * keys work on every screen, so its button does too. */
         for (int i = 0; i < list->n; i++) {
-            if (!list->items[i].label) {
+            if (!list->items[i].label && list->items[i].b.key != UI_KEY_SOUND) {
                 list->items[i].b.dim = true;
                 list->items[i].b.key = UI_KEY_MENU_FIRST;
             }
@@ -267,7 +275,7 @@ void bar_world_menu_draw(Ui *u, Canvas *c, int right_x, int bottom_y, bool page,
         {-1, "open code", "open a world's code, asks first (o)", 'o', false, false, false},
         {-1, "favourites", "favourite animals and families (i)", UI_KEY_FAVOURITES,
          false, false, false},
-        {-1, "sound", "volumes, sound on or off (p)", UI_KEY_SOUND, false, false, false},
+        {-1, "sound", "volumes, mute music or effects (p)", UI_KEY_SOUND, false, false, false},
         {-1, "save", "save (s)", 's', false, false, false},
         {-1, "quit", "quit (q)", 'q', false, false, false},
     };

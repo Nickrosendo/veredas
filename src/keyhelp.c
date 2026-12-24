@@ -48,7 +48,7 @@ static int watching(unsigned flags, const char **lines, int max)
         add(lines, max, &n, "             ask first if time would be lost");
     }
     if ((flags & KEYHELP_SOUND) != 0) {
-        add(lines, max, &n, "  p  b       sound: the volumes; b turns it off, on");
+        add(lines, max, &n, "  p  b       volumes, mute music or effects; b: all");
     }
     add(lines, max, &n, "  F3         frames a second, top right");
     return n;

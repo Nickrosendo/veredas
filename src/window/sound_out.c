@@ -32,14 +32,16 @@ static int file_size(const SoundFile *f)
     return (int)(f->end - f->start); /* a few MB at most: well inside an int */
 }
 
-/* The volumes, given to the mixer. Off is both at nothing: the music goes on
+/* The volumes, given to the mixer. Muted is nothing: the music goes on
  * unheard, so it does not begin again at every b. */
 static void set_volumes(SoundOut *so)
 {
     const SoundSettings *s = &so->settings;
-    mixer_group_gain(&so->mixer, MIXER_MUSIC, s->muted ? 0.0f : sound_volume_gain(s->music));
+    mixer_group_gain(&so->mixer, MIXER_MUSIC,
+                     sound_part_silent(s, MIXER_MUSIC) ? 0.0f : sound_volume_gain(s->music));
     mixer_group_gain(&so->mixer, MIXER_EFFECTS,
-                     s->muted ? 0.0f : sound_volume_gain(s->effects));
+                     sound_part_silent(s, MIXER_EFFECTS) ? 0.0f
+                                                         : sound_volume_gain(s->effects));
 }
 
 /* The device's thread asks for its next samples here. platform_sdl.c holds the

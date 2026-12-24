@@ -298,8 +298,9 @@ static const char WINDOW_KEYS[] =
     "      c copies the world's code (seed, settings and everything done to\n"
     "      it) to the clipboard, in either mode; o opens a code from the\n"
     "      clipboard and replays it up to where it was copied.\n"
-    "      p opens the volumes (music, effects), kept for the next time, and\n"
-    "      b turns all sound off or on; both only in a build with sounds.\n"
+    "      p, or the sound button, opens the volumes, with a mute for music\n"
+    "      and one for effects, kept for the next time; b turns all sound off\n"
+    "      or on. Only in a build with sounds.\n"
     "      F3 shows or hides the frames a second on the top line, on every\n"
     "      screen.\n"
     "mouse: wheel zooms, dragging moves, clicking a creature follows it,\n"
@@ -2747,6 +2748,19 @@ static void ask_key(App *a, int key)
     }
 }
 
+/* The box's rows as the mixer's two groups. */
+static const int SOUND_PART[SOUND_ROWS] = {[SOUND_ROW_MUSIC] = MIXER_MUSIC,
+                                           [SOUND_ROW_EFFECTS] = MIXER_EFFECTS};
+
+/* One row muted or unmuted, its volume kept. */
+static void mute_row(App *a, int row)
+{
+    SoundSettings s = a->sound.settings; /* a copy, given back whole */
+    sound_toggle_part(&s, SOUND_PART[row]);
+    a->sound_row = row;
+    sound_out_set(&a->sound, s);
+}
+
 /* One volume a step up or down. */
 static void change_volume(App *a, int row, int by)
 {
@@ -2756,13 +2770,13 @@ static void change_volume(App *a, int row, int by)
     if (to >= 0 && to <= SOUND_VOLUME_MAX) {
         *volume = to;
     }
-    s.muted = false; /* whoever turns a volume wants to hear it */
+    sound_hear_part(&s, SOUND_PART[row]); /* whoever turns a volume wants to hear it */
     a->sound_row = row;
     sound_out_set(&a->sound, s);
 }
 
-/* The sound's keys, on every screen: p its box, b off or on, and with the box
- * open the arrows and Esc. False for a key that is not theirs; in a build
+/* The sound's keys, on every screen: p its box, b all off or on, and with the
+ * box open the arrows, Enter and Esc. False for a key that is not theirs; in a build
  * with no sounds that is every key. */
 static bool sound_key(App *a, int key)
 {
@@ -2771,10 +2785,10 @@ static bool sound_key(App *a, int key)
     }
     if (key == 'b' || key == 'B') {
         SoundSettings s = a->sound.settings;
-        s.muted = !s.muted;
+        sound_toggle_all(&s);
         sound_out_set(&a->sound, s);
         if (!a->sound_open) { /* the box shows it */
-            say(a, s.muted ? "sound off (b)" : "sound on (b)", NOTICE_FRAMES);
+            say(a, sound_silent(&s) ? "sound off (b)" : "sound on (b)", NOTICE_FRAMES);
         }
     } else if (key == 'p' || key == 'P') {
         a->sound_open = !a->sound_open;
@@ -2786,6 +2800,8 @@ static bool sound_key(App *a, int key)
         a->sound_row = (a->sound_row + 1) % SOUND_ROWS; /* two rows: the other */
     } else if (key == KEY_LEFT || key == KEY_RIGHT) {
         change_volume(a, a->sound_row, key == KEY_RIGHT ? 1 : -1);
+    } else if (key == '\r') {
+        mute_row(a, a->sound_row);
     } else {
         return false;
     }
@@ -2802,6 +2818,8 @@ static bool sound_button(App *a, int key)
         change_volume(a, key - UI_KEY_SOUND_LESS_FIRST, -1);
     } else if (key >= UI_KEY_SOUND_MORE_FIRST && key < UI_KEY_SOUND_MORE_FIRST + SOUND_ROWS) {
         change_volume(a, key - UI_KEY_SOUND_MORE_FIRST, 1);
+    } else if (key >= UI_KEY_SOUND_MUTE_FIRST && key < UI_KEY_SOUND_MUTE_FIRST + SOUND_ROWS) {
+        mute_row(a, key - UI_KEY_SOUND_MUTE_FIRST);
     } else {
         return false;
     }
@@ -3299,6 +3317,9 @@ static void draw_bottom(App *a)
     st.level_down = levels_step(a->camera.level, 1) != a->camera.level;
     st.look_on = a->look_on;
     st.speed = APP_SPEEDS[a->speed];
+    st.has_sound = sound_out_any();
+    st.silent = sound_silent(&a->sound.settings);
+    st.sound_open = a->sound_open;
     st.world_menu_open = a->world_menu_open;
     st.menu_open = a->sandbox.menu != SANDBOX_MENU_NONE || sandbox_skipping(&a->sandbox);
     bar_bottom_draw(&a->ui, &a->canvas, a->layout.help_y, a->canvas.w, &st);
@@ -4695,7 +4716,9 @@ static void draw_sound(App *a)
         .volume = {[SOUND_ROW_MUSIC] = s->music, [SOUND_ROW_EFFECTS] = s->effects},
         .most = SOUND_VOLUME_MAX,
         .focus = a->sound_row,
-        .muted = s->muted,
+        .row_muted = {[SOUND_ROW_MUSIC] = sound_part_silent(s, MIXER_MUSIC),
+                      [SOUND_ROW_EFFECTS] = sound_part_silent(s, MIXER_EFFECTS)},
+        .muted = sound_silent(s),
         .device = a->sound.open,
     };
     sound_panel_draw(&a->ui, &a->canvas, l->view_x, l->view_y, l->view_w, l->view_h, &st);
