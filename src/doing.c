@@ -324,7 +324,7 @@ void doing_text(const Sim *s, const Creature *c, char *out, size_t size)
             char name[16];
             name_from_id(s->pool.items[q].id, name, sizeof(name));
             if (c->aim.grudge == CHARGE_HERD) {
-                snprintf(out, size, "driving off %s with its herd", name);
+                snprintf(out, size, "its herd drives off %s", name);
                 return;
             }
             snprintf(out, size, c->aim.shared ? "hunting %s with its family" : "hunting %s",

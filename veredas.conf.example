@@ -874,7 +874,7 @@ pack_hold = 1
 pack_cells = 3
 
 # 1: the young of a killed animal hold a grudge against its killer; 0: no grudges (0 to 1)
-grudges = 0
+grudges = 1
 
 # 1: a killer killed for a grudge leaves its own young one; 0: it ends there (0 to 1)
 grudge_feud = 1

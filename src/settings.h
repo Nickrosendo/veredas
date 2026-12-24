@@ -848,7 +848,7 @@ typedef struct {
     /* Grudges (the grudges plan, 2026-12-23; grudge.h). grudges 1: the living
      * young of an animal killed by another hold a grudge against the killer
      * until it dies, unless they are its close family (family_peace); 0: none
-     * is ever taken. grudge_feud 1: a killer killed by one that held a grudge
+     * is ever taken. 1 by default since rules 24. grudge_feud 1: a killer killed by one that held a grudge
      * against it leaves its own young one in turn; 0: that ends it. */
     int grudges;
     int grudge_feud;
