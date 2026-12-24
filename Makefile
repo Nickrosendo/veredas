@@ -136,7 +136,7 @@ TEST_SUPPORT_OBJ = $(OUT)/tests/brain_script.o
 # these see SDL: cells_canvas.c draws into a block of pixels and nothing more.
 WTEST_SRC = $(wildcard tests/wtest_*.c)
 WTEST_BIN = $(WTEST_SRC:tests/%.c=$(OUT)/tests/%$(EXE))
-WTEST_OBJ = $(CORE_OBJ) $(GFX_OBJ) $(OUT)/window/cells_canvas.o
+WTEST_OBJ = $(CORE_OBJ) $(GFX_OBJ) $(AUDIO_OBJ) $(OUT)/window/cells_canvas.o $(OUT)/window/sound_out.o
 
 ifeq ($(PLATFORM), windows)
 all: $(OUT)/veredas-window$(EXE)

@@ -82,6 +82,24 @@ uint64_t platform_now_ms(void) { return platform_now_us() / 1000u; }
 void platform_stop(void) { stopped = true; }
 void platform_post_quit(void) { push((Event){.kind = EV_QUIT}); }
 int platform_cpu_cores(void) { return 1; }
+/* The pretend sound device: open or not, and what it would call. A test calls
+ * audio_fill itself, on the only thread there is, so the lock has nothing to
+ * keep apart. no_audio: a computer without one. */
+static bool audio_open, no_audio;
+static void (*audio_fill)(void *arg, int16_t *out, int frames);
+static void *audio_arg;
+bool platform_audio_open(int rate, void (*fill)(void *arg, int16_t *out, int frames),
+                         void *arg)
+{
+    (void)rate;
+    audio_open = !no_audio;
+    audio_fill = fill;
+    audio_arg = arg;
+    return audio_open;
+}
+void platform_audio_lock(void) {}
+void platform_audio_unlock(void) {}
+void platform_audio_close(void) { audio_open = false; }
 bool platform_clipboard_set(const char *text) { (void)text; return true; }
 /* What o finds; NULL for an empty clipboard. */
 static const char *clipboard;
