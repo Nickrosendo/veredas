@@ -138,6 +138,7 @@ enum {
     OPT_FRAME_LOG,
     OPT_ANCESTORS,
     OPT_HITS,
+    OPT_EARNED,
     OPT_WINDOW,
     OPT_UNTIL,
     OPT_RECORD,
@@ -174,6 +175,7 @@ static const struct option LONG_OPTIONS[] = {
     {"frame-log", required_argument, NULL, OPT_FRAME_LOG},
     {"ancestors", required_argument, NULL, OPT_ANCESTORS},
     {"hits", no_argument, NULL, OPT_HITS},
+    {"earned", no_argument, NULL, OPT_EARNED},
     {"window", required_argument, NULL, OPT_WINDOW},
     {"until", required_argument, NULL, OPT_UNTIL},
     {"record", required_argument, NULL, OPT_RECORD},
@@ -228,6 +230,9 @@ static bool take_value(int opt, const char *value, Options *o, char *err,
         return true;
     case OPT_HITS:
         o->hits = true;
+        return true;
+    case OPT_EARNED:
+        o->earned = true;
         return true;
     case OPT_FRAMES:
         if (!parse_long(value, 1, OPTIONS_MAX_FRAMES, &n)) {

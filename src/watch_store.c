@@ -33,16 +33,28 @@
  * (WatchDeadBody): u32 tick, by; u8 cause; u32 x, y; u8 heading; u32 lineage,
  * age, children; f32 grown and each trait. Written only when there is such a
  * body: every other file stays v1, which older versions read too.
+ *
+ * v3: v1's payload, then u8 whether a dead body follows and v2's body if so,
+ * then what the achievements remember (AchieveKept): u64 ticks watched; u8
+ * following, u8 from its first season, u32 whom, u64 for how long; u8 count,
+ * then for each animal chosen u32 id and two parents, u8 bits (1 its parents
+ * are known, 2 followed). Written once a world has been watched at all.
  */
 static const unsigned char VIEW_MAGIC[] = "VEREDASW";
 enum {
     VIEW_VERSION = 1,
     VIEW_VERSION_BODY = 2,
+    VIEW_VERSION_ACHIEVE = 3,
     HEADER_BYTES = 20,
     PAYLOAD_FIXED = 82,
     FAVOURITE_BYTES = 9,
     BODY_BYTES = 34 + 4 * GENE_TRAITS,
-    PAYLOAD_MAX = PAYLOAD_FIXED + WATCH_FAVOURITE_MAX * FAVOURITE_BYTES + BODY_BYTES,
+    KEPT_FIXED = 23,
+    CHOSEN_BYTES = 13,
+    CHOSEN_BORN_HERE = 1, /* the bits of its last byte */
+    CHOSEN_FOLLOWED = 2,
+    PAYLOAD_MAX = PAYLOAD_FIXED + WATCH_FAVOURITE_MAX * FAVOURITE_BYTES + 1 + BODY_BYTES +
+                  KEPT_FIXED + ACHIEVE_CHOSEN * CHOSEN_BYTES,
     WORLD_PATH_CAPACITY = 4096, /* D's resolved path and save_write */
     VIEW_PATH_CAPACITY = WORLD_PATH_CAPACITY + sizeof(".view.tmp") - 1
 };
@@ -173,6 +185,57 @@ static WatchDeadBody get_body(const unsigned char **in, bool *valid)
     return body;
 }
 
+static void put_kept(unsigned char **out, const AchieveKept *kept)
+{
+    put_le(out, kept->watched, 8);
+    *(*out)++ = kept->following;
+    *(*out)++ = kept->from_first;
+    put_le(out, kept->followed, 4);
+    put_le(out, kept->followed_ticks, 8);
+    *(*out)++ = (unsigned char)kept->chosen_count;
+    for (int i = 0; i < kept->chosen_count; i++) {
+        const AchieveChosen *e = &kept->chosen[i];
+        put_le(out, e->id, 4);
+        put_le(out, e->parents[0], 4);
+        put_le(out, e->parents[1], 4);
+        *(*out)++ = (unsigned char)((e->born_here ? CHOSEN_BORN_HERE : 0) |
+                                    (e->followed ? CHOSEN_FOLLOWED : 0));
+    }
+}
+
+/* Reads what put_kept wrote from the last bytes of a payload, left of them:
+ * *valid is false when they are not exactly that. */
+static AchieveKept get_kept(const unsigned char **in, uint64_t left, bool *valid)
+{
+    AchieveKept kept = {0};
+    if (left < KEPT_FIXED) {
+        *valid = false;
+        return kept;
+    }
+    kept.watched = get_le(in, 8);
+    kept.following = get_flag(in, valid);
+    kept.from_first = get_flag(in, valid);
+    kept.followed = (uint32_t)get_le(in, 4);
+    kept.followed_ticks = get_le(in, 8);
+    int count = *(*in)++;
+    if (count > ACHIEVE_CHOSEN || left != KEPT_FIXED + (uint64_t)count * CHOSEN_BYTES) {
+        *valid = false;
+        return kept;
+    }
+    kept.chosen_count = count;
+    for (int i = 0; i < count; i++) {
+        AchieveChosen *e = &kept.chosen[i];
+        e->id = (uint32_t)get_le(in, 4);
+        e->parents[0] = (uint32_t)get_le(in, 4);
+        e->parents[1] = (uint32_t)get_le(in, 4);
+        unsigned char bits = *(*in)++;
+        *valid = *valid && bits <= (CHOSEN_BORN_HERE | CHOSEN_FOLLOWED);
+        e->born_here = (bits & CHOSEN_BORN_HERE) != 0;
+        e->followed = (bits & CHOSEN_FOLLOWED) != 0;
+    }
+    return kept;
+}
+
 /* A body that can be drawn and told: no body at all is fine too. Written as
  * "not within", so a NaN, for which every comparison is false, is refused. */
 static bool body_valid(const WatchPendingDeath *death, uint32_t width, uint32_t height)
@@ -209,6 +272,7 @@ static bool view_valid(const WatchViewSnapshot *view, uint32_t width,
         view->zoom < 0 || view->zoom >= CAMERA_ZOOMS ||
         view->level < 0 || view->level >= LEVEL_COUNT ||
         view->requested_speed < 0 || view->requested_speed >= APP_SPEED_COUNT ||
+        view->achieve.chosen_count < 0 || view->achieve.chosen_count > ACHIEVE_CHOSEN ||
         view->favourites.count < 0 || view->favourites.count > WATCH_FAVOURITE_MAX) {
         return false;
     }
@@ -255,13 +319,23 @@ static size_t encode(unsigned char *file, const Sim *world,
         put_le(&p, entry.key.kind == WATCH_ANIMAL ? entry.last_lineage : 0, 4);
     }
     const WatchDeadBody *body = &view->pending_death.body;
+    const AchieveKept *kept = &view->achieve;
+    bool watched = kept->watched > 0 || kept->chosen_count > 0;
+    if (watched) {
+        *p++ = body->kept;
+    }
     if (body->kept) {
         put_body(&p, body);
+    }
+    if (watched) {
+        put_kept(&p, kept);
     }
     size_t size = (size_t)(p - payload);
     memcpy(file, VIEW_MAGIC, sizeof(VIEW_MAGIC) - 1);
     p = file + sizeof(VIEW_MAGIC) - 1;
-    put_le(&p, body->kept ? VIEW_VERSION_BODY : VIEW_VERSION, 4);
+    put_le(&p, watched      ? VIEW_VERSION_ACHIEVE
+               : body->kept ? VIEW_VERSION_BODY
+                            : VIEW_VERSION, 4);
     put_le(&p, size, 4);
     put_le(&p, integrity(payload, size), 4);
     return HEADER_BYTES + size;
@@ -304,7 +378,7 @@ static WatchStoreLoadResult decode(const unsigned char *file, size_t file_size,
     uint64_t version = get_le(&p, 4);
     uint64_t size = get_le(&p, 4);
     uint32_t hash = (uint32_t)get_le(&p, 4);
-    if ((version != VIEW_VERSION && version != VIEW_VERSION_BODY) || size > PAYLOAD_MAX ||
+    if (version < VIEW_VERSION || version > VIEW_VERSION_ACHIEVE || size > PAYLOAD_MAX ||
         size != file_size - HEADER_BYTES || hash != integrity(p, (size_t)size)) {
         return WATCH_STORE_INVALID;
     }
@@ -332,10 +406,15 @@ static WatchStoreLoadResult decode(const unsigned char *file, size_t file_size,
     view.story_subject.present = get_flag(&p, &valid);
     view.story_subject.id = (uint32_t)get_le(&p, 4);
     view.favourites.count = *p++;
+    /* What the version adds after the favourites: exactly a body, or at least
+     * the byte that says whether there is one (get_kept checks the rest). */
+    uint64_t upto = PAYLOAD_FIXED + FAVOURITE_BYTES * (uint64_t)view.favourites.count;
+    uint64_t left = size >= upto ? size - upto : 0;
     if (!valid || (!view.story_subject.present && view.story_subject.id != 0) ||
-        view.favourites.count > WATCH_FAVOURITE_MAX ||
-        size != PAYLOAD_FIXED + FAVOURITE_BYTES * (uint64_t)view.favourites.count +
-                    (version == VIEW_VERSION_BODY ? BODY_BYTES : 0)) {
+        view.favourites.count > WATCH_FAVOURITE_MAX || size < upto ||
+        (version == VIEW_VERSION_ACHIEVE
+             ? left < 1
+             : left != (version == VIEW_VERSION_BODY ? BODY_BYTES : 0))) {
         return WATCH_STORE_INVALID;
     }
     for (int i = 0; i < view.favourites.count; i++) {
@@ -347,8 +426,20 @@ static WatchStoreLoadResult decode(const unsigned char *file, size_t file_size,
             return WATCH_STORE_INVALID;
         }
     }
-    if (version == VIEW_VERSION_BODY) {
+    bool body = version == VIEW_VERSION_BODY;
+    if (version == VIEW_VERSION_ACHIEVE) {
+        body = get_flag(&p, &valid);
+        left -= 1;
+        if (body && left < BODY_BYTES) {
+            return WATCH_STORE_INVALID;
+        }
+    }
+    if (body) {
         view.pending_death.body = get_body(&p, &valid);
+        left -= BODY_BYTES;
+    }
+    if (version == VIEW_VERSION_ACHIEVE) {
+        view.achieve = get_kept(&p, left, &valid);
     }
     if (!valid || !view_valid(&view, width, height)) {
         return WATCH_STORE_INVALID;

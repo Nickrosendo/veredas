@@ -95,6 +95,7 @@ static void test_unlike_body_once(void)
     notices_check(&n, &s);
     CHECK(n.total == 1);
     CHECK(newest_has(&n, "armour"));
+    CHECK(notices_newest(&n)->what == NOTICE_OTHER);
     CHECK(notices_newest(&n)->creature == c->id);
     next_sample(&s);
     notices_check(&n, &s);
@@ -284,6 +285,7 @@ static void test_tactic_once(void)
     notices_check(&n, &s);
     CHECK(n.total == 1);
     CHECK(newest_has(&n, tactics_name(TACTIC_HUDDLE)));
+    CHECK(notices_newest(&n)->what == NOTICE_TACTIC);
     next_sample(&s);
     notices_check(&n, &s);
     CHECK(n.total == 1);
@@ -354,6 +356,7 @@ static void test_given_trait_spread_and_gone(void)
     notices_check(&n, &s);
     CHECK(n.total == 1);
     CHECK(newest_has(&n, "swimming"));
+    CHECK(notices_newest(&n)->what == NOTICE_SPREAD);
     next_sample(&s);
     notices_check(&n, &s);
     CHECK(n.total == 1);
@@ -364,6 +367,7 @@ static void test_given_trait_spread_and_gone(void)
     notices_check(&n, &s);
     CHECK(n.total == 2);
     CHECK(newest_has(&n, "died out"));
+    CHECK(notices_newest(&n)->what == NOTICE_OTHER);
     next_sample(&s);
     notices_check(&n, &s);
     CHECK(n.total == 2);

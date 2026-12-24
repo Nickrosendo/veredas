@@ -9,6 +9,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "achieve.h" /* AchieveKept */
 #include "sim.h"
 
 enum { WATCH_FAVOURITE_MAX = 32, WATCH_CHILD_PAGE_MAX = 32 };
@@ -129,6 +130,8 @@ typedef struct {
     bool story_open;
     WatchAnimalId story_subject;
     WatchFavourites favourites;
+    /* How far this world has been watched, for the achievements. */
+    AchieveKept achieve;
 } WatchViewSnapshot;
 
 typedef enum {

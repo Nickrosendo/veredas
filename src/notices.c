@@ -42,9 +42,16 @@ void notices_reset(Notices *n)
 void notices_add(Notices *n, uint64_t tick, uint32_t creature,
                  const char *text)
 {
+    notices_tell(n, tick, creature, NOTICE_OTHER, text);
+}
+
+void notices_tell(Notices *n, uint64_t tick, uint32_t creature, int what,
+                  const char *text)
+{
     Notice *x = &n->items[n->total % NOTICES_KEPT];
     x->tick = tick;
     x->creature = creature;
+    x->what = (uint8_t)what;
     /* snprintf with "%s" copies and always ends with '\0' inside the array,
      * cutting a longer text; strcpy would run past the end. */
     snprintf(x->text, sizeof(x->text), "%s", text);
@@ -191,7 +198,7 @@ static void check_tactics(Notices *n, const Sim *s)
             snprintf(text, sizeof(text), "first seen: a family's %s",
                      tactics_name(k));
         }
-        notices_add(n, s->tick, id, text);
+        notices_tell(n, s->tick, id, NOTICE_TACTIC, text);
     }
 }
 
@@ -404,7 +411,7 @@ static void check_gifts(Notices *n, const Sim *s)
         if (now > NOTICE_GIFT_SPREAD && !(*state & GIFT_SPREAD)) {
             *state |= GIFT_SPREAD;
             snprintf(text, sizeof(text), "the %s spreads: %d carry it", what, now);
-            notices_add(n, s->tick, a_carrier(s, a), text);
+            notices_tell(n, s->tick, a_carrier(s, a), NOTICE_SPREAD, text);
         } else if (now == 0 && (*state & GIFT_CARRIED) &&
                    !(*state & GIFT_GONE)) {
             *state |= GIFT_GONE;
@@ -482,7 +489,7 @@ static void check_crossing(Notices *n, const Sim *s, bool air)
         name_from_id(c->lineage, family, sizeof(family));
         snprintf(text, sizeof(text), "the %s family took to the %s", family,
                  air ? "air" : "sea");
-        notices_add(n, s->tick, c->id, text);
+        notices_tell(n, s->tick, c->id, NOTICE_CROSSED, text);
     }
 }
 
@@ -700,7 +707,7 @@ static void check_kinds(Notices *n, const Sim *s)
         }
         snprintf(text, sizeof(text), "a new kind: the first %s of the %s family%s",
                  KIND_PLURAL[kind], family, small);
-        notices_add(n, s->tick, c->id, text);
+        notices_tell(n, s->tick, c->id, NOTICE_KIND, text);
     }
     memcpy(n->kinds, kind_scratch, sizeof(n->kinds));
     n->kinds_next_id = s->pool.next_id;
