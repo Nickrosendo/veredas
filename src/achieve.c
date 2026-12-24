@@ -289,13 +289,17 @@ static bool lives_choose(AchieveWatch *w, const Sim *s, const AchieveView *v,
 {
     AchieveLife kept[ACHIEVE_LIVES];
     int kept_count = 0;
+    /* Which ids are found: each is taken once, so kept can never overflow,
+     * even in a world from a save altered to hold one id many times. */
+    bool found[ACHIEVE_LIVES] = {false};
     bool fresh = false;
     for (int i = 0; i < s->pool.capacity; i++) {
         const Creature *c = &s->pool.items[i];
         for (int k = 0; c->alive && k < count; k++) {
-            if (c->id != ids[k]) {
+            if (c->id != ids[k] || found[k]) {
                 continue;
             }
+            found[k] = true;
             AchieveLife *l = &kept[kept_count++];
             *l = (AchieveLife){.id = c->id, .slot = i, .moves_from = c->tally.moves};
             life_note(l, c);

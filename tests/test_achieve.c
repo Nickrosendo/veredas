@@ -175,6 +175,30 @@ static void test_a_skip_does_not_count(void)
     sim_free(&b.s);
 }
 
+/* Ids are never given twice in a world, but a save file altered by hand could
+ * hold one many times over: the first is taken, and no array is overrun. */
+static void test_one_id_many_times(void)
+{
+    Bench b;
+    open_bench(&b);
+    Creature *first = living(&b, 0);
+    first->tally = (LifeTally){.flags = TALLY_FOUNDER};
+    int same = 0;
+    for (int i = 0; i < b.s.pool.capacity; i++) {
+        if (b.s.pool.items[i].alive) {
+            b.s.pool.items[i].id = first->id;
+            same++;
+        }
+    }
+    CHECK(same > ACHIEVE_LIVES);
+    follow(&b, first);
+    look(&b);
+    CHECK(b.w.lives_count == 1);
+    note(&b, first, LIFE_CHILD);
+    CHECK(after(&b, 1) == ACHIEVE_BIT(ACHIEVE_NEW_ARRIVAL));
+    sim_free(&b.s);
+}
+
 static void test_still_standing(void)
 {
     Bench b;
@@ -583,6 +607,7 @@ int main(void)
     test_your_animals_life();
     test_starred_and_before();
     test_a_skip_does_not_count();
+    test_one_id_many_times();
     test_still_standing();
     test_wanderer();
     test_kills_from_the_air_and_at_sea();
