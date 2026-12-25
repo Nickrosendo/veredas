@@ -120,6 +120,11 @@ typedef struct Genome {
     float g[GENOME_LEN];
 } Genome;
 
+/* Whether this trait has a say in which animal a body is drawn as: the ones
+ * species_role reads (kind.c). A trait it starts to read belongs here too;
+ * test_child_is_its_mothers_animal finds one that is missing. */
+bool genome_animal_gene(int gene);
+
 /* Random traits in 0..1 and random weights, normally spread with spread
  * weight_start_spread and clamped to plus or minus weight_limit. */
 void genome_random(Genome *g, Rng *r, const Settings *s);
@@ -130,7 +135,9 @@ void genome_random(Genome *g, Rng *r, const Settings *s);
  * output's bias. Then each value, with probability mutation_rate, moves by a
  * normal step of mutation_spread times the value's range. Traits are clamped
  * to 0..1, hue wraps round, weights are clamped to plus or minus
- * weight_limit. Crossing a genome with itself gives a mutated copy. */
+ * weight_limit. Crossing a genome with itself gives a mutated copy.
+ * a is the mother: with mate_mother_body on, the traits that decide which
+ * animal the child is drawn as (genome_animal_gene) all come from a. */
 void genome_cross(Genome *child, const Genome *a, const Genome *b, Rng *r,
                   const Settings *s);
 /* How related two genomes look: the share of values that nearly match,

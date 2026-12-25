@@ -390,11 +390,35 @@ static const Genome *pick_parent(const Genome *a, const Genome *b, Rng *r)
     return rng_below(r, 2) == 0 ? a : b;
 }
 
+bool genome_animal_gene(int gene)
+{
+    switch (gene) {
+    case GENE_SWIM:
+    case GENE_WINGS:  /* where it lives */
+    case GENE_LEAF:
+    case GENE_FRUIT:
+    case GENE_MEAT:   /* what it eats */
+    case GENE_ARMOUR:
+    case GENE_LEGS:
+    case GENE_SPEED:
+    case GENE_SIGHT:
+        return true;
+    default:
+        return false;
+    }
+}
+
 void genome_cross(Genome *child, const Genome *a, const Genome *b, Rng *r,
                   const Settings *s)
 {
     for (int i = 0; i < GENE_TRAITS; i++) {
-        child->g[i] = pick_parent(a, b, r)->g[i];
+        /* The draw is made even when it is not used, so that the setting moves
+         * no later draw. */
+        const Genome *from = pick_parent(a, b, r);
+        if (s->mate_mother_body && genome_animal_gene(i)) {
+            from = a; /* the mother */
+        }
+        child->g[i] = from->g[i];
     }
     /* A hidden value's group: its row of weights in, bias included (so <=),
      * and one weight out to each output. */

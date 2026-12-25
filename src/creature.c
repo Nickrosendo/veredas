@@ -2863,6 +2863,26 @@ static int free_cell_around(const World *w, const Creature *c, int start, BodyKi
     return -1;
 }
 
+/* The family of a child by its colour, the rule with mate_mother_body off: the
+ * parent's family whose colour it is closer to, or a new one of its own when
+ * even that one is too far (family_split). */
+static void join_family_by_colour(Creature *child, const Creature *a,
+                                  const Creature *b, const Settings *s)
+{
+    /* It joins the family whose colour it is closer to. Only then is any distance
+     * left real drift: naming it at random could give it one parent's colour and
+     * the other's family, and two-coloured parents would found a family per birth. */
+    float hue = child->genome.g[GENE_HUE];
+    float a_off = hue_distance(hue, a->family_hue);
+    float b_off = hue_distance(hue, b->family_hue);
+    const Creature *family = a_off <= b_off ? a : b;
+    child->lineage = family->lineage;
+    child->family_hue = family->family_hue;
+    if (hue_distance(hue, child->family_hue) > s->family_split) {
+        creature_start_family(child);
+    }
+}
+
 /* Fills in a newborn from its parents, with the heading and genes already
  * drawn (act_mate draws them first, since the genes decide where the child can
  * be born). Both parents pay here, together, so the energy is only moved: the
@@ -2896,17 +2916,13 @@ static void make_child(Creature *child, Creature *a, Creature *b,
                                     : 0);
     child->gifts = a->gifts | b->gifts;
     child->health = creature_max_health(child, s); /* needs the genes above */
-    /* It joins the family whose colour it is closer to. Only then is any distance
-     * left real drift: naming it at random could give it one parent's colour and
-     * the other's family, and two-coloured parents would found a family per birth. */
-    float hue = child->genome.g[GENE_HUE];
-    float a_off = hue_distance(hue, a->family_hue);
-    float b_off = hue_distance(hue, b->family_hue);
-    const Creature *family = a_off <= b_off ? a : b;
-    child->lineage = family->lineage;
-    child->family_hue = family->family_hue;
-    if (hue_distance(hue, child->family_hue) > s->family_split) {
-        creature_start_family(child);
+    /* Its mother's family, whatever its colour (mate_mother_body): with her
+     * family name and her animal's genes it is the animal she is. */
+    if (s->mate_mother_body) {
+        child->lineage = a->lineage;
+        child->family_hue = a->family_hue;
+    } else {
+        join_family_by_colour(child, a, b, s);
     }
     a->mate_wish = 0;
     b->mate_wish = 0;

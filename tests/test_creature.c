@@ -1237,6 +1237,7 @@ static void test_child_surname_from_a_parent(void)
     s.birth_per_plant = 0.0f; /* about mating itself, not the birth rule */
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
     s.mate_barrier = 0.0f; /* the pairs here are random, and must all have a child */
+    s.mate_mother_body = 0; /* the rule before rules 25: by colour, from either */
     Rng r;
     rng_seed(&r, 4);
     int from_a = 0;
@@ -4256,6 +4257,7 @@ static void test_attack_spares_close_relatives(void)
 static void family_birth(float hue, float mutation, uint64_t seed, Creature *child_out)
 {
     Settings s = instant_mating();
+    s.mate_mother_body = 0; /* the family by colour, as before rules 25 */
     s.birth_per_plant = 0.0f; /* about mating itself, not the birth rule */
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
     s.mutation_rate = mutation;
@@ -4327,8 +4329,10 @@ static void test_child_stays_in_family_without_drift(void)
 static void test_child_of_two_colours_joins_the_closer_family(void)
 {
     /* No mutation, parents of far-apart colours in two families: the child's colour
-     * is one parent's, so it must carry that parent's family and not found a new one. */
+     * is one parent's, so it must carry that parent's family and not found a new one.
+     * The rule before rules 25, still there with mate_mother_body off. */
     Settings s = instant_mating();
+    s.mate_mother_body = 0;
     s.birth_per_plant = 0.0f; /* about mating itself, not the birth rule */
     s.birth_per_air = 0.0f; /* nor the flyers' brake */
     s.mutation_rate = 0.0f;
@@ -4352,6 +4356,93 @@ static void test_child_of_two_colours_joins_the_closer_family(void)
         CHECK(child >= 0);
         uint32_t expected = p.items[child].genome.g[GENE_HUE] == 0.1f ? 10u : 20u;
         CHECK(p.items[child].lineage == expected);
+        pool_free(&p);
+        world_free(&w);
+    }
+}
+
+/* With mate_mother_body on (rules 25) a child is its mother's: her family name
+ * whatever its colour, and with no mutation her animal, whoever the father
+ * is. The mother is the one that chose to mate (B8). */
+static void test_child_is_its_mothers_animal(void)
+{
+    Settings s = instant_mating();
+    CHECK(s.mate_mother_body == 1);
+    s.birth_per_plant = 0.0f; /* about mating itself, not the birth rules */
+    s.birth_per_air = 0.0f;
+    s.birth_per_plankton = 0.0f;
+    s.mate_barrier = 0.0f;   /* any two bodies */
+    s.mate_same_kind = 0;    /* and any two animals */
+    s.mutation_rate = 0.0f;
+    Rng r;
+    rng_seed(&r, 12);
+    int other_animal = 0, fathers_colour = 0;
+    for (int k = 0; k < 200; k++) {
+        World w;
+        make_world(&w, 8, 8);
+        /* Water beside the mother, for a sea child. */
+        w.terrain[world_idx(&w, 2, 3)] = TERRAIN_WATER;
+        Pool p;
+        CHECK(pool_init(&p, 3));
+        int a = spawn(&p, &w, 3, 3);
+        int t = spawn(&p, &w, 3, 2);
+        Creature *mother = &p.items[a], *father = &p.items[t];
+        genome_random(&mother->genome, &r, &s);
+        genome_random(&father->genome, &r, &s);
+        mother->energy = father->energy = 10000.0f;
+        mother->health = father->health = 1.0f;
+        mother->age = father->age = (uint32_t)s.mate_age;
+        mother->genome.g[GENE_HUE] = mother->family_hue = 0.1f;
+        father->genome.g[GENE_HUE] = father->family_hue = 0.6f;
+        mother->lineage = 100u + (uint32_t)k;
+        father->lineage = 1000u + (uint32_t)k;
+        father->mate_wish = 5;
+        int child = creature_act(&w, &p, a, (Action){.kind = ACT_MATE, .hold = 1}, &s, &r);
+        CHECK(child >= 0);
+        if (child >= 0) {
+            const Creature *c = &p.items[child];
+            CHECK(c->mother == mother->id);
+            CHECK(c->lineage == mother->lineage);
+            CHECK(c->family_hue == mother->family_hue);
+            CHECK(creature_role(c) == creature_role(mother));
+            CHECK(creature_kind(c) == creature_kind(mother));
+            other_animal += creature_kind(father) != creature_kind(mother);
+            fathers_colour += c->genome.g[GENE_HUE] == 0.6f;
+        }
+        pool_free(&p);
+        world_free(&w);
+    }
+    CHECK(other_animal > 100); /* most fathers were another animal */
+    CHECK(fathers_colour > 50 && fathers_colour < 150); /* the rest still mixes */
+}
+
+/* A close relative of another animal passes from a kinship of 0.75 (rules 25;
+ * 0.5 before): the share of all genes and weights that match. */
+static void test_relatives_must_be_closer(void)
+{
+    Settings s = instant_mating();
+    CHECK(s.mate_kin_pass == 0.75f);
+    s.birth_per_plant = 0.0f;
+    s.birth_per_air = 0.0f;
+    s.mate_kind_years = 0.0f; /* the whole line from tick 0 */
+    const float share[] = {0.60f, 0.70f, 0.80f};
+    for (int k = 0; k < 3; k++) {
+        World w;
+        Pool p;
+        int a, b, c;
+        Rng r;
+        rng_seed(&r, 5);
+        same_kind_trio(&w, &p, &a, &b, &c, C_KIN_OTHER_ANIMAL, &s, &r);
+        p.items[b].age = 0; /* only the relative is grown */
+        /* c is a's twin: move its last weights away until this share is left. */
+        for (int i = (int)(share[k] * (float)GENOME_LEN); i < GENOME_LEN; i++) {
+            p.items[c].genome.g[i] = p.items[a].genome.g[i] > 0.0f ? -1.0f : 1.0f;
+        }
+        float kin = genome_kinship(&p.items[a].genome, &p.items[c].genome);
+        CHECK(fabsf(kin - share[k]) < 0.01f);
+        CHECK(creature_act(&w, &p, c, (Action){.kind = ACT_MATE, .hold = 1}, &s, &r) == -1);
+        int child = creature_act(&w, &p, a, (Action){.kind = ACT_MATE, .hold = 1}, &s, &r);
+        CHECK((child >= 0) == (share[k] >= 0.75f));
         pool_free(&p);
         world_free(&w);
     }
@@ -5286,6 +5377,8 @@ int main(void)
     test_attack_spares_close_relatives();
     test_child_stays_in_family_without_drift();
     test_child_of_two_colours_joins_the_closer_family();
+    test_child_is_its_mothers_animal();
+    test_relatives_must_be_closer();
     test_drifted_child_starts_a_family();
     test_rest_costs_less();
     test_crowd_counts_anyone_near();

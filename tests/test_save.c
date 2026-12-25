@@ -902,7 +902,7 @@ static void test_layout_is_as_documented(void)
         return;
     }
     CHECK(memcmp(t.bytes, "VEREDASV", 8) == 0);
-    CHECK(get_le32(t.bytes + OFF_VERSION) == 56);
+    CHECK(get_le32(t.bytes + OFF_VERSION) == 57);
     CHECK(get_le32(t.bytes + OFF_CONTENT) == 0);
     CHECK(get_le32(t.bytes + OFF_WIDTH) == 8);
     CHECK(get_le32(t.bytes + OFF_HEIGHT) == 8);
@@ -1470,6 +1470,81 @@ static void test_fight_saved(void)
     remove(SAVE_FILE);
 }
 
+/* A save of version 56 (0.8.18 to 0.8.24) made from one of 57: the version and
+ * the number of settings put back, and mate_mother_body, the setting 57 added,
+ * cut out. Changes mem in place and gives the shorter length. */
+static size_t as_version_56(unsigned char *mem, size_t len)
+{
+    put_le32(mem + OFF_VERSION, 56);
+    put_le32(mem + OFF_VERSION + 4, (uint32_t)settings_count() - 1);
+    size_t at = OFF_SETTINGS;
+    for (int i = 0; i < settings_count(); i++) {
+        const SettingInfo *info = settings_info(i);
+        if (strcmp(info->name, "mate_mother_body") == 0) {
+            memmove(mem + at, mem + at + 4, len - at - 4);
+            return len - 4;
+        }
+        at += info->type == SETTING_TEXT ? BRAIN_NAME_MAX : 4;
+    }
+    CHECK(false); /* the setting is in the table */
+    return len;
+}
+
+/* A version 56 save opens, and its world goes on by the rules it was made
+ * with, tick for tick: the child's body and name by the old rule, relatives
+ * from the kinship in the file. Saved again it is a version 57 file. */
+static void test_version_56_opens(void)
+{
+    Settings old = settings_default();
+    old.mate_mother_body = 0;
+    old.mate_kin_pass = 0.5f;
+    Sim a, b, c;
+    CHECK(sim_init(&a, &old, 7, 64, 32));
+    for (int i = 0; i < 300; i++) {
+        sim_step(&a);
+    }
+    char err[256] = "";
+    unsigned char *mem = NULL;
+    size_t len = 0;
+    CHECK(save_to_memory(&a, &mem, &len, err, sizeof(err)));
+    if (mem == NULL) {
+        sim_free(&a);
+        return;
+    }
+    len = as_version_56(mem, len);
+    CHECK(get_le32(mem + OFF_VERSION) == 56);
+    bool opened = save_from_memory(&b, mem, len, err, sizeof(err));
+    CHECK(opened);
+    if (opened) {
+        CHECK(b.set.mate_mother_body == 0);
+        CHECK(b.set.mate_kin_pass == 0.5f);
+        CHECK(b.set.mate_same_kind == 1);
+        CHECK(sim_checksum(&a) == sim_checksum(&b));
+        CHECK(sim_story_checksum(&a) == sim_story_checksum(&b));
+        for (int i = 0; i < 900; i++) {
+            sim_step(&a);
+            sim_step(&b);
+        }
+        CHECK(sim_checksum(&a) == sim_checksum(&b));
+        unsigned char *again = NULL;
+        size_t again_len = 0;
+        CHECK(save_to_memory(&b, &again, &again_len, err, sizeof(err)));
+        CHECK(again != NULL && get_le32(again + OFF_VERSION) == 57);
+        CHECK(save_from_memory(&c, again, again_len, err, sizeof(err)));
+        CHECK(c.set.mate_mother_body == 0);
+        CHECK(sim_checksum(&b) == sim_checksum(&c));
+        sim_free(&c);
+        free(again);
+        sim_free(&b);
+    }
+    /* Neither number alone is enough: a 56 with 57's count is damaged. */
+    put_le32(mem + OFF_VERSION + 4, (uint32_t)settings_count());
+    CHECK(!save_from_memory(&b, mem, len, err, sizeof(err)));
+    CHECK(strstr(err, "different build") != NULL);
+    free(mem);
+    sim_free(&a);
+}
+
 /* Files from before the sea (versions 30 and 31) are refused, with the
  * version in the words (Nicolas, 2026-11-18: refuse old saves); so are those
  * from before the air, fish, the steady gene, courtship, the new senses, the
@@ -1493,7 +1568,7 @@ static void test_older_versions_refused(void)
             char named[32];
             snprintf(named, sizeof(named), "save version %u", (unsigned)version);
             CHECK(strstr(err, named) != NULL);
-            CHECK(strstr(err, "reads only version 56") != NULL);
+            CHECK(strstr(err, "reads versions 56 and 57") != NULL);
         }
         free(mem);
     }
@@ -1534,6 +1609,7 @@ int main(void)
     test_copy_steps_alike();
     test_memory_equals_file();
     test_content_pack_named();
+    test_version_56_opens();
     test_older_versions_refused();
     remove(SAVE_FILE);
     remove(BROKEN_FILE);

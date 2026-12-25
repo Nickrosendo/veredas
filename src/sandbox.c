@@ -575,7 +575,7 @@ static int trait_lines(const Sandbox *b, const Sim *s, char lines[][SKIP_COLS],
     }
     char name[16];
     name_from_id(b->target, name, sizeof(name));
-    snprintf(lines[n++], SKIP_COLS, "Give %s a trait. Its young inherit it.", name);
+    snprintf(lines[n++], SKIP_COLS, "Give %s a trait. Its young can inherit it.", name);
     /* The groups on one line, built a piece at a time: at says how far the
      * line is written, and each snprintf goes on from there. */
     int at = 0;

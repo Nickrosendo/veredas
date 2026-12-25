@@ -204,7 +204,8 @@ int main(void)
     CHECK(step == 5);
     run("--seed 5 --frames 500 --speed 30 " SMALL, idle);
     CHECK(chose && held > 0);
-    run("--seed 5 --frames 3000 --speed 30 " SMALL, star);
+    /* Seed 2 since rules 25: the camera's pick is held a while, then dies. */
+    run("--seed 2 --frames 3000 --speed 30 " SMALL, star);
     CHECK(step == 3 && held > 0 && starred_at > 0);
     CHECK(card_seen);
     TEST_SUMMARY();
