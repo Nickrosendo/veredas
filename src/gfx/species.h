@@ -1,6 +1,6 @@
 /*
  * species: the numbers of each animal's body. Which animal a family is drawn
- * as (its role, the hash, the size swaps) moved to the core on 2026-12-18
+ * as (its role, the hash) moved to the core on 2026-12-18
  * (kind.h), unchanged, so the mating rule can read it; this file keeps the
  * drawing side. A port of the mockup's SPECIES,
  * ROLES and anatomy() (attack-v9.html, lines 89-128).

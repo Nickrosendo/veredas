@@ -795,11 +795,9 @@ bool creature_grown(const Creature *c);
 /* Which animal it is drawn as (kind.h; defined in kind.c). Its role, from its
  * rounded genes (a ROLE_ value). */
 int creature_role(const Creature *c);
-/* Its animal for the mating rule: kind_unsized of its family and role, so size
- * swaps (a small hippo drawn as an otter) do not count. A SPECIES_ value. */
+/* Its animal, a SPECIES_ value: the one the mating rule reads and the one it is
+ * drawn as and named on the card, whatever its size. */
 int creature_kind(const Creature *c);
-/* Its animal as drawn and named on the card, at its real size. */
-int creature_kind_drawn(const Creature *c, const Settings *s);
 /* The energy at which this creature may mate: bigger bodies need more
  * (mate_threshold * size). */
 float creature_mate_needs(const Creature *c, const Settings *s);

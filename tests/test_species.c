@@ -97,107 +97,51 @@ static void test_every_species_listed_once_in_its_role(void)
 }
 
 /* How many of 3000 lineages land on each species of a role. */
-static void spread(int role, float real_size, int counts[SPECIES_COUNT])
+static void spread(int role, int counts[SPECIES_COUNT])
 {
     for (int s = 0; s < SPECIES_COUNT; s++) {
         counts[s] = 0;
     }
     for (uint32_t l = 0; l < 3000; l++) {
-        counts[species_pick(l, role, real_size)]++;
+        counts[species_pick(l, role)]++;
     }
 }
 
 static void test_species_hash_stable_and_spread(void)
 {
     for (uint32_t l = 0; l < 20; l++) {
-        int first = species_pick(l, ROLE_HUNTER, 2.0f);
+        int first = species_pick(l, ROLE_HUNTER);
         for (int i = 0; i < 1000; i++) {
-            if (species_pick(l, ROLE_HUNTER, 2.0f) != first) {
+            if (species_pick(l, ROLE_HUNTER) != first) {
                 CHECK(0);
                 break;
             }
         }
     }
     int counts[SPECIES_COUNT];
-    /* Three-species lists at a size where all are allowed. */
-    int three[3][4] = {
+    /* Three-species lists. */
+    int three[4][4] = {
         {ROLE_HUNTER, SPECIES_WOLF, SPECIES_LION, SPECIES_TIGER},
         {ROLE_RUNNER, SPECIES_HARE, SPECIES_GAZELLE, SPECIES_FOX},
         {ROLE_GRAZER, SPECIES_DEER, SPECIES_ZEBRA, SPECIES_GOAT},
+        {ROLE_ARMOURED, SPECIES_ELEPHANT, SPECIES_RHINO, SPECIES_ARMADILLO},
     };
-    for (int i = 0; i < 3; i++) {
-        spread(three[i][0], 2.0f, counts);
+    for (int i = 0; i < 4; i++) {
+        spread(three[i][0], counts);
         for (int k = 1; k <= 3; k++) {
             CHECK(counts[three[i][k]] >= 750 && counts[three[i][k]] <= 1260);
         }
     }
-    spread(ROLE_SWIMMER, 7.0f, counts); /* otter, beaver, hippo */
+    spread(ROLE_SWIMMER, counts); /* otter, beaver, hippo */
     CHECK(counts[SPECIES_OTTER] >= 750 && counts[SPECIES_OTTER] <= 1260);
     CHECK(counts[SPECIES_BEAVER] >= 750 && counts[SPECIES_BEAVER] <= 1260);
     CHECK(counts[SPECIES_HIPPO] >= 750 && counts[SPECIES_HIPPO] <= 1260);
     /* Two-species lists. */
-    spread(ROLE_WATCHER, 2.0f, counts);
+    spread(ROLE_WATCHER, counts);
     CHECK(counts[SPECIES_FENNEC] >= 1200 && counts[SPECIES_FENNEC] <= 1800);
     CHECK(counts[SPECIES_LEMUR] >= 1200 && counts[SPECIES_LEMUR] <= 1800);
-    spread(ROLE_ARMOURED, 4.0f, counts);
-    CHECK(counts[SPECIES_ELEPHANT] >= 1200 && counts[SPECIES_ELEPHANT] <= 1800);
-    CHECK(counts[SPECIES_RHINO] >= 1200 && counts[SPECIES_RHINO] <= 1800);
     /* The role matters: the same lineage need not agree across roles. */
     CHECK(species_hash(5, ROLE_HUNTER) != species_hash(5, ROLE_GRAZER));
-}
-
-static void test_size_rules(void)
-{
-    for (uint32_t l = 0; l < 500; l++) {
-        CHECK(species_pick(l, ROLE_ARMOURED, 1.0f) == SPECIES_ARMADILLO);
-        CHECK(species_pick(l, ROLE_ARMOURED, SPRITE_TWO_TILES - 0.01f) == SPECIES_ARMADILLO);
-        CHECK(species_pick(l, ROLE_ARMOURED, SPRITE_TWO_TILES) != SPECIES_ARMADILLO);
-        CHECK(species_pick(l, ROLE_ARMOURED, 20.0f) != SPECIES_ARMADILLO);
-        CHECK(species_pick(l, ROLE_SWIMMER, SPRITE_THREE_TILES - 0.01f) != SPECIES_HIPPO);
-        CHECK(species_pick(l, ROLE_SWIMMER, 1.0f) != SPECIES_HIPPO);
-        CHECK(SPECIES[species_pick(l, ROLE_SWIMMER, 1.0f)].role == ROLE_SWIMMER);
-    }
-    int hippos = 0;
-    for (uint32_t l = 0; l < 500; l++) {
-        hippos += species_pick(l, ROLE_SWIMMER, SPRITE_THREE_TILES) == SPECIES_HIPPO;
-    }
-    CHECK(hippos > 0);
-}
-
-/* A family keeps its species as it grows, except across its own threshold. */
-static void test_family_keeps_species_while_growing(void)
-{
-    const float sizes[5] = {1.0f, 3.0f, 5.9f, 6.0f, 9.0f};
-    int kept_swimmers = 0, hippos_seen = 0, kept_armoured = 0;
-    for (uint32_t l = 0; l < 2000; l++) {
-        int at[5];
-        for (int i = 0; i < 5; i++) {
-            at[i] = species_pick(l, ROLE_SWIMMER, sizes[i]);
-        }
-        if (at[3] != SPECIES_HIPPO) {
-            /* Not a hippo family: the same species at every size. */
-            for (int i = 0; i < 5; i++) {
-                CHECK(at[i] == at[3]);
-            }
-            kept_swimmers++;
-        } else {
-            hippos_seen++;
-            CHECK(at[4] == SPECIES_HIPPO);
-            CHECK(at[0] != SPECIES_HIPPO && at[2] != SPECIES_HIPPO);
-            /* Small enough, it is the same otter or beaver at every small size. */
-            CHECK(at[0] == at[1] && at[1] == at[2]);
-        }
-        /* Armoured: the large pick (elephant or rhino) is the same at every
-         * large size; the small one is always the armadillo. */
-        int large_a = species_pick(l, ROLE_ARMOURED, SPRITE_TWO_TILES);
-        int large_b = species_pick(l, ROLE_ARMOURED, 20.0f);
-        CHECK(large_a == large_b);
-        CHECK(species_pick(l, ROLE_ARMOURED, 1.0f) == SPECIES_ARMADILLO);
-        kept_armoured += large_a != SPECIES_ARMADILLO;
-    }
-    CHECK(kept_swimmers > 1000);
-    CHECK(hippos_seen > 500);
-    CHECK(kept_armoured == 2000);
 }
 
 static void test_small_gene_change_same_body(void)
@@ -210,8 +154,8 @@ static void test_small_gene_change_same_body(void)
     CHECK(species_role(&ra) == species_role(&rb));
     /* The whole drawing choice, for the raw and the changed genes. */
     for (uint32_t l = 0; l < 50; l++) {
-        CHECK(species_pick(l, species_role(&ra), 2.0f) ==
-              species_pick(l, species_role(&rb), 2.0f));
+        CHECK(species_pick(l, species_role(&ra)) ==
+              species_pick(l, species_role(&rb)));
     }
     /* A change big enough to cross a step does change the rounded trait. */
     b.size = 0.60f;
@@ -293,10 +237,10 @@ static void test_sea_roles(void)
     t.meat = 1.0f;
     CHECK(role_of(t) == ROLE_SEA_HUNTER);
     for (uint32_t lineage = 0; lineage < 200; lineage++) {
-        int s = species_pick(lineage, ROLE_SEA_HUNTER, 2.0f);
+        int s = species_pick(lineage, ROLE_SEA_HUNTER);
         CHECK(s == SPECIES_SHARK || s == SPECIES_DOLPHIN);
-        CHECK(species_pick(lineage, ROLE_SEA_ARMOURED, 2.0f) == SPECIES_SEA_TURTLE);
-        CHECK(species_pick(lineage, ROLE_SEA_GRAZER, 2.0f) == SPECIES_MANATEE);
+        CHECK(species_pick(lineage, ROLE_SEA_ARMOURED) == SPECIES_SEA_TURTLE);
+        CHECK(species_pick(lineage, ROLE_SEA_GRAZER) == SPECIES_MANATEE);
     }
 }
 
@@ -333,10 +277,10 @@ static void test_air_roles(void)
     t.sea = 1.0f;
     CHECK(role_of(t) == ROLE_AIR_HUNTER);
     for (uint32_t lineage = 0; lineage < 200; lineage++) {
-        int s = species_pick(lineage, ROLE_AIR_HUNTER, 2.0f);
+        int s = species_pick(lineage, ROLE_AIR_HUNTER);
         CHECK(s == SPECIES_EAGLE || s == SPECIES_VULTURE);
-        CHECK(species_pick(lineage, ROLE_AIR_GRAZER, 2.0f) == SPECIES_PARROT);
-        CHECK(species_pick(lineage, ROLE_AIR_WATCHER, 2.0f) == SPECIES_OWL);
+        CHECK(species_pick(lineage, ROLE_AIR_GRAZER) == SPECIES_PARROT);
+        CHECK(species_pick(lineage, ROLE_AIR_WATCHER) == SPECIES_OWL);
         CHECK(SPECIES[s].plan == PLAN_BIRD);
     }
 }
@@ -366,8 +310,6 @@ int main(void)
     test_roles_first_match_wins();
     test_every_species_listed_once_in_its_role();
     test_species_hash_stable_and_spread();
-    test_size_rules();
-    test_family_keeps_species_while_growing();
     test_small_gene_change_same_body();
     test_k_levels();
     test_anatomy_follows_genes();

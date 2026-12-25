@@ -23,8 +23,8 @@
  * the simulation every creature takes one cell. A size that is not a number
  * gives 1.
  */
-#define SPRITE_TWO_TILES KIND_TWO_TILES /* kind.h: the animal pick reads them too */
-#define SPRITE_THREE_TILES KIND_THREE_TILES
+#define SPRITE_TWO_TILES 3.0f
+#define SPRITE_THREE_TILES 6.0f
 int sprite_tiles_for(float size);
 
 /* Which picture size: the world at Normal (Close doubles it), the world at Far,
@@ -52,7 +52,7 @@ typedef struct {
  * (ground_strip.h) and the family strip use it. traits are rounded inside. */
 SpriteBody sprite_body_of(const BodyTraits *traits, int species, float real_size, int base);
 /* A living creature's: species_traits of its genome, the role from the rounded
- * traits, species_pick(lineage, role, creature_size), then sprite_body_of. */
+ * traits, species_pick(lineage, role), then sprite_body_of at its real size. */
 SpriteBody sprite_body(const Creature *c, const Settings *s, int base);
 /* Whether two bodies are the same body (field by field: a struct cannot be
  * compared with ==, and memcmp would also compare its padding bytes). */

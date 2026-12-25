@@ -3802,12 +3802,12 @@ void scene_draw_followed(Scene *sc, Canvas *c, const Sim *s,
 }
 
 /* A family's sample as a body: its species from the founder's id (lineage),
- * the role of its rounded traits and its mean real size, the choice
- * sprite_body makes for a living creature. */
+ * and the role of its rounded traits, the choice sprite_body makes for a living
+ * creature, drawn at its mean real size. */
 static SpriteBody sample_body(const FamilySample *sample, uint32_t lineage, int base)
 {
     BodyTraits rounded = species_round(&sample->traits);
-    int species = species_pick(lineage, species_role(&rounded), sample->body_size);
+    int species = species_pick(lineage, species_role(&rounded));
     return sprite_body_of(&sample->traits, species, sample->body_size, base);
 }
 
