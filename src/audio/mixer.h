@@ -23,7 +23,7 @@
  * this rate: nothing here converts one to another. */
 #define MIXER_RATE 44100
 /* How many streams, unpacked sounds and voices there is room for. */
-enum { MIXER_STREAMS = 8, MIXER_CLIPS = 32, MIXER_VOICES = 16 };
+enum { MIXER_STREAMS = 9, MIXER_CLIPS = 32, MIXER_VOICES = 16 };
 /* The two volumes the player sets. */
 enum { MIXER_MUSIC, MIXER_EFFECTS, MIXER_GROUPS };
 /* How long a change of a group's volume takes: a jump would click. */

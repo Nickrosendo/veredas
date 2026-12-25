@@ -89,7 +89,10 @@ content pack that asks.
 
 The window can play music, the sounds of the place (wind, water, birds by day,
 crickets by night, the weather) and short sounds for what the animals in view do;
-they fade as you zoom out or speed up. The recordings are not in this repository:
+they fade as you zoom out or speed up. Each season has music of its own: at 1 and
+2 ticks a second a new season starts one of its pieces, and in the dark a soft
+layer comes up over it, gone by dawn. From 5 a second up a night lasts four
+seconds or less, so only the season chooses the music. No piece is ever cut short. The recordings are not in this repository:
 they come with a content pack, so a build of this repository alone is silent and
 has no sound keys. Sound only listens: a world goes the same way with it or without,
 and with no sound device the game starts silent. `--no-sound` opens no device, and

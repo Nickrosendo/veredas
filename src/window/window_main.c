@@ -4868,6 +4868,8 @@ static void sound_frame(App *a)
         f.speed = APP_SPEEDS[a->speed];
         f.light = years_light(s->tick, s->set.ticks_per_day);
         f.season = years_season_of(s->tick, s->set.ticks_per_year);
+        f.ticks_per_year = s->set.ticks_per_year;
+        f.ticks_per_day = s->set.ticks_per_day;
         f.weather = a->weather_fx_kind;
         f.weather_strength = a->weather_fx;
         f.water = a->water_share;

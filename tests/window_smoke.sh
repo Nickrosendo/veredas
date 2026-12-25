@@ -672,8 +672,9 @@ done
     fail "the sound test's world is not the one without a window"
 volumes=$sound_home/veredas/sound.txt
 if [ $HAVE_SOUND -eq 1 ]; then
-    # The music, the wind and some animal were heard.
-    echo "$loud" | grep -q '^sound on 1 1 .*[1-9]' || fail "nothing was heard: $loud"
+    # The music, the wind and some animal were heard; not the night layer (the
+    # second number), at 30 ticks a second.
+    echo "$loud" | grep -q '^sound on 1 0 1 .*[1-9]' || fail "nothing was heard: $loud"
     [ ! -e "$volumes" ] || fail "volumes were written with nothing changed"
     heard --keys "b" >/dev/null && [ ! -e "$volumes" ] ||
         fail "a silent run wrote the player's volumes"

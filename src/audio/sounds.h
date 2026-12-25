@@ -14,6 +14,8 @@
  * the pack table's `kind`. */
 enum {
     SOUND_MUSIC, /* one entry per piece, as many as the pack likes */
+    SOUND_MUSIC_NIGHT, /* lies over any piece in the dark, going round and
+                        * round, so all of them must be in its key */
 
     SOUND_WIND,       /* over open land, and louder in the sky */
     SOUND_WATER,      /* a shore, by how much water is in view */
@@ -49,6 +51,9 @@ enum {
 typedef struct SoundFile {
     int kind; /* a SOUND_ value */
     const uint8_t *start, *end;
+    /* For music: the seasons it is for, a bit each (1 << SEASON_SPRING and so
+     * on, years.h), or 0 for all of them. */
+    int seasons;
 } SoundFile;
 
 #endif

@@ -154,27 +154,56 @@ static void short_sounds(Soundscape *s, const SoundFacts *f, SoundOrders *out)
     }
 }
 
-/* A new round: every piece once, in a new order, not beginning with the one
- * that has just been heard. */
-static void shuffle(Soundscape *s, int pieces)
+/* How long a number of ticks lasts at this speed. */
+static int ticks_ms(const SoundFacts *f, int ticks)
 {
-    s->pieces = pieces;
-    s->at = 0;
+    return f->speed > 0 ? (int)((int64_t)ticks * 1000 / f->speed) : 0;
+}
+
+/* The night layer: nothing at half light, rising to all of it where the world
+ * is dark (a quarter light, years_light) and a little beyond. The light goes
+ * smoothly, so this does too: at the default speed about four seconds in, eight
+ * there, four out. */
+static float night_layer(const SoundFacts *f)
+{
+    if (!f->world || !f->music_on || ticks_ms(f, f->ticks_per_day) / 3 < NIGHT_MIN_MS) {
+        return 0.0f;
+    }
+    float dark = (0.5f - f->light) / 0.35f;
+    return dark < 0.0f ? 0.0f : dark > 1.0f ? 1.0f : dark;
+}
+
+/* Whether a piece suits the season. */
+static bool fits(const SoundFacts *f, int piece)
+{
+    int seasons = f->piece_seasons[piece];
+    return seasons == 0 || (seasons & 1 << f->season) != 0;
+}
+
+/* The piece to start now: of those that fit, the ones heard least, and of
+ * these any one. So each comes round before one comes again, in an order that
+ * is never the same for long. The last piece is not repeated while another
+ * fits; and when none fits at all, every piece may come. */
+static int pick_piece(Soundscape *s, const SoundFacts *f, int pieces)
+{
+    int fitting = 0;
     for (int i = 0; i < pieces; i++) {
-        s->order[i] = i;
+        fitting += fits(f, i) ? 1 : 0;
     }
-    /* Fisher and Yates' shuffle: each place, from the end, swaps with one
-     * picked from those up to it. */
-    for (int i = pieces - 1; i > 0; i--) {
-        int j = (int)next_random(s, (uint32_t)i + 1u);
-        int kept = s->order[i];
-        s->order[i] = s->order[j];
-        s->order[j] = kept;
+    int best[MUSIC_PIECES_MAX], n = 0;
+    for (int i = 0; i < pieces; i++) {
+        if ((fitting > 0 && !fits(f, i)) ||
+            (i == s->last && (fitting > 0 ? fitting : pieces) > 1)) {
+            continue;
+        }
+        if (n > 0 && s->plays[i] < s->plays[best[0]]) {
+            n = 0; /* heard less than all so far: the list begins again */
+        }
+        if (n == 0 || s->plays[i] == s->plays[best[0]]) {
+            best[n++] = i;
+        }
     }
-    if (pieces > 1 && s->order[0] == s->last) {
-        s->order[0] = s->order[pieces - 1];
-        s->order[pieces - 1] = s->last;
-    }
+    return best[next_random(s, (uint32_t)n)];
 }
 
 static int next_music(Soundscape *s, const SoundFacts *f)
@@ -182,18 +211,21 @@ static int next_music(Soundscape *s, const SoundFacts *f)
     if (s->was_on && !f->music_on) {
         s->next_ms = f->now_ms + MUSIC_GAP_MIN_MS +
                      next_random(s, MUSIC_GAP_MAX_MS - MUSIC_GAP_MIN_MS);
+        s->rest_ms = f->now_ms + MUSIC_REST_MS;
     }
     s->was_on = f->music_on;
     int pieces = f->pieces < MUSIC_PIECES_MAX ? f->pieces : MUSIC_PIECES_MAX;
-    if (f->music_on || pieces <= 0 || f->now_ms < s->next_ms) {
+    bool new_season = f->world && s->last >= 0 && f->season != s->season &&
+                      ticks_ms(f, f->ticks_per_year) / SEASON_COUNT >= MUSIC_SEASON_MIN_MS;
+    uint64_t from = new_season ? s->rest_ms : s->next_ms;
+    if (f->music_on || pieces <= 0 || f->now_ms < from) {
         return -1;
     }
-    if (pieces != s->pieces || s->at >= s->pieces) {
-        shuffle(s, pieces);
-    }
-    s->last = s->order[s->at++];
+    s->last = pick_piece(s, f, pieces);
+    s->plays[s->last]++;
     /* Should the piece not start after all, the next is tried a gap later. */
-    s->next_ms = f->now_ms + MUSIC_GAP_MIN_MS;
+    s->next_ms = s->rest_ms = f->now_ms + MUSIC_GAP_MIN_MS;
+    s->season = f->season;
     return s->last;
 }
 
@@ -214,4 +246,5 @@ void soundscape_step(Soundscape *s, const SoundFacts *f, SoundOrders *out)
     s->clicks = f->clicks;
     s->loss = f->loss;
     out->music = next_music(s, f);
+    out->night = night_layer(f);
 }

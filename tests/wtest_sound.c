@@ -174,6 +174,35 @@ static void heard(long n)
     }
 }
 
+/* The music through a day at the default speed: the piece starts in the
+ * daylight alone, the night layer comes up over it in the dark, and goes when
+ * the world is made to run too fast for nights to be heard. */
+static void night(long n)
+{
+    const Fade *layer = &app->sound.mixer.streams[1].gain;
+    (void)loudest(); /* the device goes on asking */
+    if (n == 0) {
+        app->sound.keep = false;
+        app->sound.settings = sound_settings_default();
+    }
+    if (n == 180) { /* six seconds in: tick 12 of a day of 60 */
+        CHECK(app->sound.heard[SOUND_MUSIC] == 1);
+        CHECK(layer->target == 0.0f);
+    }
+    if (n == 330) { /* eleven: tick 22, dark */
+        CHECK(app->sound.heard[SOUND_MUSIC_NIGHT] == 1);
+        CHECK(layer->target > 0.5f);
+        CHECK(app->sound.mixer.streams[1].group == MIXER_MUSIC);
+        key('+'); /* 5 a second */
+    }
+    if (n == 335) {
+        CHECK(layer->target == 0.0f);
+        CHECK(layer->now > 0.0f); /* going down, not cut off */
+        CHECK(app->sound.heard[SOUND_MUSIC] == 1); /* the piece goes on */
+        CHECK(mixer_stream_on(&app->sound.mixer, 0));
+    }
+}
+
 /* No device: the game goes on, and the box says so. */
 static void deaf(long n)
 {
@@ -199,6 +228,9 @@ int main(void)
         run(WORLD "--sound", heard);
         CHECK(!audio_open); /* closed on leaving */
         CHECK(last_sum == quiet_sum);
+        run("--seed 3 --size 64x32 --speed 2 --zoom close --window 640x400 --frames 340 "
+            "--sound",
+            night);
         run(WORLD "--no-sound --sound", nothing);
         no_audio = true;
         run(WORLD "--sound", deaf);
