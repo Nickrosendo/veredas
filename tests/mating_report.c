@@ -57,22 +57,22 @@ typedef struct {
 } Fate;
 
 /* The animal the window draws c as, and its role through *role. */
-static int drawn(const Creature *c, const Settings *s, int *role)
+static int drawn(const Creature *c, int *role)
 {
     BodyTraits t = species_traits(&c->genome);
     BodyTraits r = species_round(&t);
     *role = species_role(&r);
-    return species_pick(c->lineage, *role, creature_size(c, s));
+    return species_pick(c->lineage, *role);
 }
 
 /* Counts per year (and for the seen years together). */
 typedef struct {
     long births, pair[PAIR_KINDS], same_animal_other_family, neither, new_role;
     long habitat_cross;
-    /* Strangers by the rule's own reading (creature_kind, kind.h: the animal
-     * before any size swap) rather than as drawn: the births the rule, once
-     * whole, would refuse. Added with the rule (slice 2); the baseline has
-     * no such field. */
+    /* Strangers by the rule's own reading (creature_kind, kind.h): the births
+     * the rule, once whole, would refuse. Added with the rule (slice 2); the
+     * baseline has no such field. Since 2026-12-25 every size is drawn as its
+     * own animal, so this and stranger_cross count the same births. */
     long rule_cross;
 } Counts;
 
@@ -195,8 +195,8 @@ int main(int argc, char **argv)
                 continue;
             }
             int ra, rb, rc;
-            int da = drawn(pa, &set, &ra), db = drawn(pb, &set, &rb);
-            int dc = drawn(c, &set, &rc);
+            int da = drawn(pa, &ra), db = drawn(pb, &rb);
+            int dc = drawn(c, &rc);
             float kin = genome_kinship(&pa->genome, &pb->genome);
             int pair = da == db ? PAIR_SAME : kin >= KIN_PASS ? PAIR_KIN : PAIR_STRANGER;
             bool neither = dc != da && dc != db;
@@ -228,7 +228,7 @@ int main(int argc, char **argv)
             alive++;
             hab[creature_habitat(c)]++;
             lines += c->sea_line || c->air_line;
-            shown[drawn(c, &set, &role)] = 1;
+            shown[drawn(c, &role)] = 1;
         }
         int kinds = 0;
         for (int k = 0; k < SPECIES_COUNT; k++) {

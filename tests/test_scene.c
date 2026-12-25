@@ -622,10 +622,13 @@ static void test_known_world_pixels(void)
          * way (facing from their last steps, held a moment), 259 pixels at
          * Close and 22 at Detail; old and new written out and compared side
          * by side. The same-species rule on by default (rules 23,
-         * 2026-12-18): another world; no drawing file changed. */
+         * 2026-12-18): another world; no drawing file changed. Every size
+         * drawn as its own animal (2026-12-25): the same world; a small
+         * armadillo is a small rhino or elephant, a large elephant a large
+         * armadillo, 364 pixels at Far; compared side by side. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
             0x127766d905537bcfu, 0xde9a51afed6762fu,
-            0x3bf35ae53d8562feu, 0xa5ad605d25eb442du,
+            0xdeef2ebea04eb78eu, 0xa5ad605d25eb442du,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -827,7 +830,7 @@ static void test_strip_and_enlarged_bodies(void)
     scene_draw_strip(&sc, &c, &f, 5, 0, 0, SCENE_PANEL_W);
     BodyTraits r = species_round(&out[0].traits);
     SpritePalette pal;
-    sprite_palette(&pal, species_pick(5, species_role(&r), out[0].body_size), out[0].hue);
+    sprite_palette(&pal, species_pick(5, species_role(&r)), out[0].hue);
     int coloured = 0;
     for (int j = 0; j < ch; j++) {
         for (int i = 0; i < cw; i++) {
@@ -1725,9 +1728,11 @@ static void test_underwater_pixels(void)
      * The steadier facing (2026-12-17): the same world; at Close one animal
      * faces another way, 38 pixels; old and new written out and compared
      * side by side. The same-species rule on by default (rules 23,
-     * 2026-12-18): another world; no drawing file changed. */
+     * 2026-12-18): another world; no drawing file changed. Every size drawn
+     * as its own animal (2026-12-25): the same world; 117 pixels at Far, on
+     * the shore; compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0xf2522b1b13a64ed3u, 0xc7f3e8d2860a319bu, 0x276507c98f4d89e9u,
+        0xf2522b1b13a64ed3u, 0xc7f3e8d2860a319bu, 0xc92fbac95393f635u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -2407,6 +2412,13 @@ static void test_trees_sort_with_bodies(void)
     g->g[GENE_SWIM] = 0.0f;
     g->g[GENE_ARMOUR] = 1.0f;
     g->g[GENE_SIZE] = 1.0f;
+    /* The family name picks among the armoured: the first name that gives an
+     * elephant or a rhino, since an armadillo is low however large. */
+    uint32_t family = 1;
+    while (species_pick(family, ROLE_ARMOURED) == SPECIES_ARMADILLO) {
+        family++;
+    }
+    s.pool.items[below].lineage = family;
     int kind = sprite_body(&s.pool.items[below], &s.set, SPRITE_BASE_NORMAL).species;
     CHECK(kind == SPECIES_ELEPHANT || kind == SPECIES_RHINO);
     s.tick = 2000; /* summer, and past the body's age */
@@ -3413,9 +3425,12 @@ static void test_sky_pixels(void)
      * (2026-12-17): the same world; an elephant and a small animal face the
      * other way, 424 pixels at Normal and 158 at Close; old and new written
      * out and compared side by side. The same-species rule on by default
-     * (rules 23, 2026-12-18): another world; no drawing file changed. */
+     * (rules 23, 2026-12-18): another world; no drawing file changed. Every
+     * size drawn as its own animal (2026-12-25): the same world; the
+     * armadillo below is a small rhino, 776 pixels at Close, 195 at Normal
+     * and 224 at Far; compared side by side. */
     static const uint64_t EXPECTED[3] = {
-        0xbd32f507798172c3u, 0x636ef72e83da7114u, 0xf470946c7892b4b5u,
+        0x8f2e2b63551e9ae3u, 0x2186093fa6b3165du, 0x60f7860093249d39u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {

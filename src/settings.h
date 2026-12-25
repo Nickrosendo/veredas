@@ -198,7 +198,7 @@ typedef struct {
     int mate_by_kin;
     /* The same-species rule (the same-species mating plan, 2026-12-18). 1: two
      * animals may have young only when they are drawn as the same animal
-     * (creature_kind, kind.h: the pick before any size swap) or are close kin
+     * (creature_kind, kind.h) or are close kin
      * (pool_kinship at mate_kin_pass or more). Of the willing partners in
      * reach, the nearest drawn as the same animal is taken first, then the
      * nearest close relative, then, only while the line fades in, the nearest.

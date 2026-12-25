@@ -119,11 +119,12 @@ say "5 drawn animals on show at year 23" "$animals_pct % of the baseline's $base
     "at_least $animals_pct 90"
 
 # Not bars, for reading the result: the same strangers by the rule's own
-# reading (the animal before any size swap; reports from the rule on carry it),
+# reading (reports from the rule on carry it; the baseline was made while a small
+# elephant was still drawn as another animal),
 # and the sea animals and flyers at year 23 against the baseline's.
 if grep -q ' rule_cross ' "$TMP/summary"; then
     rule=$(sum_field rule_cross < "$TMP/summary")
-    echo "info  strangers by the rule's reading (size-free animal): $(pct "$rule" "$births") % of $births births"
+    echo "info  strangers by the rule's reading: $(pct "$rule" "$births") % of $births births"
 fi
 for f in walkers sea flyers; do
     now=$(sum_field "$f" < "$TMP/summary")

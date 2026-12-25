@@ -265,7 +265,7 @@ static void test_body_of_matches_body(void)
         BodyTraits t = species_traits(&c.genome);
         BodyTraits r = species_round(&t);
         float size = creature_size(&c, &set);
-        int species = species_pick(c.lineage, species_role(&r), size);
+        int species = species_pick(c.lineage, species_role(&r));
         SpriteBody of = sprite_body_of(&t, species, size, SPRITE_BASE_NORMAL);
         SpriteBody body = sprite_body(&c, &set, SPRITE_BASE_NORMAL);
         CHECK(sprite_body_equal(&of, &body));

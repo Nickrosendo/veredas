@@ -7,7 +7,7 @@
  * result, and gfx/species.c keeps only the drawing numbers.
  *
  * Pure and derivable: no random numbers, no stored state. Only saved values are
- * read (genes, lineage, growth), so a load, a replay, the prelude thread and the
+ * read (genes, lineage), so a load, a replay, the prelude thread and the
  * window always agree on an animal, and nothing new is saved.
  *
  * RULES DATA: the role of each animal (KIND_ROLE, in table order) decides,
@@ -22,8 +22,8 @@
 
 /* Only genome.h: the drawing includes this header too, and creature.h would
  * bring the core's names (Hit, for one) into drawing files that use the same
- * names for their own. The creature-facing calls (creature_role, creature_kind,
- * creature_kind_drawn) are declared in creature.h and defined in kind.c. */
+ * names for their own. The creature-facing calls (creature_role, creature_kind)
+ * are declared in creature.h and defined in kind.c. */
 #include "genome.h" /* Genome, the GENE_ values, SEA_FROM, AIR_FROM */
 
 /* The inherited traits a body shows, each 0..1. The last four are parts:
@@ -78,25 +78,14 @@ extern const int KIND_ROLE[SPECIES_COUNT];
  * which cannot reach the drawing's names. Not rules data. */
 extern const char *const KIND_PLURAL[SPECIES_COUNT];
 
-/* The sizes where a body is drawn two and three tiles wide (gfx/sprite.h names
- * them SPRITE_TWO_TILES and SPRITE_THREE_TILES). The pick reads them because
- * some animals only suit some sizes. */
-#define KIND_TWO_TILES 3.0f
-#define KIND_THREE_TILES 6.0f
-
 /* A number from the founder's id and the role, the same every time. */
 uint32_t species_hash(uint32_t lineage, int role);
 
-/* The family's animal in this role before any size swap: the first pick from
- * the role's whole list. The mating rule compares this one, so a growing hippo
- * line is one animal for mating while its small young are drawn otherwise. */
-int kind_unsized(uint32_t lineage, int role);
-
-/* The family's species in this role at this real size. The hash picks from the
- * role's whole list, in table order, whatever the size, so a family keeps its
- * species as it grows. Only when that species is not allowed at this size
- * (hippo below KIND_THREE_TILES, armadillo at or above KIND_TWO_TILES,
- * elephant and rhino below it) does a second hash pick among the allowed ones. */
-int species_pick(uint32_t lineage, int role, float real_size);
+/* The family's animal in this role: the hash picks from the role's whole list,
+ * in table order. The mating rule compares it and the picture shows it, at any
+ * size: a small elephant is a small elephant. Until 2026-12-25 the picture
+ * swapped a small elephant, rhino or hippo and a large armadillo for another
+ * animal of the role, so calves did not look like their parents. */
+int species_pick(uint32_t lineage, int role);
 
 #endif

@@ -45,7 +45,7 @@ SpriteBody sprite_body(const Creature *c, const Settings *s, int base)
     BodyTraits t = species_traits(&c->genome);
     BodyTraits rounded = species_round(&t);
     float size = creature_size(c, s);
-    int species = species_pick(c->lineage, species_role(&rounded), size);
+    int species = species_pick(c->lineage, species_role(&rounded));
     /* Only a body with wings over the line can be up, and only then are they
      * drawn spread. */
     t.aloft = c->up > 0 && t.air > 0.5f ? 1.0f : 0.0f;

@@ -1,6 +1,6 @@
 #include "kind.h"
 
-#include "creature.h" /* creature_role, creature_kind, creature_kind_drawn */
+#include "creature.h" /* creature_role, creature_kind */
 
 /* The drawing's gfx_mix (gfx/gfx_hash.h), repeated here because the core never
  * includes drawing headers. The two must stay equal: test_kind checks it. */
@@ -126,80 +126,23 @@ uint32_t species_hash(uint32_t lineage, int role)
     return kind_mix(lineage * 0x9E3779B1u ^ (uint32_t)role * 0x85EBCA77u);
 }
 
-/* Whether this species may be drawn at this real size. */
-static bool allowed_at(int species, float real_size)
-{
-    /* !(a >= b) rather than (a < b): a size that is not a number then counts
-     * as small, like sprite_tiles_for does. */
-    bool small = !(real_size >= KIND_TWO_TILES);
-    switch (species) {
-    case SPECIES_HIPPO:
-        return real_size >= KIND_THREE_TILES;
-    case SPECIES_ARMADILLO:
-        return small;
-    case SPECIES_ELEPHANT:
-    case SPECIES_RHINO:
-        return !small;
-    default:
-        return true;
-    }
-}
-
-/* The index-th species (in table order) of this role that passes the filter:
- * every species of the role when only_allowed is false, else only those
- * allowed at real_size. Returns -1 when there are fewer than index + 1. */
-static int nth_of_role(int role, int index, bool only_allowed, float real_size)
-{
-    for (int s = 0; s < SPECIES_COUNT; s++) {
-        if (KIND_ROLE[s] == role && (!only_allowed || allowed_at(s, real_size))) {
-            if (index == 0) {
-                return s;
-            }
-            index--;
-        }
-    }
-    return -1;
-}
-
-static int count_of_role(int role, bool only_allowed, float real_size)
+int species_pick(uint32_t lineage, int role)
 {
     int count = 0;
     for (int s = 0; s < SPECIES_COUNT; s++) {
-        if (KIND_ROLE[s] == role && (!only_allowed || allowed_at(s, real_size))) {
-            count++;
-        }
+        count += KIND_ROLE[s] == role; /* a comparison is 1 or 0, so it adds up */
     }
-    return count;
-}
-
-int species_pick(uint32_t lineage, int role, float real_size)
-{
-    int all = count_of_role(role, false, real_size);
-    if (all == 0) {
+    if (count == 0) {
         return SPECIES_WOLF; /* a role out of range: nothing to choose from */
     }
-    uint32_t h = species_hash(lineage, role);
-    /* First the pick from the whole list, whatever the size, so a family keeps
-     * its species as it grows (kind_unsized, the same sum). */
-    int pick = nth_of_role(role, (int)(h % (uint32_t)all), false, real_size);
-    if (allowed_at(pick, real_size)) {
-        return pick;
+    int index = (int)(species_hash(lineage, role) % (uint32_t)count);
+    int pick = SPECIES_WOLF;
+    for (int s = 0; s < SPECIES_COUNT; s++) {
+        if (KIND_ROLE[s] == role && index-- == 0) {
+            pick = s; /* the index-th of the role, in table order */
+        }
     }
-    /* Not allowed at this size (a hippo too small, an armadillo too big): a
-     * second hash picks among the allowed ones. Every role has at least one. */
-    int allowed = count_of_role(role, true, real_size);
-    uint32_t h2 = kind_mix(h ^ 0xC2B2AE35u);
-    return nth_of_role(role, (int)(h2 % (uint32_t)allowed), true, real_size);
-}
-
-int kind_unsized(uint32_t lineage, int role)
-{
-    int all = count_of_role(role, false, 0.0f);
-    if (all == 0) {
-        return SPECIES_WOLF; /* as species_pick */
-    }
-    uint32_t h = species_hash(lineage, role);
-    return nth_of_role(role, (int)(h % (uint32_t)all), false, 0.0f);
+    return pick;
 }
 
 int creature_role(const Creature *c)
@@ -211,10 +154,5 @@ int creature_role(const Creature *c)
 
 int creature_kind(const Creature *c)
 {
-    return kind_unsized(c->lineage, creature_role(c));
-}
-
-int creature_kind_drawn(const Creature *c, const Settings *s)
-{
-    return species_pick(c->lineage, creature_role(c), creature_size(c, s));
+    return species_pick(c->lineage, creature_role(c));
 }

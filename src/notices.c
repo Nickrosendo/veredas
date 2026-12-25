@@ -696,17 +696,10 @@ static void check_kinds(Notices *n, const Sim *s)
         n->kind_told = true;
         n->kind_last = now;
         may_tell = false;
-        char family[16], text[NOTICE_TEXT], small[40] = "";
+        char family[16], text[NOTICE_TEXT];
         name_from_id(c->lineage, family, sizeof(family));
-        /* The kind is the rule's, before any size swap: a young hippo,
-         * elephant or rhino is drawn as another animal until it grows, and
-         * the followed young would otherwise not match the words. */
-        int drawn = creature_kind_drawn(c, &s->set);
-        if (drawn != kind) {
-            snprintf(small, sizeof(small), " (%s while small)", KIND_PLURAL[drawn]);
-        }
-        snprintf(text, sizeof(text), "a new kind: the first %s of the %s family%s",
-                 KIND_PLURAL[kind], family, small);
+        snprintf(text, sizeof(text), "a new kind: the first %s of the %s family",
+                 KIND_PLURAL[kind], family);
         notices_tell(n, s->tick, c->id, NOTICE_KIND, text);
     }
     memcpy(n->kinds, kind_scratch, sizeof(n->kinds));
