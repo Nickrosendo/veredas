@@ -218,6 +218,55 @@ static void test_cross_takes_each_trait_from_a_parent(void)
     CHECK(from_a > 0 && from_b > 0);
 }
 
+/* With mate_mother_body on, the first parent is the mother and the nine genes
+ * that decide which animal a body is drawn as (kind.h) all come from it; the
+ * other traits still come from either. The draws are the same as with it off,
+ * so every other gene and weight, and the generator after it, are too. */
+static void test_cross_animal_genes_from_the_mother(void)
+{
+    const int hers[] = {GENE_SPEED, GENE_SIGHT, GENE_LEAF, GENE_FRUIT, GENE_MEAT,
+                        GENE_ARMOUR, GENE_LEGS, GENE_SWIM, GENE_WINGS};
+    unsigned mothers = 0;
+    for (int i = 0; i < (int)(sizeof hers / sizeof hers[0]); i++) {
+        mothers |= 1u << hers[i];
+    }
+    Settings on = settings_default(), off = on;
+    CHECK(on.mate_mother_body == 1); /* the default since rules 25 */
+    off.mate_mother_body = 0;
+    on.mutation_rate = off.mutation_rate = 0.0f;
+    Rng r1, r2;
+    rng_seed(&r1, 11);
+    rng_seed(&r2, 11);
+    Genome mother, father, child, plain;
+    two_parents(&mother, &father);
+    int wrong = 0, differ = 0, from_father_off = 0;
+    unsigned other_from_mother = 0, other_from_father = 0;
+    for (int k = 0; k < 200; k++) {
+        genome_cross(&child, &mother, &father, &r1, &on);
+        genome_cross(&plain, &mother, &father, &r2, &off);
+        for (int i = 0; i < GENOME_LEN; i++) {
+            if (i < GENE_TRAITS && (mothers & (1u << i))) {
+                wrong += child.g[i] != mother.g[i];
+                from_father_off += plain.g[i] == father.g[i];
+                continue;
+            }
+            differ += child.g[i] != plain.g[i];
+            if (i < GENE_TRAITS) {
+                *(child.g[i] == mother.g[i] ? &other_from_mother : &other_from_father) |=
+                    1u << i;
+            }
+        }
+    }
+    CHECK(wrong == 0);
+    CHECK(from_father_off > 0); /* off, the father gives them too */
+    CHECK(differ == 0);
+    CHECK(rng_next(&r1) == rng_next(&r2));
+    /* Every other trait came from each parent at least once in 200. */
+    unsigned rest = ((1u << GENE_TRAITS) - 1u) & ~mothers;
+    CHECK(other_from_mother == rest);
+    CHECK(other_from_father == rest);
+}
+
 /* The sign every weight of hidden value h has, or 0 when they disagree. */
 static int hidden_group_sign(const Genome *g, int h)
 {
@@ -457,6 +506,7 @@ int main(void)
     test_kinship();
     test_instinct_recipe();
     test_cross_takes_each_trait_from_a_parent();
+    test_cross_animal_genes_from_the_mother();
     test_cross_keeps_hidden_groups_whole();
     test_cross_child_can_differ_from_both();
     test_cross_draws_the_same_count();

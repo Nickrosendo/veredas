@@ -138,8 +138,10 @@
  * 0x97384fd83459cf31). Then grudges on by default (rules 24, 2026-12-23;
  * this machine's value from its own test run; rules 23's was
  * 0x4208a41e4f54a8cf). GitHub's Actions are off (2026-12-20), so its own
- * below is still rules 23's, to be read from the next run there. */
-#define SEED_7_AFTER_500 0xe852a22a101aa0d1ULL
+ * below is still rules 23's, to be read from the next run there. Then the
+ * child is its mother's animal (rules 25, 2026-12-25; this machine's value
+ * from its own test run; rules 24's is SEED_7_AFTER_500_RULES_24). */
+#define SEED_7_AFTER_500 0x4f8f7f2f323ba994ULL
 /* The same world on GitHub's Linux runner. Its maths library rounds the last
  * bit of some tanhf results differently from Debian 12 on Nicolas's machine
  * (found 2026-11-19: the runner image changed, and the old code's pin failed
@@ -249,7 +251,36 @@ static void test_same_seed_same_checksum(void)
      * value above changes how worlds unfold, so old world codes would replay
      * wrong: raise VEREDAS_RULES (sim.h) in the same commit, and this number with
      * it. Checked on every platform, since it is the rule, not the maths. */
-    CHECK(VEREDAS_RULES == 24);
+    CHECK(VEREDAS_RULES == 25);
+    sim_free(&a);
+    sim_free(&b);
+}
+
+/* Worlds saved by rules 24 go on by them (save.c, version 56), and a code
+ * copied from one replays it: so with the two settings of rules 25 put back,
+ * the world must be rules 24's own, whose fingerprint this is. Compared only
+ * where the maths library is the one it was pinned with: the default world
+ * tells. */
+#define SEED_7_AFTER_500_RULES_24 0xe852a22a101aa0d1ULL
+static void test_old_rules_still_make_the_old_world(void)
+{
+    Settings set = settings_default();
+    set.mate_mother_body = 0;
+    set.mate_kin_pass = 0.5f;
+    Settings now = settings_default();
+    Sim a, b;
+    CHECK(sim_init(&a, &set, 7, 64, 32));
+    CHECK(sim_init(&b, &now, 7, 64, 32));
+    for (int i = 0; i < 500; i++) {
+        sim_step(&a);
+        sim_step(&b);
+    }
+    printf("seed 7 after 500 steps, rules 24: 0x%016llx\n",
+           (unsigned long long)sim_checksum(&a));
+    CHECK(sim_checksum(&a) != sim_checksum(&b));
+    if (sim_checksum(&b) == SEED_7_AFTER_500) {
+        CHECK(sim_checksum(&a) == SEED_7_AFTER_500_RULES_24);
+    }
     sim_free(&a);
     sim_free(&b);
 }
@@ -678,6 +709,7 @@ int main(void)
     CHECK(brain_register(&BRAIN_SCRIPT));
     test_call_costs();
     test_same_seed_same_checksum();
+    test_old_rules_still_make_the_old_world();
     test_other_seed_differs();
     test_reseed_matches_fresh_init();
     test_bad_size_fails();

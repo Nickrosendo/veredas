@@ -125,7 +125,10 @@ typedef struct Sim {
  * from it carry 22). */
 /* 24: grudges (grudge.h): a killed animal's young remember its killer, and
  * herds drive it off (the grudges plan, 2026-12-23). */
-#define VEREDAS_RULES 24
+/* 25: a child takes its animal's genes and its family from its mother
+ * (mate_mother_body), and relatives of different animals have young only from
+ * a kinship of 0.75 (mate_kin_pass): keep the mother's animal, 2026-12-25. */
+#define VEREDAS_RULES 25
 
 /* Allocates a w by h world and a creature pool, opens the brain named in
  * set and builds the world from seed. False if the size or the pool

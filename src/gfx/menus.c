@@ -120,7 +120,7 @@ static void draw_trait(Ui *u, Canvas *c, int x, int y, const Sandbox *b)
     int h = menu_height(SANDBOX_MENU_TRAIT);
     char name[16], title[96];
     name_from_id(b->target, name, sizeof(name));
-    snprintf(title, sizeof(title), "Give %s a trait. Its young inherit it.", name);
+    snprintf(title, sizeof(title), "Give %s a trait. Its young can inherit it.", name);
     int row = frame(u, c, x, y, h, title, true);
     group_row(u, c, x, row, b);
     row += ROW;

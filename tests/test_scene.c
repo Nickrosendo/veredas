@@ -40,11 +40,12 @@ static void test_drawing_changes_nothing(void)
 {
     Settings set = day_settings();
     Sim plain, drawn;
-    /* Seed 7: a small world with fights in its first 2,000 ticks (rules 21,
+    /* A small world with fights in its first 2,000 ticks (rules 21,
      * 2026-12-15: seed 3's had 2 slot-ticks in a fight with the quarry off
-     * and none with it on; seed 7's 117). */
-    CHECK(sim_init(&plain, &set, 7, 64, 32));
-    CHECK(sim_init(&drawn, &set, 7, 64, 32));
+     * and none with it on; seed 7's 117). Seed 36 since rules 25: 42
+     * slot-frames; seed 7's fight is over before a frame shows it. */
+    CHECK(sim_init(&plain, &set, 36, 64, 32));
+    CHECK(sim_init(&drawn, &set, 36, 64, 32));
     Scene sc;
     CHECK(scene_init(&sc, &drawn));
     Canvas c;
@@ -625,10 +626,12 @@ static void test_known_world_pixels(void)
          * 2026-12-18): another world; no drawing file changed. Every size
          * drawn as its own animal (2026-12-25): the same world; a small
          * armadillo is a small rhino or elephant, a large elephant a large
-         * armadillo, 364 pixels at Far; compared side by side. */
+         * armadillo, 364 pixels at Far; compared side by side. The child is
+         * its mother's animal (rules 25, 2026-12-25): another world; no
+         * drawing file changed. */
         static const uint64_t EXPECTED[CAMERA_ZOOMS] = {
-            0x127766d905537bcfu, 0xde9a51afed6762fu,
-            0xdeef2ebea04eb78eu, 0xa5ad605d25eb442du,
+            0x74ab29337a77fec3u, 0xb55bffc459c622b1u,
+            0xffed11ad9f4d5508u, 0x3bdf41f3dcf28920u,
         };
         if (pinned && hashes[level] != EXPECTED[level]) {
             printf("level %d: 0x%llxu\n", level,
@@ -1730,9 +1733,10 @@ static void test_underwater_pixels(void)
      * side by side. The same-species rule on by default (rules 23,
      * 2026-12-18): another world; no drawing file changed. Every size drawn
      * as its own animal (2026-12-25): the same world; 117 pixels at Far, on
-     * the shore; compared side by side. */
+     * the shore; compared side by side. The child is its mother's animal
+     * (rules 25, 2026-12-25): another world; no drawing file changed. */
     static const uint64_t EXPECTED[3] = {
-        0xf2522b1b13a64ed3u, 0xc7f3e8d2860a319bu, 0xc92fbac95393f635u,
+        0x43d3fb069844e70du, 0x7e05ca68fe5bf3c2u, 0xcdb92e4ce1c28596u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {
@@ -3428,9 +3432,10 @@ static void test_sky_pixels(void)
      * (rules 23, 2026-12-18): another world; no drawing file changed. Every
      * size drawn as its own animal (2026-12-25): the same world; the
      * armadillo below is a small rhino, 776 pixels at Close, 195 at Normal
-     * and 224 at Far; compared side by side. */
+     * and 224 at Far; compared side by side. The child is its mother's
+     * animal (rules 25, 2026-12-25): another world; no drawing file changed. */
     static const uint64_t EXPECTED[3] = {
-        0x8f2e2b63551e9ae3u, 0x2186093fa6b3165du, 0x60f7860093249d39u,
+        0x6da2565db7383c9cu, 0xcac57ffe94435a0eu, 0x6bb38bfa794a8267u,
     };
     for (int zoom = 0; zoom < 3; zoom++) {
         if (pinned && hashes[zoom] != EXPECTED[zoom]) {

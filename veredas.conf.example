@@ -234,10 +234,13 @@ mate_by_kin = 0
 mate_same_kind = 1
 
 # kinship from which a pair passes the same-animal rule (0 to 1)
-mate_kin_pass = 0.5
+mate_kin_pass = 0.75
 
 # years the same-animal rule fades in over (0: whole at once) (0 to 1e+06)
 mate_kind_years = 2
+
+# 1: a child takes the genes that decide its animal, and its family, from its mother (0 to 1)
+mate_mother_body = 1
 
 # ticks before a creature can mate (0 to 2147483647)
 mate_age = 50

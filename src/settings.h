@@ -209,8 +209,20 @@ typedef struct {
      * court again. On by default since rules 23 (2026-12-18). 0: nothing of
      * this, as before. */
     int mate_same_kind;
-    float mate_kin_pass;     /* kinship from which a pair always passes the rule */
+    /* Kinship from which a pair always passes the rule. 0.75 since rules 25
+     * (0.5 before): measured on 15 worlds, young of parents of different
+     * animals fell to 0.6 % of births, and lines that take to the sea or the
+     * air by themselves still got as far. */
+    float mate_kin_pass;
     float mate_kind_years;   /* years the rule fades in over; 0: whole from tick 0 */
+    /* 1: a child is its mother's animal (keep the mother's animal, the owner's
+     * choice, 2026-12-25). The genes that decide which animal a body is drawn
+     * as (genome_animal_gene) all come from its mother, the parent that chose
+     * to mate, and so does its family name; its other genes and its brain still
+     * mix. Only a mutation then makes a child another animal. No colour starts
+     * a new family (family_split is not read). On by default since rules 25.
+     * 0: each gene from either parent and the name by colour, as before. */
+    int mate_mother_body;
     int mate_age;            /* ticks before a creature can mate */
     float sense_age_half;    /* the age sensed as 0.5 */
     /* How recently a creature ate is sensed as 1 just after a meal, falling

@@ -199,12 +199,14 @@ typedef struct {
     bool alive;
     int32_t next_free;  /* while dead: the next free slot, or -1 */
     uint32_t id;        /* unique for the whole run, never reused */
-    /* The family name: a founder's own id, and for a child the name of one
-     * parent, chosen at random, like a surname. Not a measure of relatedness:
-     * with two parents, most of a child's genes can come from the other side. */
+    /* The family name: a founder's own id, and for a child its mother's
+     * (mate_mother_body; with it off, the parent's whose colour is nearer its
+     * own). Not a measure of relatedness: with two parents, most of a child's
+     * genes can come from the other side. */
     uint32_t lineage;
-    /* The colour its family started with. A child whose own colour has drifted
-     * further than family_split from this leaves, and starts a family of its own. */
+    /* The colour its family started with. With mate_mother_body off, a child
+     * whose own colour has drifted further than family_split from this leaves,
+     * and starts a family of its own. */
     float family_hue;
     /* 1 when its line took to the sea by evolution: it has a sea body and was
      * born to two land-bodied parents, or descends from one who was (either
@@ -216,8 +218,10 @@ typedef struct {
     uint8_t air_line;
     /* The player's trait gifts on its line: bit i for entry i of the world's
      * action log (the first ACTIONS_GIFT_LINES entries), set on the creature
-     * given it and passed on by either parent. So a gift's carriers are its
-     * own line, not everyone whose gene happens to sit near the value given.
+     * given it and passed on by either parent, though the gene itself may come
+     * from the other one (with mate_mother_body, an animal's genes only from
+     * its mother). A gift's carriers are those of its own line whose gene still
+     * sits near the value given, not everyone's whose gene happens to.
      * Read by no rule, not hashed. Saved. */
     uint64_t gifts;
     /* Where it is: 0 on the ground grid (World.occupant), 1 + k on sky grid k

@@ -119,7 +119,13 @@ _Static_assert(sizeof(SAVE_MAGIC_OLD) == SAVE_MAGIC_LEN + 1, "old save marker le
  * settings, off. */
 /* 56: herds driving killers off: whether a creature was, and since when; whether
  * its quarry is a grudge's; seven settings. */
-#define SAVE_VERSION 56u
+/* 57: a child is its mother's animal (mate_mother_body, rules 25), one setting.
+ * Version 56 (0.8.18 to 0.8.24) still opens, the owner's choice: the file has
+ * every setting but that one, which is read as 0, so an old world goes on by
+ * the rules it was made with. */
+#define SAVE_VERSION 57u
+#define SAVE_VERSION_OLDEST 56u
+#define SAVE_VERSION_MOTHER 57u /* the first with mate_mother_body */
 
 /* No value in a healthy world comes near this. Bounding them keeps sums
  * from reaching infinity, and float-to-int conversions defined. */
@@ -709,6 +715,7 @@ typedef struct {
     FILE *f;
     const unsigned char *buf;
     size_t len, at;
+    uint32_t version;    /* the file's, once its header is read */
     const char *problem; /* NULL while all is well */
     /* Room for the one message that has numbers in it. problem may point here:
      * this lives as long as the Reader does, which is long enough. */
@@ -806,6 +813,11 @@ static bool get_settings(Reader *r, Settings *set, char *err, size_t errlen)
 {
     for (int i = 0; i < settings_count(); i++) {
         const SettingInfo *info = settings_info(i);
+        if (r->version < SAVE_VERSION_MOTHER && info->type == SETTING_INT &&
+            settings_int(set, info) == &set->mate_mother_body) {
+            set->mate_mother_body = 0; /* not in the file: the rule was not there */
+            continue;
+        }
         if (info->type == SETTING_INT) {
             *settings_int(set, info) = get_i32(r);
         } else if (info->type == SETTING_FLOAT) {
@@ -1419,20 +1431,24 @@ static bool get_header(Reader *r, int *width, int *height, char *content)
         return false;
     }
     uint32_t version = get_u32(r);
-    if (r->problem == NULL && version != SAVE_VERSION) {
+    if (r->problem == NULL &&
+        (version < SAVE_VERSION_OLDEST || version > SAVE_VERSION)) {
         /* problem points at text that must outlive this function, so the
          * wording goes into the Reader, not into a local array. */
         snprintf(r->version_problem, sizeof(r->version_problem),
-                 "the file is save version %u; this veredas reads only version %u",
-                 (unsigned)version, SAVE_VERSION);
+                 "the file is save version %u; this veredas reads versions %u and %u",
+                 (unsigned)version, SAVE_VERSION_OLDEST, SAVE_VERSION);
         fail(r, r->version_problem);
         return false;
     }
+    r->version = version;
+    /* Version 56 has one setting fewer: get_settings skips it. */
+    uint32_t settings = (uint32_t)settings_count() - (version < SAVE_VERSION_MOTHER ? 1u : 0u);
     uint32_t count = get_u32(r);
     uint32_t genome = get_u32(r);
     uint32_t history = get_u32(r);
     if (r->problem == NULL &&
-        (count != (uint32_t)settings_count() || genome != GENOME_LEN ||
+        (count != settings || genome != GENOME_LEN ||
          history != HISTORY)) {
         fail(r, "the file comes from a different build of veredas");
         return false;

@@ -160,7 +160,11 @@ the world in two and `v` compare the halves, `u` a new start with other rules
 for how bodies change. Everything you do is recorded, so a world code or a save
 replays it exactly.
 
-`g` gives the creature you follow a trait, which its young inherit. The menu
+`g` gives the creature you follow a trait, which its young can inherit. A mother
+passes on speed, sight, armour, long legs, swimming, wings and diet to every
+child, and a father to none, since those make the animal; any other trait comes
+from either parent, by chance. The parent that chose to mate is the mother, so
+the same creature can be one in one season and the other in the next. The menu
 has five groups (`Tab` or `[` `]` move between them, the digits choose inside
 one):
 
@@ -346,8 +350,12 @@ for the build that wrote them; a build with a different format refuses them.
    farther-seeing bodies cost more, as does growing old, at a speed set by a
    gene. At zero, a creature dies and leaves carrion.
 7. Two grown creatures at most two steps apart that both choose to mate have a child, and
-   each pays for it with energy. Each part of its genome comes from one parent
-   or the other, with small changes. No fitness function exists: what lives
+   each pays for it with energy. A child is its mother's animal
+   (`mate_mother_body`): the genes that decide it (swimming, wings, diet, armour,
+   legs, speed and sight) and its family name come from her, the parent that
+   chose to mate. Every other part of its genome, the brain included, comes from
+   one parent or the other. All of it with small changes, and only such a change
+   makes a child another animal than its mother. No fitness function exists: what lives
    long enough to have children spreads. In spring, the mating season, every fed
    adult is willing without choosing to be; outside it, both must choose, which
    is rarer. Births slow as the world fills: the closer the land's animals come
@@ -356,8 +364,9 @@ for the build that wrote them; a build with a different format refuses them.
    the flyers theirs, against a share of the land's and the sea's room.
    A child is born on a cell that suits its own body, or not at all.
    After the first two years, two creatures have young only when they are
-   drawn as the same animal or are close kin (`mate_same_kind`); in those
-   two years the line fades in.
+   drawn as the same animal (`mate_same_kind`) or are very close kin, sharing
+   three quarters of all their genes or more (`mate_kin_pass`); in those two
+   years the line fades in.
 8. Any creature can attack whatever stands right ahead of it, and biting only
    eats. Bigger attackers hit more often, and the odds rise for each other
    creature that has just hit the same target. A hit takes health, not energy.
@@ -381,9 +390,9 @@ for the build that wrote them; a build with a different format refuses them.
     strangers beside it and a random number. Its sight for plants sees only food a
     bite could take: a bare or fruitless plant does not count. What it does with
     all this is left to selection.
-13. A creature does not strike a close relative, or anyone of a similar colour. A newborn whose colour has
-    drifted far from its family's starts a new family, and the old one stays safe
-    from it for as long as the two remain close relatives. Resting costs half of
+13. A creature does not strike a close relative, or anyone of a similar colour. A
+    family is passed on from mother to child, so its members can come to have
+    many colours, and it ends when the last of them dies. Resting costs half of
     what being busy does.
 14. Creatures pay for being crowded, a little for each neighbour within two cells
     past the first, whoever those neighbours are. So staying packed together costs

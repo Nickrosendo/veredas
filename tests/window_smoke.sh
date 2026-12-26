@@ -548,9 +548,10 @@ printf '%s\n' "$reboxed" | grep -q '^watch .* mode sandbox .* paused 1 ' ||
 # 15. Favourites (the attachment plan, C). t and z star the followed (or
 # Story's) animal and its family; i opens the Favourites panel, also with
 # nobody followed. The panel's rows press 3110 + row (follow), 3120 + row
-# (Children or Story) and 3130 + row (remove). Seed 25 at tick 300: the most
-# notable life (l, j) is founder 0, whose first child is of another family,
-# so "y1" follows a child of another family. (Seed 3 until 2026-12-22: once
+# (Children or Story) and 3130 + row (remove). Seed 30 at tick 300: the most
+# notable life (l, j) is a father, whose first child is of its mother's family,
+# so "y1" follows a child of another family. (Seed 25 until rules 25, when a
+# child came to take its mother's family. Seed 3 until 2026-12-22: once
 # the records counted only grown animals, no founder was the largest alive in
 # its first 150 ticks, and seed 3's most notable life became a founder with
 # no living child.)
@@ -563,7 +564,7 @@ printf '%s\n' "$empty" | grep -q '^watch .* following -1 .* stars 0$' &&
     fail "opening an empty Favourites changed the world or followed someone: $empty"
 "$OUT/veredas-window" --size 64x32 --seed 3 --paused --frames 20 --keys i --hits |
     grep -q '^hit .* 3100$' || fail "the empty Favourites has no close button"
-starred=$(watched --size 64x32 --seed 25 --speed 30 --frames 300 --keys "lj${esc}tz" \
+starred=$(watched --size 64x32 --seed 30 --speed 30 --frames 300 --keys "lj${esc}tz" \
     --save "$TMP/stars.save") || fail "the starring run failed"
 parent=$(printf '%s\n' "$starred" | sed -n 's/^watch .* following \([0-9]*\) .*/\1/p')
 [ -n "$parent" ] && printf '%s\n' "$starred" | grep -q " stars 2 a$parent f[0-9]*$" ||
