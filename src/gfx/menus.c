@@ -7,6 +7,7 @@
 #include "icons.h"
 #include "palette.h"
 #include "platform.h"  /* KEY_ESCAPE: only the constant */
+#include "plural.h"
 #include "text.h"
 #include "weather.h"
 
@@ -201,7 +202,7 @@ static void draw_skip(Ui *u, Canvas *c, int x, int y)
     for (int i = 0; i < 3; i++) {
         int years = sandbox_skip_years(i);
         char word[24], tip[40];
-        snprintf(word, sizeof(word), "%d %s", years, years == 1 ? "year" : "years");
+        snprintf(word, sizeof(word), "%d %s", years, plural(years, "year", "years"));
         snprintf(tip, sizeof(tip), "skip %s (%d)", word, i + 1);
         UiButton btn = {ICON_SKIP, word, tip, '1' + i, false, false, true};
         at += ui_button(u, c, at, row, &btn) + 6;

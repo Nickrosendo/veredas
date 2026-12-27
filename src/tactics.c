@@ -11,6 +11,7 @@
 
 #include "chronicle.h"
 #include "genome.h"
+#include "plural.h"
 #include "world.h"
 #include "years.h" /* SEASON_ values */
 
@@ -907,50 +908,54 @@ void tactics_words(int32_t value, char *out, size_t len)
     int tactic = (int)(v & 0xFu);
     int a = (int)((v >> 4) & 0xFFFu);
     int b = (int)((v >> 16) & 0xFFFu);
+    const char *kills = plural(b, "kill", "kills");
+    const char *times = plural(a, "time", "times");
     switch (tactic) {
     case TACTIC_NIGHT_HUNT:
-        snprintf(out, len, "its family: %d of its last %d kills in the dark", a, b);
+        snprintf(out, len, "its family: %d of its last %d %s in the dark", a, b, kills);
         break;
     case TACTIC_PACK_HUNT:
-        snprintf(out, len, "its family: hunted together in %d of its last %d kills",
-                 a, b);
+        snprintf(out, len, "its family: hunted together in %d of its last %d %s", a, b,
+                 kills);
         break;
     case TACTIC_STRAYS:
-        snprintf(out, len, "its family: %d of its last %d kills of a lone animal",
-                 a, b);
+        snprintf(out, len, "its family: %d of its last %d %s of a lone animal", a, b,
+                 kills);
         break;
     case TACTIC_DEFENCE:
         snprintf(out, len,
-                 "its family: struck back two or more strong at %d of %d attackers",
-                 a, b);
+                 "its family: struck back two or more strong at %d of %d %s",
+                 a, b, plural(b, "attacker", "attackers"));
         break;
     case TACTIC_SHIELD:
-        snprintf(out, len, "its family: its toughest took %d of %d hits", a, b);
+        snprintf(out, len, "its family: its toughest took %d of %d %s", a, b,
+                 plural(b, "hit", "hits"));
         break;
     case TACTIC_ALARM:
         snprintf(out, len,
-                 "its family: calls %d times as often with a hunter in sight", a);
+                 "its family: calls %d %s as often with a hunter in sight", a, times);
         break;
     case TACTIC_HUDDLE:
         snprintf(out, len,
-                 "its family: keeps together in the dark %d times as much as others",
-                 a);
+                 "its family: keeps together in the dark %d %s as much as others",
+                 a, times);
         break;
     case TACTIC_NIGHT_FEED:
         snprintf(out, len,
-                 "its family: feeds in the dark %d times as much as others", a);
+                 "its family: feeds in the dark %d %s as much as others", a, times);
         break;
     case TACTIC_WINTER_GATHER:
         snprintf(out, len,
-                 "its family: keeps together in winter %d times as much as others", a);
+                 "its family: keeps together in winter %d %s as much as others", a, times);
         break;
     case TACTIC_FEED_TOGETHER:
         snprintf(out, len,
-                 "its family: keeps together at food %d times as much as others", a);
+                 "its family: keeps together at food %d %s as much as others", a, times);
         break;
     case TACTIC_STALK:
         snprintf(out, len,
-                 "its family: crept up unseen in %d of its last %d attacks", a, b);
+                 "its family: crept up unseen in %d of its last %d %s", a, b,
+                 plural(b, "attack", "attacks"));
         break;
     default:
         snprintf(out, len, "its family: a tactic");

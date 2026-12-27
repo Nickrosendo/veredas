@@ -3,6 +3,7 @@
 #include <stdio.h>  /* snprintf */
 #include <string.h> /* strlen */
 
+#include "plural.h"
 #include "years.h"
 
 int life_find_slot(const Sim *s, uint32_t id)
@@ -250,9 +251,9 @@ static void add_heading(PageLines *l, const LifePage *p, int ticks_per_year)
              (unsigned)p->tally.fights, (unsigned)p->tally.heavy_wounds);
     add(l, line);
     snprintf(line, sizeof(line),
-             " children %u, kin lost nearby %u, moved to new lands %u times",
+             " children %u, kin lost nearby %u, moved to new lands %u %s",
              (unsigned)p->tally.children, (unsigned)p->tally.kin_lost,
-             (unsigned)p->tally.moves);
+             (unsigned)p->tally.moves, plural(p->tally.moves, "time", "times"));
     add(l, line);
     add(l, "");
 }
@@ -324,8 +325,9 @@ static void add_partners(PageLines *l, const LifePage *p)
         told += (uint32_t)shown[k].young;
     }
     if (n > named) {
-        snprintf(line, sizeof(line), "   %u with %d other partners",
-                 (unsigned)(kept - told), n - named);
+        snprintf(line, sizeof(line), "   %u with %d other %s",
+                 (unsigned)(kept - told), n - named,
+                 plural(n - named, "partner", "partners"));
         add(l, line);
     }
     /* The tally counts every young; the events keep only the newest, the
@@ -378,8 +380,8 @@ int life_page_text(const LifePage *p, int ticks_per_year, int cols,
     }
     add(&l, line);
     if (left_out > 0) {
-        snprintf(line, sizeof(line), "   (%d earlier events do not fit here)",
-                 left_out);
+        snprintf(line, sizeof(line), "   (%d earlier %s not fit here)",
+                 left_out, plural(left_out, "event does", "events do"));
         add(&l, line);
     }
     for (int k = p->n_events - shown; k < p->n_events; k++) {

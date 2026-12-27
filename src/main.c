@@ -9,6 +9,7 @@
 #include "options.h"
 #include "panel.h"
 #include "cells.h"
+#include "plural.h"
 #include "render.h"
 #include "rng.h"
 #include "save.h"
@@ -199,6 +200,7 @@ static void print_summary(const Sim *sim)
 {
     const Stats *st = &sim->stats;
     int per_year = sim->set.ticks_per_year;
+    int meat = st->by_level[BAND_MEAT] + st->by_level[BAND_TOP];
     char tick[32], year[32], plants[32], oldest[32];
     /* tick is a uint64_t; every value a run reaches fits in an int64_t. */
     panel_format_count(tick, sizeof(tick), (int64_t)sim->tick);
@@ -207,13 +209,16 @@ static void print_summary(const Sim *sim)
     years_format(oldest, sizeof(oldest), st->oldest_age, per_year);
     printf("veredas | seed 0x%" PRIx64 " | year %s, %s | world %d x %d\n",
            sim->seed, year, years_season(sim->tick, per_year), sim->world.w, sim->world.h);
-    printf("creatures %d: %d eat plants, %d eat meat (%d top hunters) | "
-           "%d families\n",
+    printf("creatures %d: %d %s plants, %d %s meat (%d top %s) | "
+           "%d %s\n",
            st->creatures, st->by_level[BAND_PLANT],
-           st->by_level[BAND_MEAT] + st->by_level[BAND_TOP],
-           st->by_level[BAND_TOP], st->lineages);
-    printf("plants on %s cells | carrion on %d cells | oldest %s\n",
-           plants, st->carrion_cells, oldest);
+           plural(st->by_level[BAND_PLANT], "eats", "eat"), meat,
+           plural(meat, "eats", "eat"), st->by_level[BAND_TOP],
+           plural(st->by_level[BAND_TOP], "hunter", "hunters"), st->lineages,
+           plural(st->lineages, "family", "families"));
+    printf("plants on %s %s | carrion on %d %s | oldest %s\n",
+           plants, plural(st->planted, "cell", "cells"), st->carrion_cells,
+           plural(st->carrion_cells, "cell", "cells"), oldest);
     /* The one place an exact tick is shown, for comparing runs. */
     printf("debug: tick %s\n", tick);
     if (sim_is_over(sim)) {

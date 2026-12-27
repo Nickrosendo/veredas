@@ -107,6 +107,12 @@ static void test_cancel_at_once(void)
     skip_progress_text(&k, &s, 0, progress, sizeof(progress));
     CHECK(strstr(progress, "of 20") != NULL);
     skip_free(&k);
+    /* One year asked for: "1 year", not "1 years". */
+    CHECK(skip_start(&k, &s, 1));
+    skip_cancel(&k);
+    n = skip_summary_lines(&k, &s, lines, SKIP_LINES);
+    CHECK(any_line_has(lines, n, "Stopped after 0 of 1 year (now"));
+    skip_free(&k);
     sim_free(&s);
 }
 

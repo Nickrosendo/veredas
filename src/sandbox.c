@@ -5,6 +5,7 @@
 #include "actions.h"
 #include "chronicle.h" /* name_from_id */
 #include "genome.h"
+#include "plural.h"
 #include "weather.h"
 
 /* The window's key codes for Enter and Escape. Enter arrives as the carriage
@@ -640,7 +641,7 @@ int sandbox_menu_lines(const Sandbox *b, const Sim *s, uint64_t now_ms,
         snprintf(lines[n++], SKIP_COLS, "Skip ahead:");
         for (int k = 0; k < 3 && n < max; k++) {
             snprintf(lines[n++], SKIP_COLS, "   %d %d %s", k + 1, SKIP_YEARS[k],
-                     SKIP_YEARS[k] == 1 ? "year" : "years");
+                     plural(SKIP_YEARS[k], "year", "years"));
         }
         if (n < max) {
             snprintf(lines[n++], SKIP_COLS, "20 years takes a minute or two. "

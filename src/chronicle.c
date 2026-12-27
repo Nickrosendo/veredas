@@ -1,4 +1,5 @@
 #include "chronicle.h"
+#include "plural.h"
 #include "tactics.h" /* tactics_words */
 
 #include <stdio.h>  /* snprintf */
@@ -393,8 +394,8 @@ static void event_words(const LifeEvent *e, const LifeTally *t,
         snprintf(out, len, "a relative, %s, died nearby", other);
         break;
     case LIFE_SCATTERED:
-        snprintf(out, len, "scattered with %d others from an attack by %s",
-                 (int)e->value - 1, other);
+        snprintf(out, len, "scattered with %d %s from an attack by %s",
+                 (int)e->value - 1, plural(e->value - 1, "other", "others"), other);
         break;
     case LIFE_AVENGED:
         snprintf(out, len, "avenged its %s: %s is dead", parent_word(e->value), other);
@@ -595,8 +596,8 @@ bool chronicle_caption(const LifeEvent *e, const char *name, char *out,
         snprintf(out, len, "%s lost %s, kin, close by", name, other);
         break;
     case LIFE_SCATTERED:
-        snprintf(out, len, "%s and %d others scatter from %s", name,
-                 (int)e->value - 1, other);
+        snprintf(out, len, "%s and %d %s scatter from %s", name,
+                 (int)e->value - 1, plural(e->value - 1, "other", "others"), other);
         break;
     case LIFE_AVENGED:
         snprintf(out, len, "%s avenged its %s, killed by %s", name, parent_word(e->value),

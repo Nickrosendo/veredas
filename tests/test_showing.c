@@ -125,6 +125,16 @@ static void test_page_many_partners_and_none(void)
     CHECK(has_line(lines, n, "another animal"));
     CHECK(has_line(lines, n, "2 with 2 other partners"));
     CHECK(!has_line(lines, n, "not kept"));
+    CHECK(has_line(lines, n, "moved to new lands 0 times"));
+    /* One partner past the named ones, and one move: the words follow. */
+    p.n_events--;
+    p.tally.moves = 1;
+    life_page_partners(&p, &s);
+    n = life_page_text(&p, 600, 100, lines, LIFE_PAGE_MAX_LINES);
+    CHECK(has_line(lines, n, "1 with 1 other partner"));
+    CHECK(!has_line(lines, n, "other partners"));
+    CHECK(has_line(lines, n, "moved to new lands 1 time"));
+    CHECK(!has_line(lines, n, "1 times"));
     /* No young: no part at all. */
     LifePage none = {.open = true, .id = 4, .known = true, .alive = true};
     n = life_page_text(&none, 600, 100, lines, LIFE_PAGE_MAX_LINES);

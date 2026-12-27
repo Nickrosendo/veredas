@@ -5,6 +5,7 @@
 #include "icons.h"
 #include "palette.h"
 #include "panel.h"   /* panel_format_count */
+#include "plural.h"
 #include "weather.h" /* WEATHER_ */
 #include "years.h"   /* SEASON_ */
 #include "text.h"
@@ -378,7 +379,7 @@ void bar_animals_text(int animals, char *out, size_t size)
 {
     char count[32];
     panel_format_count(count, sizeof(count), animals);
-    snprintf(out, size, "%s %s", count, animals == 1 ? "animal" : "animals");
+    snprintf(out, size, "%s %s", count, plural(animals, "animal", "animals"));
 }
 
 static int weather_icon(int kind)

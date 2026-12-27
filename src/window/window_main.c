@@ -30,6 +30,7 @@
 #include "inspect.h"
 #include "levels.h"
 #include "lifepage.h"
+#include "plural.h"
 #include "story_watch.h"
 #include "death_card.h"
 #include "doing.h" /* doing_remember_text */
@@ -3673,7 +3674,8 @@ static void death_life(const App *a, char *out, size_t len)
     if (young == 0) {
         snprintf(count, sizeof(count), "no young");
     } else {
-        snprintf(count, sizeof(count), "%u young", (unsigned)young);
+        snprintf(count, sizeof(count), "%u %s", (unsigned)young,
+                 plural(young, "young", "young"));
     }
     if (kind != NULL) {
         snprintf(out, len, "%s, %s, %s", kind, age, count);
@@ -3869,7 +3871,7 @@ static void draw_watch(App *a)
     char status[96];
     int count = watch.children.living_count;
     if (count > 0) {
-        snprintf(status, sizeof(status), "%d living %s", count, count == 1 ? "child" : "children");
+        snprintf(status, sizeof(status), "%d living %s", count, plural(count, "child", "children"));
     } else {
         snprintf(status, sizeof(status), "No living children");
     }
