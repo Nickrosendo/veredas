@@ -5,6 +5,7 @@
 
 #include "chronicle.h" /* name_from_id */
 #include "palette.h"
+#include "plural.h"
 #include "text.h"
 
 /* The full card's measures, in pixels: the air inside its edge, the dead
@@ -123,7 +124,8 @@ static void footer(Ui *ui, Canvas *c, int x, int y, int w, const StoryWatchDraw 
         if (short_words) {
             snprintf(all, sizeof(all), "Children");
         } else {
-            snprintf(all, sizeof(all), "All %d children", living);
+            snprintf(all, sizeof(all), "All %d %s", living,
+                     plural(living, "child", "children"));
         }
         at += button(ui, c, at, y, w / 2 - GAP / 2, UI_KEY_WATCH_CHILDREN, all, "y",
                      "all living children (y)", false) + GAP;

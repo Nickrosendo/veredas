@@ -4,6 +4,7 @@
 
 #include "lifepage.h"
 #include "palette.h"
+#include "plural.h"
 #include "text.h"
 #include "years.h"
 
@@ -166,7 +167,8 @@ void story_watch_draw(Ui *ui, Canvas *c, const Sim *s,
         }
         int at = left;
         if (watch->children.living_count > 1) {
-            snprintf(words, sizeof(words), "All %d children", watch->children.living_count);
+            snprintf(words, sizeof(words), "All %d %s", watch->children.living_count,
+                     plural(watch->children.living_count, "child", "children"));
             at += button(ui, c, at, footer, width / 2, UI_KEY_WATCH_CHILDREN,
                          words, "all living children (Y)", false) + PAD;
         }

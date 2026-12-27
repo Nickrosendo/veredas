@@ -4,6 +4,7 @@
 #include <stdlib.h> /* realloc, free */
 
 #include "actions.h"
+#include "plural.h"
 #include "tactics.h"
 #include "years.h" /* years_season_of */
 
@@ -267,12 +268,12 @@ int skip_summary_lines(const Skip *k, const Sim *s, char lines[][SKIP_COLS],
     int years_asked = year_of(k->until - k->from, s);
     if (n < max && k->cancelled) {
         snprintf(lines[n++], SKIP_COLS,
-                 "Stopped after %d of %d years (now year %d).", years_done,
-                 years_asked, year_of(s->tick, s));
+                 "Stopped after %d of %d %s (now year %d).", years_done,
+                 years_asked, plural(years_asked, "year", "years"), year_of(s->tick, s));
     } else if (n < max) {
         snprintf(lines[n++], SKIP_COLS,
                  "While you were away: %d %s (now year %d).", years_done,
-                 years_done == 1 ? "year" : "years", year_of(s->tick, s));
+                 plural(years_done, "year", "years"), year_of(s->tick, s));
     }
     int most = s->pool.count;
     for (int i = 0; i < k->n_samples; i++) {
@@ -297,7 +298,7 @@ int skip_summary_lines(const Skip *k, const Sim *s, char lines[][SKIP_COLS],
     uint32_t giants = s->chronicle.giants - k->start_giants;
     if (n < max && giants > 0) {
         snprintf(lines[n++], SKIP_COLS, "%u %s grew to giant size.",
-                 (unsigned)giants, giants == 1 ? "creature" : "creatures");
+                 (unsigned)giants, plural(giants, "creature", "creatures"));
     }
     /* Tactics seen now and not at the start: ~ flips every bit, so
      * seen & ~start keeps the bits that are new. */
@@ -320,7 +321,8 @@ int skip_summary_lines(const Skip *k, const Sim *s, char lines[][SKIP_COLS],
         if (now == 0) {
             snprintf(lines[n++], SKIP_COLS, "The %s died out.", what);
         } else {
-            snprintf(lines[n++], SKIP_COLS, "The %s: %d carry it now.", what, now);
+            snprintf(lines[n++], SKIP_COLS, "The %s: %d %s it now.", what, now,
+                     plural(now, "carries", "carry"));
         }
     }
     return n;

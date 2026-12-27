@@ -10,6 +10,7 @@
 #include "grudge.h" /* GRUDGE_FATHER */
 #include "kind.h"     /* KIND_PLURAL */
 #include "lifepage.h" /* life_find_slot */
+#include "plural.h"
 #include "tactics.h"
 
 const int NOTICE_GENE_LIST[] = {
@@ -410,7 +411,8 @@ static void check_gifts(Notices *n, const Sim *s)
         actions_gift_phrase(a, what, sizeof(what));
         if (now > NOTICE_GIFT_SPREAD && !(*state & GIFT_SPREAD)) {
             *state |= GIFT_SPREAD;
-            snprintf(text, sizeof(text), "the %s spreads: %d carry it", what, now);
+            snprintf(text, sizeof(text), "the %s spreads: %d %s it", what, now,
+                     plural(now, "carries", "carry"));
             notices_tell(n, s->tick, a_carrier(s, a), NOTICE_SPREAD, text);
         } else if (now == 0 && (*state & GIFT_CARRIED) &&
                    !(*state & GIFT_GONE)) {

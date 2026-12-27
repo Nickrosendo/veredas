@@ -9,6 +9,7 @@
 #include "grudge.h"
 #include "fight.h"     /* territory_warned, territory_warner */
 #include "intent.h"
+#include "plural.h"
 #include "years.h"     /* years_season */
 
 /* Light below this is dark (years.h: a third of every day). The pool's light
@@ -392,9 +393,10 @@ void doing_remember_text(int young, uint32_t killer, char *out, size_t size)
     }
     char name[16];
     name_from_id(killer, name, sizeof(name));
-    if (young == 1) {
+    if (young == 1) { /* no number for one: "Its young one", not "Its 1 young" */
         snprintf(out, size, "Its young one will remember %s", name);
     } else {
-        snprintf(out, size, "Its %d young will remember %s", young, name);
+        snprintf(out, size, "Its %d %s will remember %s", young,
+                 plural(young, "young", "young"), name);
     }
 }

@@ -16,6 +16,7 @@
 #define VEREDAS_CARD_H
 
 #include <stdbool.h>
+#include <stddef.h> /* size_t */
 #include <stdint.h>
 
 #include "canvas.h"
@@ -31,6 +32,9 @@
 typedef struct {
     bool animal, family;
 } CardStars;
+
+/* The card's line of counts: "3 young, 2 kills"; "0 young, 1 kill". */
+void card_counts_text(uint32_t young, uint32_t kills, char *out, size_t size);
 
 /* Draws the card for followed (living, in s) inside the rectangle x, y, w, h,
  * and adds its buttons to u. body_ms is the body clock the picture breathes

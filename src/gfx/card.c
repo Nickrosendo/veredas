@@ -10,6 +10,7 @@
 #include "palette.h"
 #include "panel.h"     /* panel_hue_band, panel_band_name */
 #include "partners.h"  /* PARTNERS_LINE */
+#include "plural.h"
 #include "species.h"
 #include "sprite.h"
 #include "text.h"
@@ -160,15 +161,20 @@ static int draw_note(Canvas *c, int x, int y, int w, const char *note)
     return y + lines * LINE_H;
 }
 
+void card_counts_text(uint32_t young, uint32_t kills, char *out, size_t size)
+{
+    /* %u with an explicit unsigned: the tally's counts are uint32_t. */
+    snprintf(out, size, "%u %s, %u %s", (unsigned)young, plural(young, "young", "young"),
+             (unsigned)kills, plural(kills, "kill", "kills"));
+}
+
 static int draw_counts(Canvas *c, int x, int y, int w, const Creature *f)
 {
     line_cut(c, x + PAD, y, w - 2 * PAD,
              creature_is_hunter(f) ? "eats meat" : "eats plants", PALETTE_TEXT);
     y += LINE_H;
     char text[64];
-    /* %u with an explicit unsigned: the tally's counts are uint32_t. */
-    snprintf(text, sizeof(text), "%u young, %u kills",
-             (unsigned)f->tally.children, (unsigned)f->tally.kills);
+    card_counts_text(f->tally.children, f->tally.kills, text, sizeof(text));
     line_cut(c, x + PAD, y, w - 2 * PAD, text, PALETTE_TEXT);
     return y + LINE_H;
 }
