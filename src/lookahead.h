@@ -144,6 +144,12 @@ uint32_t lookahead_pick(const Lookahead *l, const Sim *shown, unsigned tired,
 uint32_t lookahead_pick_among(const Lookahead *l, const Sim *shown, unsigned tired,
                               bool sea_sky_last, const uint32_t *families,
                               int n_families, int *reason, char *why, size_t len);
+/* lookahead_pick_among, passing over the n_skip ids in skip (NULL for none):
+ * for j, which goes on to somebody else each time (window_main.c). */
+uint32_t lookahead_pick_other(const Lookahead *l, const Sim *shown, unsigned tired,
+                              bool sea_sky_last, const uint32_t *families,
+                              int n_families, const uint32_t *skip, int n_skip,
+                              int *reason, char *why, size_t len);
 /* What sea_sky_last becomes after a pick for reason: unchanged by a pick of
  * another kind than the hunt, else whether reason is a dive or a sea hunt. */
 bool lookahead_sea_sky_last(bool sea_sky_last, int reason);

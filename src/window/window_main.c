@@ -156,6 +156,13 @@ enum { UNTIL_NONE, UNTIL_POUNCE, UNTIL_GIANT, UNTIL_FIGHT, UNTIL_SEA_FIGHT,
  * mouse touched, before it picks someone: a player who let go or panned is
  * looking at something, and the camera should not pull them away at once. */
 #define LOOK_IDLE_FRAMES (10 * FRAMES_PER_SECOND)
+/* j: how many animals back it does not return to, how long it waits for the
+ * copy of the world it picks from, how long that copy is kept afterwards with
+ * the camera off, and what the top line says meanwhile. */
+#define JUMP_PAST 8
+#define JUMP_WAIT_FRAMES (20 * FRAMES_PER_SECOND)
+#define JUMP_KEEP_FRAMES (60 * FRAMES_PER_SECOND)
+#define JUMP_LOOKING "looking a season ahead for who to follow..."
 /* Documentary (the meaningful lives plan, A5): the speed a time-lapse through
  * the followed one's sleep runs at, as an index into APP_SPEEDS (15 a second);
  * how many ticks the camera's pick may idle awake before it may be left; and
@@ -523,6 +530,18 @@ typedef struct {
     bool fall_watching;
     uint32_t fall_watch;
     int idle_frames;
+    /* j, the next interesting animal (jump, below). It is picked from the same
+     * copy of the world as the camera's, which takes a moment to make when the
+     * camera is off: jump_wait counts down the frames j still waits for it, 0
+     * when j is not waiting. jump_card: j was pressed on a death card.
+     * jump_keep: frames the copy is kept after a pick, so the next j is quick.
+     * jump_past: whom j passed over or chose lately, the newest at
+     * jump_past[(jump_past_n - 1) % JUMP_PAST], so it does not go back and
+     * forth between two. */
+    int jump_wait, jump_keep;
+    bool jump_card;
+    uint32_t jump_past[JUMP_PAST];
+    uint32_t jump_past_n;
     /* Documentary telling the followed life (the meaningful lives plan, A5).
      * told_id and told_events: whose events have been told, up to which;
      * lapse_from: the speed before a time-lapse through the followed one's
@@ -763,6 +782,7 @@ static void release_follow(App *a)
     inspect_stop(&a->inspect);
     a->selection = (WatchSelection){0};
     a->fall_watching = false;
+    a->jump_wait = 0; /* letting go takes back a j still waiting */
 }
 
 static void close_children(App *a)
@@ -885,6 +905,7 @@ static void player_select(App *a, int slot, bool cut)
     }
     clear_death(a);
     a->look_now = false;
+    a->jump_wait = 0;
     /* A deliberate follow is the end of choosing: the Favourites panel,
      * waiting behind a Story opened from it, does not come back over the
      * animal now followed. */
@@ -1022,6 +1043,8 @@ static void forget_old_world(App *a)
     a->establish_from = -1;
     a->dull_ticks = 0;
     a->look_families_n = 0; /* families of another world */
+    a->jump_keep = 0;
+    a->jump_past_n = 0;
     /* Nobody followed any more; the level shown stays. */
     levels_follow_init(&a->levels);
 }
@@ -1715,16 +1738,17 @@ static void toggle_page(App *a)
     }
 }
 
-/* The newest notice that names a creature, or NULL. */
-static const Notice *newest_with_creature(const Notices *n)
+/* The slot of the living animal the notice still on the top line is about, or
+ * -1. The line begins with the notice's own words (update_notices), so any
+ * other line said since shows that it is gone. */
+static int slot_on_top_line(const App *a)
 {
-    for (uint32_t back = 0; back < NOTICES_KEPT; back++) {
-        const Notice *x = notices_get(n, back);
-        if (x == NULL || x->creature != NOTICE_NOBODY) {
-            return x;
-        }
+    const Notice *x = notices_newest(&a->notices);
+    if (a->notice_frames == 0 || x == NULL || x->creature == NOTICE_NOBODY ||
+        strncmp(a->notice, x->text, strlen(x->text)) != 0) {
+        return -1;
     }
-    return NULL;
+    return life_find_slot(screen_world(a), x->creature);
 }
 
 /* Follows who notice x is about, or says why not. */
@@ -1743,7 +1767,23 @@ static void follow_notice(App *a, const Notice *x)
     }
 }
 
-/* j: follow the creature the open page tells of, else the newest notice's. */
+/* One more animal j does not go back to for a while. */
+static void jump_pass(App *a, uint32_t id)
+{
+    if (a->jump_past_n > 0 && a->jump_past[(a->jump_past_n - 1) % JUMP_PAST] == id) {
+        return; /* the newest already: j chose it, and now leaves it */
+    }
+    a->jump_past[a->jump_past_n % JUMP_PAST] = id;
+    a->jump_past_n++;
+}
+
+/*
+ * j: follow the creature the open page tells of; else the one the notice still
+ * on the top line is about; else the next interesting one, never the one
+ * followed now. That last is only asked for here: jump_pick follows it, in
+ * this same frame when the copy of the world it reads is ready, or some frames
+ * later, with a line saying so meanwhile. Nothing here waits.
+ */
 static void jump(App *a)
 {
     if (a->page.open) {
@@ -1755,7 +1795,22 @@ static void jump(App *a)
         }
         return;
     }
-    follow_notice(a, newest_with_creature(&a->notices));
+    int told = slot_on_top_line(a);
+    if (told >= 0 && !(a->inspect.following &&
+                       screen_world(a)->pool.items[told].id == a->inspect.id)) {
+        player_select(a, told, true);
+        a->notices_open = false;
+        jump_pass(a, a->inspect.id);
+        return;
+    }
+    if (sim_is_over(screen_world(a))) {
+        say(a, "nobody is alive to follow", NOTICE_FRAMES);
+        return;
+    }
+    a->notices_open = false;
+    a->jump_card = manual_death(a);
+    a->jump_wait = JUMP_WAIT_FRAMES;
+    say(a, JUMP_LOOKING, JUMP_WAIT_FRAMES);
 }
 
 static StoryWatchKind watch_kind(const App *a)
@@ -2528,6 +2583,11 @@ static void switch_branch(App *a)
         release_follow(a);
     }
     a->fall_watching = false;
+    a->jump_wait = 0;
+    a->jump_past_n = 0; /* an id may be a stranger's here */
+    /* j's copy was of the world just left, which can look the same to it (the
+     * same tick, as many actions). Waits for its tick, at most one. */
+    lookthread_reset(&a->look, a->look.look.lead);
     reset_watch_ui(a);
     /* The event watched was the other branch's, from that branch's start. */
     sandbox_weather_forget(&a->sandbox);
@@ -4126,7 +4186,9 @@ static const Creature *update_following(App *a, float fraction)
     } else if (was_following) {
         WatchSelection subject = a->selection;
         uint32_t id = a->inspect.id;
+        int waiting = a->jump_wait; /* dying is not letting go */
         release_follow(a);
+        a->jump_wait = waiting;
         /* The skip's own summary has priority: the lost subject is kept,
          * and offered once the summary closes (skip_recovery). */
         if (a->sandbox.menu == SANDBOX_MENU_SUMMARY || sandbox_skipping(&a->sandbox)) {
@@ -4265,7 +4327,11 @@ static void update_achievements(App *a, bool counts)
  * afterwards, which is quicker than running it after them. */
 static bool look_wanted(const App *a)
 {
-    return a->look_on && !a->branches.split && !a->prelude.active &&
+    /* j may ask for it with the camera off, and even in a split world: only
+     * until it has picked there, since that is a third world. */
+    bool asked = a->jump_wait > 0 ||
+                 ((a->look_on || a->jump_keep > 0) && !a->branches.split);
+    return asked && !a->prelude.active &&
            !sandbox_skipping(&a->sandbox) && !sim_is_over(screen_world(a));
 }
 
@@ -4304,6 +4370,42 @@ static bool look_may_pick(const App *a, const Lookahead *look)
  * reads a file top to bottom and needs a function's type before its first
  * call. */
 static void pick_from(App *a, const Lookahead *look);
+static void jump_pick(App *a, const Lookahead *look);
+
+/* j stops waiting, and its line goes with it if it is still there. */
+static void jump_stop(App *a, const char *why)
+{
+    a->jump_wait = 0;
+    if (why != NULL) {
+        say(a, why, 2 * NOTICE_FRAMES);
+        a->redraw = true;
+    } else if (strcmp(a->notice, JUMP_LOOKING) == 0) {
+        a->notice[0] = '\0';
+        a->notice_frames = 0;
+        a->redraw = true;
+    }
+}
+
+/* Once a frame, before the copy: j's waiting and the copy's keeping count
+ * down, and a j still waiting is dropped when the player has opened something
+ * since, or when a death card has come or gone, which has its own choices. */
+static void jump_count(App *a)
+{
+    if (a->jump_keep > 0) {
+        a->jump_keep--;
+    }
+    if (a->jump_wait == 0) {
+        jump_stop(a, NULL); /* let go of since: the line goes too */
+        return;
+    }
+    if (a->asking || a->page.open || a->notices_open || a->prelude.active ||
+        a->sandbox.menu != SANDBOX_MENU_NONE || sandbox_skipping(&a->sandbox) ||
+        sim_is_over(screen_world(a)) || manual_death(a) != a->jump_card) {
+        jump_stop(a, NULL);
+    } else if (--a->jump_wait == 0) {
+        jump_stop(a, "could not look ahead in time: go slower (-), then j again");
+    }
+}
 
 /* What lookthread_sync reads: the snapshot, unless it is to make a new copy,
  * which needs the world itself (sim_copy), taken back for it. */
@@ -4318,7 +4420,8 @@ static const Sim *look_source(App *a)
 
 static void update_look(App *a)
 {
-    if (manual_death(a)) {
+    jump_count(a);
+    if (manual_death(a) && a->jump_wait == 0) {
         return;
     }
     if (!look_wanted(a)) {
@@ -4334,8 +4437,14 @@ static void update_look(App *a)
         lookahead_sync_all(&a->look.look, &a->sim);
     } else if (!lookthread_sync(&a->look, look_source(a), platform_now_ms,
                                 APP_PRELUDE_FRAME_MS / 2, err, sizeof(err))) {
-        a->look_on = false;
-        say(a, "camera off: no memory for its copy of the world", NOTICE_FRAMES);
+        if (a->jump_wait > 0) {
+            jump_stop(a, "no memory to look ahead for who to follow");
+        }
+        a->jump_keep = 0;
+        if (a->look_on) {
+            a->look_on = false;
+            say(a, "camera off: no memory for its copy of the world", NOTICE_FRAMES);
+        }
         return;
     }
     /* The copy to read, unless the worker is stepping it: then the pick
@@ -4345,40 +4454,42 @@ static void update_look(App *a)
     if (look == NULL) {
         return;
     }
-    pick_from(a, look);
+    if (a->jump_wait > 0) {
+        jump_pick(a, look);
+    } else if (a->look_on) {
+        pick_from(a, look);
+    }
     lookthread_return(&a->look);
 }
 
-/* The pick itself, from a copy the worker is not touching (update_look holds
- * the lock while this runs). */
-static void pick_from(App *a, const Lookahead *look)
+/* The slot of the life with the best coming season but for the n_skip in skip,
+ * by the camera's rules: its LookReason in *reason, its line in why. -1 when
+ * the copy is not ready or nobody is left. */
+static int look_best(const App *a, const Lookahead *look, const uint32_t *skip,
+                     int n_skip, int *reason, char why[LOOKAHEAD_WHY])
 {
-    if (!look_may_pick(a, look)) {
-        return;
-    }
-    char why[LOOKAHEAD_WHY];
     /* The kinds of the last two picks, one bit each: the camera turns to
      * another kind of story when one has something coming. */
     unsigned tired = (1u << lookahead_kind(a->look_last[0])) |
                      (1u << lookahead_kind(a->look_last[1]));
-    int reason;
     int n_families = a->look_families_n < DOC_FAMILIES ? (int)a->look_families_n
                                                          : DOC_FAMILIES;
-    uint32_t id = lookahead_pick_among(look, screen_world(a), tired, a->look_sea_sky_last,
-                                       a->look_families, n_families, &reason, why,
-                                       sizeof(why));
-    int picked = id == LOOKAHEAD_NOBODY ? -1 : life_find_slot(screen_world(a), id);
-    if (picked < 0) {
-        return; /* not ready yet: look_now stays, and a later frame picks */
-    }
+    uint32_t id = lookahead_pick_other(look, screen_world(a), tired, a->look_sea_sky_last,
+                                       a->look_families, n_families, skip, n_skip,
+                                       reason, why, LOOKAHEAD_WHY);
+    return id == LOOKAHEAD_NOBODY ? -1 : life_find_slot(screen_world(a), id);
+}
+
+/* What the next pick, the camera's or j's, turns away from or comes back to:
+ * the kind of story and the family of this one. */
+static void look_remember(App *a, int picked, int reason)
+{
     a->look_sea_sky_last = lookahead_sea_sky_last(a->look_sea_sky_last, reason);
     a->look_last[1] = a->look_last[0];
     a->look_last[0] = reason;
-    a->look_now = false;
-    a->look_id = id;
-    a->look_picked_at = screen_world(a)->tick;
-    a->dull_ticks = 0;
     uint32_t lineage = screen_world(a)->pool.items[picked].lineage;
+    int n_families = a->look_families_n < DOC_FAMILIES ? (int)a->look_families_n
+                                                         : DOC_FAMILIES;
     bool known = false;
     for (int k = 0; k < n_families; k++) {
         known = known || a->look_families[k] == lineage;
@@ -4387,6 +4498,62 @@ static void pick_from(App *a, const Lookahead *look)
         a->look_families[a->look_families_n % DOC_FAMILIES] = lineage;
         a->look_families_n++;
     }
+}
+
+/*
+ * j's pick, once the copy is ready: the camera's, but never the one followed
+ * now nor the last few j went to, and the player's own choice from then on (it
+ * is followed like an animal clicked: the camera does not leave it, and its
+ * death waits for the player).
+ */
+static void jump_pick(App *a, const Lookahead *look)
+{
+    if (!lookahead_ready(look, screen_world(a))) {
+        return; /* a later frame picks */
+    }
+    if (a->inspect.following) {
+        jump_pass(a, a->inspect.id);
+    }
+    char why[LOOKAHEAD_WHY];
+    int reason;
+    int n = a->jump_past_n < JUMP_PAST ? (int)a->jump_past_n : JUMP_PAST;
+    int picked = look_best(a, look, a->jump_past, n, &reason, why);
+    if (picked < 0) {
+        /* So few are alive that all were seen lately: any but this one. */
+        picked = look_best(a, look, &a->inspect.id, a->inspect.following ? 1 : 0,
+                           &reason, why);
+    }
+    if (picked < 0) {
+        jump_stop(a, "nobody else is alive to follow");
+        return;
+    }
+    look_remember(a, picked, reason);
+    player_select(a, picked, true);
+    jump_pass(a, a->inspect.id);
+    a->jump_keep = JUMP_KEEP_FRAMES;
+    char line[LOOKAHEAD_WHY + 32];
+    snprintf(line, sizeof(line), "%s (j: another)", why);
+    say(a, line, 3 * NOTICE_FRAMES);
+}
+
+/* The camera's pick, from a copy the worker is not touching (update_look holds
+ * the lock while this runs). */
+static void pick_from(App *a, const Lookahead *look)
+{
+    if (!look_may_pick(a, look)) {
+        return;
+    }
+    char why[LOOKAHEAD_WHY];
+    int reason;
+    int picked = look_best(a, look, NULL, 0, &reason, why);
+    if (picked < 0) {
+        return; /* not ready yet: look_now stays, and a later frame picks */
+    }
+    look_remember(a, picked, reason);
+    a->look_now = false;
+    a->look_id = screen_world(a)->pool.items[picked].id;
+    a->look_picked_at = screen_world(a)->tick;
+    a->dull_ticks = 0;
     /* The establishing shot: the new place from one zoom further out, the
      * player idle and on the surface, unless a fight's close-up is on. */
     if (a->opt->frames == 0 && a->zoom_auto_from < 0 && a->establish_from < 0 &&
