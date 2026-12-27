@@ -601,8 +601,46 @@ static void test_known_family_wins_a_tie(void)
     sim_free(&s);
 }
 
+/* Passing over the best gives the next best, and so on, each once, until nobody
+ * is left; passing over nobody is the camera's own pick. */
+static void test_passing_over(void)
+{
+    Settings set = settings_default();
+    Sim s;
+    CHECK(sim_init(&s, &set, 7, 64, 32));
+    Lookahead l;
+    lookahead_init(&l, LEAD);
+    int reason, first;
+    char why[LOOKAHEAD_WHY], plain[LOOKAHEAD_WHY];
+    static uint32_t seen[4096];
+    int n = 0;
+    CHECK(lookahead_pick_other(&l, &s, 0, false, NULL, 0, NULL, 0, &reason, why,
+                               sizeof(why)) == LOOKAHEAD_NOBODY); /* no copy yet */
+    lookahead_sync_all(&l, &s);
+    uint32_t best = lookahead_pick(&l, &s, 0, false, &first, plain, sizeof(plain));
+    while (n < 4096) {
+        uint32_t id = lookahead_pick_other(&l, &s, 0, false, NULL, 0, seen, n,
+                                           &reason, why, sizeof(why));
+        if (n == 0) {
+            CHECK(id == best && reason == first && strcmp(why, plain) == 0);
+        }
+        if (id == LOOKAHEAD_NOBODY) {
+            break;
+        }
+        CHECK(life_find_slot(&s, id) >= 0 && why[0] != '\0');
+        for (int k = 0; k < n; k++) {
+            CHECK(seen[k] != id);
+        }
+        seen[n++] = id;
+    }
+    CHECK(n > 10 && n <= s.pool.count);
+    lookahead_free(&l);
+    sim_free(&s);
+}
+
 int main(void)
 {
+    test_passing_over();
     test_score_dive_and_sea_hunt();
     test_score_scatter();
     test_dive_and_sea_beat_hunter_kill();

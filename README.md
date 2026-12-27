@@ -122,7 +122,7 @@ and never one name over another). Nobody else is named.
 | clicking a creature | follow it: the panel shows it, its body enlarged, and its family's bodies over time |
 | clicking "top hunter", "oldest" or the largest family's body on the panel | follow the highest on the food chain, the oldest, or that family's biggest |
 | `l` | the life story page of the followed creature, or, following nobody, of the most notable life recorded; `l` or Esc closes it. The world keeps running behind it |
-| `j` | follow the animal in the newest notice, or the living subject of an open Story |
+| `j`, or the next button | follow the next interesting animal, picked as the camera picks (whoever has the most coming this season), and say why; again for another one. While a notice is on the top line, `j` follows the animal it is about first, and with a Story open, its living subject. It works with the camera off too, where the first pick can take a few seconds while the game looks ahead. The animal is yours, as if clicked: the camera does not leave it |
 | `y` | show living children from Story or a death card. Use Left and Right for pages, Up and Down to choose, Enter or 1–5 to follow, and Esc to go back |
 | `a` | on a death card, when another animal killed the one you followed and is still alive: follow the killer |
 | Esc, clicking bare ground, moving the view | let go |

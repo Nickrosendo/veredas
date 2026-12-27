@@ -38,7 +38,7 @@ static int watching(unsigned flags, const char **lines, int max)
     add(lines, max, &n, "  space      after a death: time goes on, or waits");
     add(lines, max, &n, "  e          notices, rare things as they happen;");
     add(lines, max, &n, "             1-9 or a click follows who one is about");
-    add(lines, max, &n, "  j          follow who the newest notice is about");
+    add(lines, max, &n, "  j          follow the next interesting one, or a notice's");
     add(lines, max, &n, "");
     add(lines, max, &n, "Pages");
     add(lines, max, &n, "  ? or h     this list (Esc closes it too)");

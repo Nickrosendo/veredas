@@ -427,11 +427,11 @@ uint32_t lookahead_pick(const Lookahead *l, const Sim *shown, unsigned tired,
                                 why, len);
 }
 
-/* Whether lineage is one of the n in families. */
-static bool known_family(const uint32_t *families, int n, uint32_t lineage)
+/* Whether id (a creature's or a family's) is one of the n in ids. */
+static bool among(const uint32_t *ids, int n, uint32_t id)
 {
     for (int k = 0; k < n; k++) {
-        if (families[k] == lineage) {
+        if (ids[k] == id) {
             return true;
         }
     }
@@ -441,6 +441,15 @@ static bool known_family(const uint32_t *families, int n, uint32_t lineage)
 uint32_t lookahead_pick_among(const Lookahead *l, const Sim *shown, unsigned tired,
                               bool sea_sky_last, const uint32_t *families,
                               int n_families, int *reason, char *why, size_t len)
+{
+    return lookahead_pick_other(l, shown, tired, sea_sky_last, families, n_families,
+                                NULL, 0, reason, why, len);
+}
+
+uint32_t lookahead_pick_other(const Lookahead *l, const Sim *shown, unsigned tired,
+                              bool sea_sky_last, const uint32_t *families,
+                              int n_families, const uint32_t *skip, int n_skip,
+                              int *reason, char *why, size_t len)
 {
     why[0] = '\0';
     *reason = LOOK_QUIET;
@@ -457,7 +466,7 @@ uint32_t lookahead_pick_among(const Lookahead *l, const Sim *shown, unsigned tir
     Best sea_sky = {.slot = -1};
     for (int i = 0; i < shown->pool.capacity; i++) {
         const Creature *c = &shown->pool.items[i];
-        if (!c->alive) {
+        if (!c->alive || among(skip, n_skip, c->id)) {
             continue;
         }
         const LifeTally *later;
@@ -479,7 +488,7 @@ uint32_t lookahead_pick_among(const Lookahead *l, const Sim *shown, unsigned tir
             score *= LOOKAHEAD_HIBERNATING_KEEP;
         }
         /* A family already watched: a story goes on rather than starting. */
-        if (known_family(families, n_families, c->lineage)) {
+        if (among(families, n_families, c->lineage)) {
             score *= LOOKAHEAD_RETURN_GAIN;
         }
         /* Strictly better: at equal scores the lower slot stays, so the pick
@@ -506,7 +515,7 @@ uint32_t lookahead_pick_among(const Lookahead *l, const Sim *shown, unsigned tir
     name_from_id(c->id, name, sizeof(name));
     bool young = c->age < (uint32_t)shown->set.mate_age;
     snprintf(why, len, "%s%s, a %s %s: %s",
-             known_family(families, n_families, c->lineage) ? "back with the family: "
+             among(families, n_families, c->lineage) ? "back with the family: "
                                                             : "",
              name, young ? "young" : "grown",
              creature_is_hunter(c) ? "hunter" : "plant eater",

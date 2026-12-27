@@ -80,8 +80,8 @@ static void list_items(Items *list, const BottomState *st, char *speed_word)
         (UiButton){ICON_CAMERA, "camera", "camera picks who to follow (f)", 'f',
                    false, st->look_on, false});
     add(list, GROUP_WATCH, 20,
-        (UiButton){ICON_JUMP, "jump", "jump to the newest notice (j)", 'j', false,
-                   false, false});
+        (UiButton){ICON_JUMP, "next", "follow the next interesting animal (j)", 'j',
+                   false, false, false});
     if (st->sandbox) {
         add(list, GROUP_SANDBOX, 80,
             (UiButton){ICON_TRAIT, "give trait",

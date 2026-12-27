@@ -93,7 +93,7 @@ playtest uses:
 | `period` / `comma` | down a level (underwater) / up a level (the sky) |
 | `l` | the followed creature's life story |
 | `e` | notices (`Escape` closes) |
-| `j` | follow who the newest notice is about |
+| `j` | follow the next interesting animal (or, while a notice is on the top line, the one in it); again for another |
 | `m` | switch Documentary and Sandbox |
 | `w` | Sandbox: weather for a season (`1` drought, `2` hard winter, `3` warm year) |
 | `k` | Sandbox: skip (`1` 1 year, `2` 5 years, `3` 20 years) |
@@ -146,9 +146,9 @@ faster machine should do as well or better.
 
 ## Known traps
 
-- In Sandbox, `j` and `f` do not reliably select a creature: the newest
-  notices are often about families, and the camera's own following is off.
-  Click one instead.
+- In Sandbox the camera is off, so the first `j` can take a few seconds while
+  the game looks a season ahead; the top line says so meanwhile. Any key that
+  opens a page or a menu takes that `j` back.
 - A gift to a creature with an empty energy bar usually changes nothing: it
   dies within a few ticks, and the two halves become the same world again.
   The comparison then says "same" everywhere. Choose a well-fed one.
