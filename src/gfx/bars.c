@@ -277,6 +277,7 @@ void bar_world_menu_draw(Ui *u, Canvas *c, int right_x, int bottom_y, bool page,
         {-1, "favourites", "favourite animals and families (i)", UI_KEY_FAVOURITES,
          false, false, false},
         {-1, "sound", "volumes, mute music or effects (p)", UI_KEY_SOUND, false, false, false},
+        {-1, "language", "the game's language", UI_KEY_LANGUAGE, false, false, false},
         {-1, "save", "save (s)", 's', false, false, false},
         {-1, "quit", "quit (q)", 'q', false, false, false},
     };
