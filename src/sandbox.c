@@ -5,7 +5,8 @@
 #include "actions.h"
 #include "chronicle.h" /* name_from_id */
 #include "genome.h"
-#include "plural.h"
+#include "lang.h"
+#include "utf8.h"
 #include "weather.h"
 
 /* The window's key codes for Enter and Escape. Enter arrives as the carriage
@@ -39,7 +40,7 @@ static const int ROOM_ANIMALS[SANDBOX_ROOM_STEPS] = {250, 500, 1000, 1600, 2300}
 #ifdef VEREDAS_DEMO
 static int not_in_demo(char *notice, size_t size)
 {
-    snprintf(notice, size, "not in the browser demo: weather only (w)");
+    utf8_copy(notice, size, T(NOT_IN_THE_BROWSER_DEMO_WEATHER_ONLY));
     return SANDBOX_TAKEN;
 }
 #endif
@@ -91,12 +92,12 @@ static const SandboxItem GROUPS[SANDBOX_GROUP_COUNT][SANDBOX_GROUP_MOST] = {
                                GIFT(GIFT_NIGHT_STALKER)},
 };
 static const int GROUP_SIZE[SANDBOX_GROUP_COUNT] = {7, 2, 1, 3, 3};
-static const char *const GROUP_NAMES[SANDBOX_GROUP_COUNT] = {
-    "body", "senses", "diet", "behaviour", "bundles"};
+static const int GROUP_NAMES[SANDBOX_GROUP_COUNT] = {
+    T_BODY, T_SENSES, T_DIET, T_BEHAVIOUR, T_BUNDLES};
 
 const char *sandbox_group_name(int group)
 {
-    return group >= 0 && group < SANDBOX_GROUP_COUNT ? GROUP_NAMES[group] : "?";
+    return group >= 0 && group < SANDBOX_GROUP_COUNT ? lang_text(GROUP_NAMES[group]) : "?";
 }
 
 int sandbox_group_size(int group)
@@ -130,10 +131,10 @@ const char *sandbox_item_about(SandboxItem it)
         return "";
     }
     switch (it.what) {
-    case GIFT_DIET: return "0 leaf, 0.5 fruit, 1 meat; past 0.75 it hunts";
-    case GIFT_PACK_HUNTER: return "meat diet, speed and sight at least 0.75";
-    case GIFT_ARMOURED_GRAZER: return "leaf diet, armour at least 0.8, size 0.7";
-    case GIFT_NIGHT_STALKER: return "meat diet, full night eyes (1.00)";
+    case GIFT_DIET: return T(N0_LEAF_0_5_FRUIT_1_MEAT);
+    case GIFT_PACK_HUNTER: return T(MEAT_DIET_SPEED_AND_SIGHT_AT_LEAST);
+    case GIFT_ARMOURED_GRAZER: return T(LEAF_DIET_ARMOUR_AT_LEAST_0_8);
+    case GIFT_NIGHT_STALKER: return T(MEAT_DIET_FULL_NIGHT_EYES_1_00);
     default: return "";
     }
 }
@@ -141,19 +142,19 @@ const char *sandbox_item_about(SandboxItem it)
 const char *sandbox_diet_words(float place)
 {
     if (place <= 0.1f) {
-        return "leaf";
+        return T(LEAF);
     }
     if (place < 0.4f) {
-        return "leaf and fruit";
+        return T(LEAF_AND_FRUIT);
     }
     if (place <= 0.6f) {
-        return "fruit";
+        return T(FRUIT);
     }
     /* creature_is_hunter: meat over the stronger plant gene, from 0.75 up. */
     if (place <= 0.75f) {
-        return "fruit and meat";
+        return T(FRUIT_AND_MEAT);
     }
-    return place < 0.9f ? "fruit and meat (a hunter)" : "meat (a hunter)";
+    return place < 0.9f ? T(FRUIT_AND_MEAT_A_HUNTER) : T(MEAT_A_HUNTER);
 }
 
 SandboxItem sandbox_chosen(const Sandbox *b)
@@ -206,13 +207,13 @@ static void refused(const Sim *s, uint32_t target, int gene, float value,
     char name[16];
     name_from_id(target, name, sizeof(name));
     if (find_creature(s, target) == NULL) {
-        snprintf(notice, size, "%s is no longer alive", name);
+        lang_write(notice, size, X_IS_NO_LONGER_ALIVE, name);
     } else if (gene == GENE_SWIM && value >= SEA_FROM) {
-        snprintf(notice, size, "no water near enough for %s to have a sea body", name);
+        lang_write(notice, size, NO_WATER_NEAR_ENOUGH_FOR_X_TO, name);
     } else if (gene == GENE_WINGS) {
-        snprintf(notice, size, "no ground near enough for %s to come down on", name);
+        lang_write(notice, size, NO_GROUND_NEAR_ENOUGH_FOR_X_TO, name);
     } else {
-        snprintf(notice, size, "no land near enough for %s to have a land body", name);
+        lang_write(notice, size, NO_LAND_NEAR_ENOUGH_FOR_X_TO, name);
     }
 }
 
@@ -236,7 +237,7 @@ static void give(Sandbox *b, Sim *s, char *notice, size_t size)
         char label[48];
         actions_gift_label(&s->actions.items[s->actions.count - 1], label,
                            sizeof(label));
-        snprintf(notice, size, "gave %s %s", name, label);
+        lang_write(notice, size, GAVE_NAME_TRAIT, name, label);
     } else {
         refused(s, b->target, it.what, b->value, notice, size);
     }
@@ -256,8 +257,11 @@ static void give_sea_body(Sandbox *b, Sim *s, char *notice, size_t size)
     name_from_id(b->target, name, sizeof(name));
     if (c != NULL && actions_give_trait(s, b->target, GENE_SWIM, value)) {
         b->did = SANDBOX_DID_TRAIT;
-        snprintf(notice, size, "gave %s a %s body", name,
-                 value >= SEA_FROM ? "sea" : "land");
+        if (value >= SEA_FROM) {
+            lang_write(notice, size, GAVE_X_A_SEA_BODY, name);
+        } else {
+            lang_write(notice, size, GAVE_X_A_LAND_BODY, name);
+        }
     } else {
         refused(s, b->target, GENE_SWIM, value, notice, size);
     }
@@ -274,9 +278,11 @@ static void give_wings(Sandbox *b, Sim *s, char *notice, size_t size)
     name_from_id(b->target, name, sizeof(name));
     if (c != NULL && actions_give_trait(s, b->target, GENE_WINGS, value)) {
         b->did = SANDBOX_DID_TRAIT;
-        snprintf(notice, size, value >= AIR_FROM ? "gave %s wings"
-                                                 : "took %s's wings away",
-                 name);
+        if (value >= AIR_FROM) {
+            lang_write(notice, size, GAVE_X_WINGS, name);
+        } else {
+            lang_write(notice, size, TOOK_X_S_WINGS_AWAY, name);
+        }
     } else {
         refused(s, b->target, GENE_WINGS, value, notice, size);
     }
@@ -323,8 +329,12 @@ static int weather_key(Sandbox *b, Sim *s, int key, char *notice, size_t size)
         int kind = WEATHER_NONE + 1 + d;
         if (actions_weather(s, kind)) {
             b->did = SANDBOX_DID_WEATHER;
-            snprintf(notice, size, "a %s begins, for one season",
-                     weather_name(kind));
+            static const int BEGINS[WEATHER_COUNT] = {
+                [WEATHER_DROUGHT] = T_A_DROUGHT_BEGINS_FOR_ONE_SEASON,
+                [WEATHER_HARD_WINTER] = T_A_HARD_WINTER_BEGINS_FOR_ONE_SEASON,
+                [WEATHER_WARM_YEAR] = T_A_WARM_YEAR_BEGINS_FOR_ONE_SEASON,
+            };
+            utf8_copy(notice, size, lang_text(BEGINS[kind]));
         }
         b->menu = SANDBOX_MENU_NONE;
     }
@@ -341,7 +351,7 @@ static int skip_key(Sandbox *b, Sim *s, int key, uint64_t now_ms,
             b->did = SANDBOX_DID_SKIP;
             b->skip_started_ms = now_ms;
         } else {
-            snprintf(notice, size, "nothing to skip: the world has ended");
+            utf8_copy(notice, size, T(NOTHING_TO_SKIP_THE_WORLD_HAS_ENDED));
         }
     }
     return SANDBOX_TAKEN;
@@ -471,13 +481,11 @@ int sandbox_key(Sandbox *b, Sim *s, int key, const Creature *followed,
         b->on = !b->on;
         b->menu = SANDBOX_MENU_NONE;
 #ifdef VEREDAS_DEMO
-        snprintf(notice, size, b->on ? "Sandbox: w weather (the browser demo has "
-                                       "only this tool)"
-                                     : "Documentary: watching only");
+        utf8_copy(notice, size, b->on ? T(SANDBOX_W_WEATHER_THE_BROWSER_DEMO_HAS)
+                                      : T(DOCUMENTARY_WATCHING_ONLY));
 #else
-        snprintf(notice, size, b->on ? "Sandbox: g give a trait, w weather, x branch, "
-                                       "k skip ahead, u new start"
-                                     : "Documentary: watching only");
+        utf8_copy(notice, size, b->on ? T(SANDBOX_G_GIVE_A_TRAIT_W_WEATHER)
+                                      : T(DOCUMENTARY_WATCHING_ONLY));
 #endif
         return SANDBOX_TAKEN;
     }
@@ -500,7 +508,7 @@ int sandbox_key(Sandbox *b, Sim *s, int key, const Creature *followed,
 #endif
     if (key == 'g' || key == 'G') {
         if (followed == NULL) {
-            snprintf(notice, size, "click a creature first, then g");
+            utf8_copy(notice, size, T(CLICK_A_CREATURE_FIRST_THEN_G));
         } else {
             open_trait(b, s, followed);
         }
@@ -534,33 +542,33 @@ bool sandbox_skip_step(Sandbox *b, Sim *s, uint64_t (*now_ms)(void),
     return b->skip.active;
 }
 
+/* The four tool menus as lines of text. The window draws them as buttons
+ * (gfx/menus.c), so these are for the tests alone, in English. */
 static int setup_lines(const Sandbox *b, char lines[][SKIP_COLS], int max)
 {
     int n = 0;
     if (max < ACTIONS_GIVABLE_COUNT + 8) {
         return 0; /* the screen is all or nothing */
     }
-    snprintf(lines[n++], SKIP_COLS, "A new start: how many animals, and how "
-                                    "bodies change from parent to young");
-    snprintf(lines[n++], SKIP_COLS, " wildness  x%.1f  (, and . change it; "
-                                    "1 is nature's own)",
+    utf8_copy(lines[n++], SKIP_COLS,
+              "A new start: how many animals, and how bodies change from parent to young");
+    snprintf(lines[n++], SKIP_COLS, " wildness  x%.1f  (, and . change it; 1 is nature's own)",
              (double)WILD_STEPS[b->wild_step]);
-    snprintf(lines[n++], SKIP_COLS, " jumps     %.0f %% of changes  "
-                                    "(- and + change it)",
+    snprintf(lines[n++], SKIP_COLS, " jumps     %.0f %% of changes  (- and + change it)",
              (double)(JUMP_STEPS[b->jump_step] * 100.0f));
     snprintf(lines[n++], SKIP_COLS, " animals   about %d  ([ and ] change it)",
              ROOM_ANIMALS[b->room_step]);
     snprintf(lines[n++], SKIP_COLS, " [%c] help the one I follow, quietly  (h)",
              b->follow_help ? 'x' : ' ');
-    snprintf(lines[n++], SKIP_COLS, " traits that may jump to any value:");
+    utf8_copy(lines[n++], SKIP_COLS, " traits that may jump to any value:");
     for (int i = 0; i < ACTIONS_GIVABLE_COUNT; i++) {
         int gene = ACTIONS_GIVABLE[i];
         snprintf(lines[n++], SKIP_COLS, "   %d [%c] %s", i + 1,
                  (b->jump_genes >> gene & 1) ? 'x' : ' ', actions_gene_name(gene));
     }
-    snprintf(lines[n++], SKIP_COLS, "Enter starts this world again from its "
-                                    "first tick with these;");
-    snprintf(lines[n++], SKIP_COLS, "Esc keeps the world as it is");
+    utf8_copy(lines[n++], SKIP_COLS,
+              "Enter starts this world again from its first tick with these;");
+    utf8_copy(lines[n++], SKIP_COLS, "Esc keeps the world as it is");
     return n;
 }
 
@@ -582,10 +590,10 @@ static int trait_lines(const Sandbox *b, const Sim *s, char lines[][SKIP_COLS],
     int at = 0;
     for (int g = 0; g < SANDBOX_GROUP_COUNT && at < SKIP_COLS; g++) {
         at += snprintf(lines[n] + at, (size_t)(SKIP_COLS - at),
-                       g == b->group ? " [%s]" : "  %s ", GROUP_NAMES[g]);
+                       g == b->group ? " [%s]" : "  %s ", sandbox_group_name(g));
     }
     if (at < SKIP_COLS) {
-        snprintf(lines[n] + at, (size_t)(SKIP_COLS - at), "  (Tab, [ and ] change group)");
+        utf8_copy(lines[n] + at, (size_t)(SKIP_COLS - at), "  (Tab, [ and ] change group)");
     }
     n++;
     for (int i = 0; i < GROUP_SIZE[b->group] && n < max - 1; i++) {
@@ -629,28 +637,27 @@ int sandbox_menu_lines(const Sandbox *b, const Sim *s, uint64_t now_ms,
         n = trait_lines(b, s, lines, max);
         break;
     case SANDBOX_MENU_WEATHER:
-        snprintf(lines[n++], SKIP_COLS, "Weather for one season:");
+        utf8_copy(lines[n++], SKIP_COLS, "Weather for one season:");
         for (int k = 1; k < WEATHER_COUNT && n < max; k++) {
             snprintf(lines[n++], SKIP_COLS, "   %d %s", k, weather_name(k));
         }
         if (n < max) {
-            snprintf(lines[n++], SKIP_COLS, "Esc closes");
+            utf8_copy(lines[n++], SKIP_COLS, "Esc closes");
         }
         break;
     case SANDBOX_MENU_SKIP:
-        snprintf(lines[n++], SKIP_COLS, "Skip ahead:");
+        utf8_copy(lines[n++], SKIP_COLS, "Skip ahead:");
         for (int k = 0; k < 3 && n < max; k++) {
             snprintf(lines[n++], SKIP_COLS, "   %d %d %s", k + 1, SKIP_YEARS[k],
-                     plural(SKIP_YEARS[k], "year", "years"));
+                     SKIP_YEARS[k] == 1 ? "year" : "years");
         }
         if (n < max) {
-            snprintf(lines[n++], SKIP_COLS, "20 years takes a minute or two. "
-                                            "Esc closes");
+            utf8_copy(lines[n++], SKIP_COLS, "20 years takes a minute or two. Esc closes");
         }
         break;
     case SANDBOX_MENU_SUMMARY:
         n = skip_summary_lines(&b->skip, s, lines, max - 1);
-        snprintf(lines[n++], SKIP_COLS, "(any key closes)");
+        utf8_copy(lines[n++], SKIP_COLS, T(ANY_KEY_CLOSES));
         break;
     case SANDBOX_MENU_SETUP:
         n = setup_lines(b, lines, max);
@@ -664,16 +671,16 @@ int sandbox_menu_lines(const Sandbox *b, const Sim *s, uint64_t now_ms,
 static void change_text(int then, int now, char *out, size_t size)
 {
     if (then <= 0) {
-        snprintf(out, size, "%s", now > 0 ? "new" : "none");
+        utf8_copy(out, size, now > 0 ? T(CHANGE_NEW) : T(CHANGE_NONE));
         return;
     }
     /* long long: a count times 100 could pass an int on a very large world. */
     long long diff = (long long)(now - then) * 100;
     long long pct = (diff + (diff >= 0 ? then / 2 : -(then / 2))) / then;
     if (pct == 0) {
-        snprintf(out, size, "same");
+        utf8_copy(out, size, T(CHANGE_SAME));
     } else {
-        snprintf(out, size, "%+lld %%", pct);
+        lang_write(out, size, CHANGE_PERCENT, pct);
     }
 }
 
@@ -715,7 +722,7 @@ bool sandbox_weather_check(Sandbox *b, const Sim *s, char *out, size_t size)
     if (!ended_here) {
         return false;
     }
-    char plants[16], meat[16], ground[16];
+    char plants[24], meat[24], ground[24];
     change_text(was.plant_eaters, st->by_level[BAND_PLANT], plants, sizeof(plants));
     change_text(was.meat_eaters, meat_now, meat, sizeof(meat));
     change_text(was.planted, st->planted, ground, sizeof(ground));
@@ -724,11 +731,19 @@ bool sandbox_weather_check(Sandbox *b, const Sim *s, char *out, size_t size)
 #else
     /* A season changes things with no weather too; a split world shows
      * what the weather itself did. */
-    const char *more = " (x: split to compare)";
+    const char *more = T(X_SPLIT_TO_COMPARE);
 #endif
-    /* Short: it shares the title line with the world's own numbers. */
-    snprintf(out, size, "%s over: plant-eaters %s, meat-eaters %s, plants %s%s",
-             weather_name(was.kind), plants, meat, ground, more);
+    /* Short: it shares the title line with the world's own numbers. A phrase
+     * for each event: "over" agrees with it in other languages. */
+    static const int OVER[WEATHER_COUNT] = {
+        [WEATHER_DROUGHT] =
+            T_DROUGHT_OVER_PLANT_EATERS_X_MEAT_EATERS,
+        [WEATHER_HARD_WINTER] =
+            T_HARD_WINTER_OVER_PLANT_EATERS_X_MEAT,
+        [WEATHER_WARM_YEAR] =
+            T_WARM_YEAR_OVER_PLANT_EATERS_X_MEAT,
+    };
+    lang_write_any(out, size, OVER[was.kind], plants, meat, ground, more);
     return true;
 }
 

@@ -1,4 +1,5 @@
 #include "levels.h"
+#include "lang.h"
 
 bool levels_built(int level)
 {
@@ -7,13 +8,12 @@ bool levels_built(int level)
 
 const char *levels_name(int level)
 {
-    /* static const: one table for the whole run, not built on every call.
-     * Each entry is a pointer to a string literal, which lives for the whole
-     * run too, so handing it out is safe. */
-    static const char *const NAMES[LEVEL_COUNT] = {
-        "High sky", "Sky", "", "Underwater", "Abyss",
+    static const int NAMES[LEVEL_COUNT] = {
+        T_HIGH_SKY, T_SKY, 0, T_UNDERWATER, T_ABYSS,
     };
-    return level >= 0 && level < LEVEL_COUNT ? NAMES[level] : "";
+    /* The surface has no name: it is where everything is. */
+    return level >= 0 && level < LEVEL_COUNT && level != LEVEL_SURFACE
+               ? lang_text(NAMES[level]) : "";
 }
 
 int levels_step(int level, int dir)

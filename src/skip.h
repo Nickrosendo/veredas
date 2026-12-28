@@ -23,7 +23,7 @@ typedef struct {
 /* Room for each line of the summary, in bytes; SKIP_LINES lines at most.
  * Bytes, not columns: a chart block is 3 bytes of UTF-8 and one column on
  * screen. SKIP_CHART_COLS: the widest chart, in columns. */
-enum { SKIP_COLS = 160, SKIP_LINES = 16, SKIP_CHART_COLS = 40 };
+enum { SKIP_COLS = 240, SKIP_LINES = 16, SKIP_CHART_COLS = 40 };
 
 typedef struct {
     bool active;    /* still running */

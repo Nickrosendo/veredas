@@ -5,6 +5,8 @@
 #include <string.h> /* strlen, strerror, memcpy, strcmp, strncmp */
 
 #include "files.h" /* files_env, files_make_folder, files_list: paths in any language */
+#include "lang.h"
+#include "utf8.h"
 
 /* An environment value that names something: unset and empty both do not. */
 static bool given(const char *value)
@@ -96,7 +98,7 @@ bool userdir_make_folder(const char *folder, char *err, size_t errlen)
     char path[4096];
     size_t len = strlen(folder);
     if (len == 0 || len >= sizeof(path)) {
-        snprintf(err, errlen, "cannot make the saves folder: bad path");
+        utf8_copy(err, errlen, T(CANNOT_MAKE_THE_SAVES_FOLDER_BAD_PATH));
         return false;
     }
     /* A copy, since the walk below cuts it short in place: folder itself is
@@ -116,14 +118,14 @@ bool userdir_make_folder(const char *folder, char *err, size_t errlen)
         int why = errno;
         path[i] = kept;
         if (!ok) {
-            snprintf(err, errlen, "cannot make the saves folder %s: %s", folder,
-                     strerror(why));
+            lang_write(err, errlen, CANNOT_MAKE_THE_SAVES_FOLDER_X_X, folder,
+                       strerror(why));
             return false;
         }
     }
     if (!make_one(path)) {
-        snprintf(err, errlen, "cannot make the saves folder %s: %s", folder,
-                 strerror(errno));
+        lang_write(err, errlen, CANNOT_MAKE_THE_SAVES_FOLDER_X_X, folder,
+                   strerror(errno));
         return false;
     }
     return true;
@@ -203,10 +205,10 @@ bool userdir_new_save_path(char *out, size_t size, char *err, size_t errlen)
     char folder[4096];
     UserdirSystem system = this_system();
     if (!userdir_saves_folder_here(folder, sizeof(folder))) {
-        snprintf(err, errlen,
-                 system == USERDIR_WINDOWS
-                     ? "cannot save: APPDATA is not set; start with --save PATH"
-                     : "cannot save: HOME is not set; start with --save PATH");
+        utf8_copy(err, errlen,
+                  system == USERDIR_WINDOWS
+                      ? T(CANNOT_SAVE_APPDATA_IS_NOT_SET_START)
+                     : T(CANNOT_SAVE_HOME_IS_NOT_SET_START));
         return false;
     }
     if (!userdir_make_folder(folder, err, errlen)) {
@@ -217,12 +219,12 @@ bool userdir_new_save_path(char *out, size_t size, char *err, size_t errlen)
     time_t now = time(NULL);
     const struct tm *shared = localtime(&now);
     if (shared == NULL) {
-        snprintf(err, errlen, "cannot save: the clock gave no local time");
+        utf8_copy(err, errlen, T(CANNOT_SAVE_THE_CLOCK_GAVE_NO_LOCAL));
         return false;
     }
     struct tm when = *shared;
     if (!userdir_save_name(out, size, system, folder, &when)) {
-        snprintf(err, errlen, "cannot save: the saves folder's path is too long");
+        utf8_copy(err, errlen, T(CANNOT_SAVE_THE_SAVES_FOLDERS_PATH_IS));
         return false;
     }
     return true;

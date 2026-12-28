@@ -7,6 +7,8 @@
 #include "palette.h"
 #include "platform.h" /* KEY_ESCAPE: only the constant, nothing of SDL */
 #include "text.h"
+#include "lang.h"
+#include "utf8.h"
 
 #define PAD 4          /* air inside a button, left and right */
 #define ICON_GAP 4     /* between the icon and the word */
@@ -69,9 +71,9 @@ bool ui_add_hit_tip(Ui *u, int x, int y, int w, int h, int key,
     hit->w = w;
     hit->h = h;
     hit->key = key;
-    /* snprintf always terminates and never writes past the size given, so a
+    /* utf8_copy always terminates and never writes past the size given, so a
      * tip longer than UI_TIP_LEN - 1 is cut, not overflowed. */
-    snprintf(hit->tip, sizeof(hit->tip), "%s", tip != NULL ? tip : "");
+    utf8_copy(hit->tip, sizeof(hit->tip), tip != NULL ? tip : "");
     return true;
 }
 
@@ -179,7 +181,7 @@ int ui_button_sized(Ui *u, Canvas *c, int x, int y, int w, const UiButton *b)
 
 void ui_close_button(Ui *u, Canvas *c, int box_x, int box_y, int box_w)
 {
-    ui_close_button_key(u, c, box_x, box_y, box_w, KEY_ESCAPE, "close (Esc)");
+    ui_close_button_key(u, c, box_x, box_y, box_w, KEY_ESCAPE, T(CLOSE_ESC));
 }
 
 void ui_close_button_key(Ui *u, Canvas *c, int box_x, int box_y, int box_w,

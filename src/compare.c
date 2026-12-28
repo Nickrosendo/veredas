@@ -7,6 +7,8 @@
 #include "stats.h"
 #include "tactics.h"
 #include "years.h"
+#include "lang.h"
+#include "utf8.h"
 
 /* The chart's blocks, as in the skip summary: U+2581 (lowest) to U+2588
  * (full), three bytes of UTF-8 each, E2 96 81 to E2 96 88. */
@@ -30,25 +32,30 @@ static int bits_set(unsigned x)
 static void change_text(int a, int b, char *out, size_t size)
 {
     if (a <= 0) {
-        snprintf(out, size, "%s", b > 0 ? "new" : "");
+        utf8_copy(out, size, b > 0 ? T(CHANGE_NEW) : "");
         return;
     }
     long long diff = (long long)(b - a) * 100;
     /* Rounded to the nearest whole percent, away from zero at the half. */
     long long pct = (diff + (diff >= 0 ? a / 2 : -(a / 2))) / a;
     if (pct == 0) {
-        snprintf(out, size, "same");
+        utf8_copy(out, size, T(CHANGE_SAME));
     } else {
-        snprintf(out, size, "%+lld %%", pct);
+        lang_write(out, size, CHANGE_PERCENT, pct);
     }
 }
+
+/* The letters a row's label takes. */
+#define COMPARE_LABEL 18
 
 /* One row of counts: a label, a's number, b's, and b against a. */
 static void count_row(char *out, const char *label, int a, int b)
 {
     char change[24];
     change_text(a, b, change, sizeof(change));
-    snprintf(out, COMPARE_COLS, "  %-18s %8d %8d   %s", label, a, b, change);
+    char padded[80]; /* the label, 18 letters wide */
+    utf8_pad(padded, sizeof(padded), label, COMPARE_LABEL);
+    snprintf(out, COMPARE_COLS, "  %s %8d %8d   %s", padded, a, b, change);
 }
 
 /* Column c of cols from history h, as the average of the samples that fall
@@ -103,7 +110,9 @@ static int chart_pair(const char *label, const History *ha, char name_a,
     }
     for (int w = 0; w < 2; w++) {
         char *out = lines[w];
-        int o = snprintf(out, COMPARE_COLS, "  %-16s %c ", label, names[w]);
+        char padded[80];
+        utf8_pad(padded, sizeof(padded), label, COMPARE_LABEL - 2);
+        int o = snprintf(out, COMPARE_COLS, "  %s %c ", padded, names[w]);
         for (int c = 0; c < cols; c++) {
             if (o + BLOCK_BYTES + 1 >= COMPARE_COLS) {
                 break;
@@ -122,7 +131,7 @@ static int chart_pair(const char *label, const History *ha, char name_a,
         }
         out[o] = '\0';
         if (w == 1 && o + 1 < COMPARE_COLS) {
-            snprintf(out + o, (size_t)(COMPARE_COLS - o), "  (0 to %d, both)", top);
+            lang_write(out + o, (size_t)(COMPARE_COLS - o), CHART_BOTH_ZERO_TO, top);
         }
     }
     return 2;
@@ -163,9 +172,9 @@ static int gift_rows(const Sim *a, const Sim *b, char lines[][COMPARE_COLS], int
                 continue;
             }
             /* "wings 0.90 given", "meat diet given", "Pack hunter given". */
-            char what[40], label[48];
+            char what[60], label[80];
             actions_gift_label(x, what, sizeof(what));
-            snprintf(label, sizeof(label), "%s given", what);
+            lang_write(label, sizeof(label), X_GIVEN, what);
             count_row(lines[n++], label, actions_entry_carriers(a, x),
                       actions_entry_carriers(b, x));
         }
@@ -184,18 +193,17 @@ int compare_lines(const Sim *a, char name_a, const Sim *b, char name_b,
     int per_year = a->set.ticks_per_year;
     int n = 0;
     /* Years counted as the title bar counts them, from year 0. */
-    snprintf(lines[n++], COMPARE_COLS, "%c (shown) against %c: split at year %d, "
-                                       "now year %d",
-             name_a, name_b, years_whole(split_at, per_year),
-             years_whole(a->tick, per_year));
+    lang_write(lines[n++], COMPARE_COLS, N_SHOWN_AGAINST_N_SPLIT_AT_YEAR, name_a, name_b,
+               years_whole(split_at, per_year), years_whole(a->tick, per_year));
     bool behind = b->tick < a->tick && !sim_is_over(b);
     if (behind) {
-        snprintf(lines[n++], COMPARE_COLS, "  %c is still catching up: its numbers "
-                                           "are from year %d",
-                 name_b, years_whole(b->tick, per_year));
+        lang_write(lines[n++], COMPARE_COLS, N_IS_STILL_CATCHING_UP_ITS_NUMBERS, name_b,
+                   years_whole(b->tick, per_year));
     }
-    snprintf(lines[n++], COMPARE_COLS, "  %-18s %8c %8c   %c against %c", "", name_a,
-             name_b, name_b, name_a);
+    char against[40];
+    lang_write(against, sizeof(against), N_AGAINST_N, name_b, name_a);
+    snprintf(lines[n++], COMPARE_COLS, "  %-18s %8c %8c   %s", "", name_a, name_b,
+             against);
     /* Counted afresh (sim_stats_now), not the worlds' last samples: those
      * would not match the creatures counted beside them, and a copy just
      * split off was measured as it was made (sim_copy) while the world on
@@ -205,22 +213,22 @@ int compare_lines(const Sim *a, char name_a, const Sim *b, char name_b,
     sim_stats_now(a, &fresh_a);
     sim_stats_now(b, &fresh_b);
     const Stats *sa = &fresh_a, *sb = &fresh_b;
-    count_row(lines[n++], "creatures", a->pool.count, b->pool.count);
-    count_row(lines[n++], "plant-eaters", sa->by_level[BAND_PLANT],
+    count_row(lines[n++], T(CREATURES), a->pool.count, b->pool.count);
+    count_row(lines[n++], T(PLANT_EATERS), sa->by_level[BAND_PLANT],
               sb->by_level[BAND_PLANT]);
-    count_row(lines[n++], "meat-eaters",
+    count_row(lines[n++], T(MEAT_EATERS),
               sa->by_level[BAND_MEAT] + sa->by_level[BAND_TOP],
               sb->by_level[BAND_MEAT] + sb->by_level[BAND_TOP]);
-    count_row(lines[n++], "planted cells", sa->planted, sb->planted);
-    count_row(lines[n++], "families", sa->lineages, sb->lineages);
-    count_row(lines[n++], "oldest (years)",
+    count_row(lines[n++], T(PLANTED_CELLS), sa->planted, sb->planted);
+    count_row(lines[n++], T(FAMILIES), sa->lineages, sb->lineages);
+    count_row(lines[n++], T(OLDEST_YEARS),
               years_whole(sa->oldest_age, per_year),
               years_whole(sb->oldest_age, per_year));
     /* Counted since the world began, so the years before the split are in
      * both: the difference is what came after. */
-    count_row(lines[n++], "giants ever", (int)a->chronicle.giants,
+    count_row(lines[n++], T(GIANTS_EVER), (int)a->chronicle.giants,
               (int)b->chronicle.giants);
-    count_row(lines[n++], "tactics seen", bits_set(a->tactics.seen),
+    count_row(lines[n++], T(TACTICS_SEEN), bits_set(a->tactics.seen),
               bits_set(b->tactics.seen));
     /* Room kept for the charts: a heading and two pairs. */
     n += gift_rows(a, b, lines + n, max - n - 5);
@@ -228,9 +236,8 @@ int compare_lines(const Sim *a, char name_a, const Sim *b, char name_b,
     char names[2] = {name_a, name_b};
     for (int w = 0; w < 2 && n < max - 5; w++) {
         if (sim_is_over(ended[w])) {
-            snprintf(lines[n++], COMPARE_COLS, "  In %c the last creature died in "
-                                               "year %d.",
-                     names[w], years_whole(ended[w]->records.ended_at, per_year));
+            lang_write(lines[n++], COMPARE_COLS, IN_N_THE_LAST_CREATURE_DIED_IN, names[w],
+                       years_whole(ended[w]->records.ended_at, per_year));
         }
     }
     /* The span the charts cover: the shorter history, in samples of
@@ -242,13 +249,12 @@ int compare_lines(const Sim *a, char name_a, const Sim *b, char name_b,
      * time, and two lines side by side would seem to line up when they
      * do not. */
     if (behind && n < max) {
-        snprintf(lines[n++], COMPARE_COLS, "  (charts once %c has caught up)", name_b);
+        lang_write(lines[n++], COMPARE_COLS, CHARTS_ONCE_N_HAS_CAUGHT_UP, name_b);
     } else if (len > 0 && n < max - 4) {
-        snprintf(lines[n++], COMPARE_COLS, "  The last %.1f years, one scale for "
-                                           "both:", years);
-        n += chart_pair("plant-eaters", &sa->hist_plant_eaters, name_a,
+        lang_write(lines[n++], COMPARE_COLS, THE_LAST_N_YEARS_ONE_SCALE_FOR, years);
+        n += chart_pair(T(PLANT_EATERS), &sa->hist_plant_eaters, name_a,
                         &sb->hist_plant_eaters, name_b, lines + n);
-        n += chart_pair("meat-eaters", &sa->hist_meat_eaters, name_a,
+        n += chart_pair(T(MEAT_EATERS), &sa->hist_meat_eaters, name_a,
                         &sb->hist_meat_eaters, name_b, lines + n);
     }
     return n;

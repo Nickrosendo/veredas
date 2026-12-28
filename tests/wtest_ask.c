@@ -452,7 +452,7 @@ static void check_question(void)
     CHECK(b.key == UI_KEY_BLOCK);
     CHECK(b.x >= 0 && b.y >= 0 && b.x + b.w <= app->canvas.w &&
           b.y + b.h <= app->canvas.h);
-    const char *title = ASK_WORDS[app->ask_for].ends[app->branches.split ? 1 : 0];
+    const char *title = lang_text(ASK_WORDS[app->ask_for].ends[app->branches.split ? 1 : 0]);
     CHECK(b.w >= text_width(title) + 16 && b.w >= text_width(app->ask_line) + 16);
     int row = app->ui.shown[2].y, n = 0;
     for (int i = 2; i < app->ui.n_shown; i++) {

@@ -8,10 +8,11 @@
 #include "creature.h" /* creature_size */
 #include "genome.h"
 #include "grudge.h" /* GRUDGE_FATHER */
-#include "kind.h"     /* KIND_PLURAL */
+#include "kind.h"     /* kind_first */
 #include "lifepage.h" /* life_find_slot */
-#include "plural.h"
+#include "lang.h"
 #include "tactics.h"
+#include "utf8.h"
 
 const int NOTICE_GENE_LIST[] = {
     GENE_SIZE, GENE_SPEED, GENE_SIGHT, GENE_ARMOUR, GENE_WEAPON,
@@ -26,10 +27,10 @@ _Static_assert(sizeof(NOTICE_GENE_LIST) / sizeof(NOTICE_GENE_LIST[0]) ==
 static const char *gene_word(int gene)
 {
     if (gene == GENE_SPEED) {
-        return "speed";
+        return T(SPEED);
     }
     if (gene == GENE_SIGHT) {
-        return "sight";
+        return T(SIGHT);
     }
     return actions_gene_name(gene);
 }
@@ -40,23 +41,28 @@ void notices_reset(Notices *n)
     *n = (Notices){0};
 }
 
+/* A new, empty notice at the list's head, over the oldest when it is full. */
+static Notice *fresh_notice(Notices *n, uint64_t tick, uint32_t creature, int what)
+{
+    Notice *x = &n->items[n->total % NOTICES_KEPT];
+    *x = (Notice){.tick = tick, .creature = creature, .what = (uint8_t)what};
+    n->total++;
+    return x;
+}
+
 void notices_add(Notices *n, uint64_t tick, uint32_t creature,
                  const char *text)
 {
-    notices_tell(n, tick, creature, NOTICE_OTHER, text);
+    Notice *x = fresh_notice(n, tick, creature, NOTICE_OTHER);
+    /* Copies and always ends with '\0' inside the array, cutting a longer
+     * text; strcpy would run past the end. */
+    utf8_copy(x->text, sizeof(x->text), text);
 }
 
 void notices_tell(Notices *n, uint64_t tick, uint32_t creature, int what,
-                  const char *text)
+                  NoticeSays says)
 {
-    Notice *x = &n->items[n->total % NOTICES_KEPT];
-    x->tick = tick;
-    x->creature = creature;
-    x->what = (uint8_t)what;
-    /* snprintf with "%s" copies and always ends with '\0' inside the array,
-     * cutting a longer text; strcpy would run past the end. */
-    snprintf(x->text, sizeof(x->text), "%s", text);
-    n->total++;
+    fresh_notice(n, tick, creature, what)->says = says;
 }
 
 const Notice *notices_get(const Notices *n, uint32_t back)
@@ -73,18 +79,101 @@ const Notice *notices_newest(const Notices *n)
     return notices_get(n, 0);
 }
 
-/* "Varo of the Sodri family", from the creature if alive, else the chronicle. */
-static void who_words(const Sim *s, uint32_t id, char *out, size_t len)
+/* The family of id, from the creature if alive, else the chronicle; the id
+ * itself (a founder's family) when neither knows it. */
+static uint32_t family_of(const Sim *s, uint32_t id)
 {
-    char name[16], family[16];
-    name_from_id(id, name, sizeof(name));
     int slot = life_find_slot(s, id);
     const NotableLife *life = chronicle_find(&s->chronicle, id);
-    uint32_t lineage = slot >= 0       ? s->pool.items[slot].lineage
-                       : life != NULL ? life->lineage
-                                       : id;
-    name_from_id(lineage, family, sizeof(family));
-    snprintf(out, len, "%s of the %s family", name, family);
+    return slot >= 0      ? s->pool.items[slot].lineage
+           : life != NULL ? life->lineage
+                          : id;
+}
+
+/* What a family took from the air, by where it lives. */
+static void dive_text(const char *family, const char *prey, int habitat, char *out,
+                      size_t size)
+{
+    if (habitat == HABITAT_SEA) {
+        lang_write(out, size, A_X_FLYER_TOOK_A_X_SEA, family, prey);
+    } else if (habitat == HABITAT_AIR) {
+        lang_write(out, size, A_X_FLYER_TOOK_A_X_FLYER, family, prey);
+    } else {
+        lang_write(out, size, A_X_FLYER_TOOK_A_X_WALKER, family, prey);
+    }
+}
+
+const char *notice_text(const Notice *x)
+{
+    static char out[NOTICE_TEXT];
+    const NoticeSays *y = &x->says;
+    char who[16], family[16], other[16], body[80];
+    name_from_id(y->who, who, sizeof(who));
+    name_from_id(y->family, family, sizeof(family));
+    name_from_id(y->other, other, sizeof(other));
+    lang_write(body, sizeof(body), X_OF_THE_X_FAMILY, who, family);
+    switch (y->says) {
+    case SAYS_FIRST_GIANT:
+        lang_write(out, sizeof(out), THE_FIRST_GIANT_X, body);
+        break;
+    case SAYS_LARGEST:
+        /* The casts: %f takes a double, and a float passed through "..."
+         * becomes one anyway; saying so keeps -Wconversion quiet. */
+        lang_write(out, sizeof(out), THE_LARGEST_YET_X_SIZE_N, body, (double)y->value);
+        break;
+    case SAYS_TACTIC_OF:
+        lang_write(out, sizeof(out), FIRST_SEEN_X_IN_THE_FAMILY_OF,
+                   tactics_name(y->number), body);
+        break;
+    case SAYS_TACTIC:
+        lang_write(out, sizeof(out), FIRST_SEEN_A_FAMILYS_X, tactics_name(y->number));
+        break;
+    case SAYS_FAMILY_GONE:
+        lang_write(out, sizeof(out), THE_X_FAMILY_IS_GONE_ONCE_N, family, y->number);
+        break;
+    case SAYS_UNLIKE:
+        lang_write(out, sizeof(out), UNLIKE_ITS_FAMILY_X_X_N_FAMILY, body,
+                   gene_word(y->number), (double)y->value, (double)y->other_value);
+        break;
+    case SAYS_GIFT_SPREADS:
+        actions_gift_phrase(&y->gift, body, sizeof(body));
+        lang_write(out, sizeof(out), THE_X_SPREADS_N_CARRIES_IT, body, y->number);
+        break;
+    case SAYS_GIFT_GONE:
+        actions_gift_phrase(&y->gift, body, sizeof(body));
+        lang_write(out, sizeof(out), THE_X_DIED_OUT, body);
+        break;
+    case SAYS_TO_THE_SEA:
+        lang_write(out, sizeof(out), THE_X_FAMILY_TOOK_TO_THE_SEA, family);
+        break;
+    case SAYS_TO_THE_AIR:
+        lang_write(out, sizeof(out), THE_X_FAMILY_TOOK_TO_THE_AIR, family);
+        break;
+    case SAYS_DIVE:
+        dive_text(family, other, y->number, out, sizeof(out));
+        break;
+    case SAYS_SEA_HUNT:
+        lang_write(out, sizeof(out), A_X_SEA_HUNTER_CAUGHT_A_X, family, other);
+        break;
+    case SAYS_SHOALS:
+        lang_write(out, sizeof(out), THE_X_FAMILY_FOUND_THE_SHOALS, family);
+        break;
+    case SAYS_NEW_KIND:
+        lang_write(out, sizeof(out), A_NEW_KIND_X_OF_THE_X, kind_first(y->number),
+                   family);
+        break;
+    case SAYS_AVENGED:
+        if (y->number == GRUDGE_FATHER) {
+            lang_write(out, sizeof(out), X_AVENGED_ITS_FATHER_KILLED_BY_X, who, other);
+        } else {
+            lang_write(out, sizeof(out), X_AVENGED_ITS_MOTHER_KILLED_BY_X, who, other);
+        }
+        break;
+    default:
+        utf8_copy(out, sizeof(out), x->text);
+        break;
+    }
+    return out;
 }
 
 /* ---- giants and tactics: counts the world keeps already ---- */
@@ -110,10 +199,10 @@ static void check_giant(Notices *n, const Sim *s)
     }
     if (first) {
         n->record_size = size;
-        char who[48], text[NOTICE_TEXT];
-        who_words(s, ch->newest_giant, who, sizeof(who));
-        snprintf(text, sizeof(text), "the first giant: %s", who);
-        notices_add(n, s->tick, ch->newest_giant, text);
+        notices_tell(n, s->tick, ch->newest_giant, NOTICE_OTHER,
+                     (NoticeSays){.says = SAYS_FIRST_GIANT,
+                                  .who = ch->newest_giant,
+                                  .family = family_of(s, ch->newest_giant)});
     }
 }
 
@@ -144,11 +233,9 @@ static void check_record(Notices *n, const Sim *s)
     if (!n->started) {
         return;
     }
-    char who[48], text[NOTICE_TEXT];
-    who_words(s, largest->id, who, sizeof(who));
-    snprintf(text, sizeof(text), "the largest yet: %s, size %.1f", who,
-             (double)size);
-    notices_add(n, s->tick, largest->id, text);
+    notices_tell(n, s->tick, largest->id, NOTICE_OTHER,
+                 (NoticeSays){.says = SAYS_LARGEST, .who = largest->id,
+                              .family = largest->lineage, .value = size});
 }
 
 /* A living member of a family showing the tactic, or NOTICE_NOBODY. */
@@ -189,17 +276,13 @@ static void check_tactics(Notices *n, const Sim *s)
             continue;
         }
         uint32_t id = tactic_member(s, k);
-        char text[NOTICE_TEXT];
+        NoticeSays says = {.says = SAYS_TACTIC, .number = k};
         if (id != NOTICE_NOBODY) {
-            char who[48];
-            who_words(s, id, who, sizeof(who));
-            snprintf(text, sizeof(text), "first seen: %s, in the family of %s",
-                     tactics_name(k), who);
-        } else {
-            snprintf(text, sizeof(text), "first seen: a family's %s",
-                     tactics_name(k));
+            says.says = SAYS_TACTIC_OF;
+            says.who = id;
+            says.family = family_of(s, id);
         }
-        notices_tell(n, s->tick, id, NOTICE_TACTIC, text);
+        notices_tell(n, s->tick, id, NOTICE_TACTIC, says);
     }
 }
 
@@ -280,11 +363,9 @@ static void check_families(Notices *n, const Sim *s)
         if (now > b->peak) {
             b->peak = now;
         } else if (now == 0) {
-            char family[16], text[NOTICE_TEXT];
-            name_from_id(b->lineage, family, sizeof(family));
-            snprintf(text, sizeof(text), "the %s family is gone (once %d strong)",
-                     family, b->peak);
-            notices_add(n, s->tick, NOTICE_NOBODY, text);
+            notices_tell(n, s->tick, NOTICE_NOBODY, NOTICE_OTHER,
+                         (NoticeSays){.says = SAYS_FAMILY_GONE, .family = b->lineage,
+                                      .number = b->peak});
             b->peak = 0;
         }
     }
@@ -353,14 +434,11 @@ static void check_unlike(Notices *n, const Sim *s)
             continue;
         }
         int gene = NOTICE_GENE_LIST[k];
-        char who[48], text[NOTICE_TEXT];
-        who_words(s, first[k]->id, who, sizeof(who));
-        /* The casts: printf's %f takes a double, and a float passed through
-         * "..." becomes one anyway; saying so keeps -Wconversion quiet. */
-        snprintf(text, sizeof(text), "unlike its family: %s, %s %.2f (family %.2f)",
-                 who, gene_word(gene), (double)first[k]->genome.g[gene],
-                 (double)family_mean[k]);
-        notices_add(n, s->tick, first[k]->id, text);
+        notices_tell(n, s->tick, first[k]->id, NOTICE_OTHER,
+                     (NoticeSays){.says = SAYS_UNLIKE, .who = first[k]->id,
+                                  .family = first[k]->lineage, .number = gene,
+                                  .value = first[k]->genome.g[gene],
+                                  .other_value = family_mean[k]});
     }
 }
 
@@ -405,20 +483,16 @@ static void check_gifts(Notices *n, const Sim *s)
             *state |= now > NOTICE_GIFT_SPREAD ? GIFT_SPREAD : 0;
             continue;
         }
-        /* what is kept short enough that the longest line still fits text:
-         * the compiler checks the widths and warns if it might not. */
-        char text[NOTICE_TEXT], what[48];
-        actions_gift_phrase(a, what, sizeof(what));
         if (now > NOTICE_GIFT_SPREAD && !(*state & GIFT_SPREAD)) {
             *state |= GIFT_SPREAD;
-            snprintf(text, sizeof(text), "the %s spreads: %d %s it", what, now,
-                     plural(now, "carries", "carry"));
-            notices_tell(n, s->tick, a_carrier(s, a), NOTICE_SPREAD, text);
+            notices_tell(n, s->tick, a_carrier(s, a), NOTICE_SPREAD,
+                         (NoticeSays){.says = SAYS_GIFT_SPREADS, .gift = *a,
+                                      .number = now});
         } else if (now == 0 && (*state & GIFT_CARRIED) &&
                    !(*state & GIFT_GONE)) {
             *state |= GIFT_GONE;
-            snprintf(text, sizeof(text), "the %s died out", what);
-            notices_add(n, s->tick, NOTICE_NOBODY, text);
+            notices_tell(n, s->tick, NOTICE_NOBODY, NOTICE_OTHER,
+                         (NoticeSays){.says = SAYS_GIFT_GONE, .gift = *a});
         }
     }
 }
@@ -487,11 +561,9 @@ static void check_crossing(Notices *n, const Sim *s, bool air)
         if (!n->started) {
             continue; /* there already: known, not news */
         }
-        char family[16], text[NOTICE_TEXT];
-        name_from_id(c->lineage, family, sizeof(family));
-        snprintf(text, sizeof(text), "the %s family took to the %s", family,
-                 air ? "air" : "sea");
-        notices_tell(n, s->tick, c->id, NOTICE_CROSSED, text);
+        notices_tell(n, s->tick, c->id, NOTICE_CROSSED,
+                     (NoticeSays){.says = air ? SAYS_TO_THE_AIR : SAYS_TO_THE_SEA,
+                                  .family = c->lineage});
     }
 }
 
@@ -511,27 +583,6 @@ static bool hunt_may_tell(Notices *n, unsigned first_bit, uint32_t now)
     n->hunt_told = true;
     n->hunt_last = now;
     return true;
-}
-
-/* The word for an animal of a habitat: what the window can say without the
- * drawing code's species names. */
-static const char *habitat_word(int habitat)
-{
-    return habitat == HABITAT_SEA ? "sea animal"
-           : habitat == HABITAT_AIR ? "flyer"
-                                    : "walker";
-}
-
-/* The family name of id, from the creature if alive, else the chronicle; the
- * id itself (a founder's family name) when neither knows it. */
-static void family_words(const Sim *s, uint32_t id, char *out, size_t len)
-{
-    int slot = life_find_slot(s, id);
-    const NotableLife *life = chronicle_find(&s->chronicle, id);
-    uint32_t lineage = slot >= 0       ? s->pool.items[slot].lineage
-                       : life != NULL ? life->lineage
-                                       : id;
-    name_from_id(lineage, out, len);
 }
 
 /* The hunts noted since the last check, oldest first. Only the newest
@@ -557,17 +608,11 @@ static void check_hunts(Notices *n, const Sim *s)
         if (!hunt_may_tell(n, 1u << h->kind, (uint32_t)h->tick)) {
             continue;
         }
-        char hunter[16], prey[16], text[NOTICE_TEXT];
-        family_words(s, h->hunter, hunter, sizeof(hunter));
-        family_words(s, h->prey, prey, sizeof(prey));
-        if (h->kind == HUNT_DIVE) {
-            snprintf(text, sizeof(text), "a %s flyer took a %s %s from the air", hunter,
-                     prey, habitat_word(h->prey_habitat));
-        } else {
-            snprintf(text, sizeof(text), "a %s sea hunter caught a %s sea animal", hunter,
-                     prey);
-        }
-        notices_add(n, s->tick, h->hunter, text);
+        notices_tell(n, s->tick, h->hunter, NOTICE_OTHER,
+                     (NoticeSays){.says = h->kind == HUNT_DIVE ? SAYS_DIVE : SAYS_SEA_HUNT,
+                                  .family = family_of(s, h->hunter),
+                                  .other = family_of(s, h->prey),
+                                  .number = h->prey_habitat});
     }
     n->hunts_seen = p->hunts_total;
 }
@@ -592,10 +637,8 @@ static void check_fish(Notices *n, const Sim *s)
             n->hunt_firsts = (uint8_t)(n->hunt_firsts | NOTICE_FIRST_FISH);
             continue;
         }
-        char family[16], text[NOTICE_TEXT];
-        name_from_id(c->lineage, family, sizeof(family));
-        snprintf(text, sizeof(text), "the %s family found the shoals", family);
-        notices_add(n, s->tick, c->id, text);
+        notices_tell(n, s->tick, c->id, NOTICE_OTHER,
+                     (NoticeSays){.says = SAYS_SHOALS, .family = c->lineage});
     }
 }
 
@@ -698,11 +741,9 @@ static void check_kinds(Notices *n, const Sim *s)
         n->kind_told = true;
         n->kind_last = now;
         may_tell = false;
-        char family[16], text[NOTICE_TEXT];
-        name_from_id(c->lineage, family, sizeof(family));
-        snprintf(text, sizeof(text), "a new kind: the first %s of the %s family",
-                 KIND_PLURAL[kind], family);
-        notices_tell(n, s->tick, c->id, NOTICE_KIND, text);
+        notices_tell(n, s->tick, c->id, NOTICE_KIND,
+                     (NoticeSays){.says = SAYS_NEW_KIND, .family = c->lineage,
+                                  .number = kind});
     }
     memcpy(n->kinds, kind_scratch, sizeof(n->kinds));
     n->kinds_next_id = s->pool.next_id;
@@ -744,12 +785,9 @@ static void check_avenges(Notices *n, const Sim *s)
             n->avenge_told = true;
             n->avenge_last = when;
         }
-        char avenger[16], killer[16], text[NOTICE_TEXT];
-        name_from_id(e->avenger, avenger, sizeof(avenger));
-        name_from_id(e->killer, killer, sizeof(killer));
-        snprintf(text, sizeof(text), "%s avenged its %s, killed by %s", avenger,
-                 e->parent == GRUDGE_FATHER ? "father" : "mother", killer);
-        notices_add(n, s->tick, e->avenger, text);
+        notices_tell(n, s->tick, e->avenger, NOTICE_OTHER,
+                     (NoticeSays){.says = SAYS_AVENGED, .who = e->avenger,
+                                  .other = e->killer, .number = e->parent});
     }
     n->avenges_seen = p->avenges_total;
 }

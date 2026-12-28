@@ -4,7 +4,8 @@
 
 #include "lifepage.h"
 #include "palette.h"
-#include "plural.h"
+#include "lang.h"
+#include "utf8.h"
 #include "text.h"
 #include "years.h"
 
@@ -14,7 +15,7 @@ void story_watch_killer_words(uint32_t killer, char *word, size_t len)
 {
     char name[16];
     name_from_id(killer, name, sizeof(name));
-    snprintf(word, len, "Follow %s (the killer)", name);
+    lang_write(word, len, FOLLOW_X_THE_KILLER, name);
 }
 
 int story_watch_rows(int height)
@@ -79,19 +80,19 @@ void story_watch_draw(Ui *ui, Canvas *c, const Sim *s,
     name_from_id(watch->parent.id, name, sizeof(name));
 
     if (watch->kind == STORY_WATCH_LINK) {
-        snprintf(words, sizeof(words), "%s died. Open Story", name);
+        lang_write(words, sizeof(words), X_DIED_OPEN_STORY, name);
         button(ui, c, left, top, width - ROW, UI_KEY_WATCH_STORY,
-               words, "open Story (Enter)", true);
+               words, T(OPEN_STORY_ENTER), true);
         ui_close_button_key(ui, c, x, y, w, UI_KEY_WATCH_DISMISS,
-                            "dismiss (Esc)");
+                            T(DISMISS_ESC));
         return;
     }
     if (watch->kind == STORY_WATCH_CHILDREN) {
         int count = watch->children.living_count;
         if (count > 0) {
-            snprintf(words, sizeof(words), "Children (%d)", count);
+            lang_write(words, sizeof(words), CHILDREN_N, count);
         } else {
-            snprintf(words, sizeof(words), "No living children");
+            utf8_copy(words, sizeof(words), T(NO_LIVING_CHILDREN));
         }
         /* With the toggles, Children takes what its words need, up to a
          * third, and the two toggles share the rest. */
@@ -104,23 +105,23 @@ void story_watch_draw(Ui *ui, Canvas *c, const Sim *s,
         }
         if (count > 0) {
             button(ui, c, left, top, share, UI_KEY_WATCH_CHILDREN,
-                   words, "living children (Y)", true);
+                   words, T(LIVING_CHILDREN_Y), true);
         } else {
-            line(c, left, top + 2, share, "No living children");
+            line(c, left, top + 2, share, T(NO_LIVING_CHILDREN));
         }
         if (watch->stars) {
             int at = left + share + PAD;
             int half = (left + width - at - PAD) / 2;
             at += button(ui, c, at, top, half, UI_KEY_FAV_STORY_ANIMAL,
-                         watch->star_animal ? "Favourite animal: on"
-                                            : "Favourite animal: off",
-                         watch->star_animal ? "remove from favourite animals (t)"
-                                            : "make it a favourite animal (t)",
+                         watch->star_animal ? T(FAVOURITE_ANIMAL_ON)
+                                            : T(FAVOURITE_ANIMAL_OFF),
+                         watch->star_animal ? T(REMOVE_FROM_FAVOURITE_ANIMALS_T)
+                                            : T(MAKE_IT_A_FAVOURITE_ANIMAL_T),
                          watch->star_animal) + PAD;
             button(ui, c, at, top, left + width - at, UI_KEY_FAV_STORY_FAMILY,
-                   watch->star_family ? "Favourite family: on" : "Favourite family: off",
-                   watch->star_family ? "remove its family from favourites (z)"
-                                      : "make its family a favourite (z)",
+                   watch->star_family ? T(FAVOURITE_FAMILY_ON) : T(FAVOURITE_FAMILY_OFF),
+                   watch->star_family ? T(REMOVE_ITS_FAMILY_FROM_FAVOURITES_Z)
+                                      : T(MAKE_ITS_FAMILY_A_FAVOURITE_Z),
                    watch->star_family);
         }
         return;
@@ -137,7 +138,7 @@ void story_watch_draw(Ui *ui, Canvas *c, const Sim *s,
             line(c, left, top, width, watch->heading);
         } else {
             ui_close_button_key(ui, c, x, y, w, UI_KEY_WATCH_DISMISS,
-                                "back to world (Esc)");
+                                T(BACK_TO_WORLD_ESC));
         }
         if (!short_box) {
             line(c, left, top + TEXT_H, width, watch->status);
@@ -145,42 +146,41 @@ void story_watch_draw(Ui *ui, Canvas *c, const Sim *s,
         if (watch->children.count > 0) {
             char child[16];
             name_from_id(watch->children.children[0].id, child, sizeof(child));
-            snprintf(words, sizeof(words), "Follow %s", child);
+            lang_write(words, sizeof(words), FOLLOW_X, child);
             button(ui, c, left, follow, width - (short_box ? ROW : 0),
-                   UI_KEY_WATCH_CHILD_FIRST, words, "follow this child (Enter)", true);
+                   UI_KEY_WATCH_CHILD_FIRST, words, T(FOLLOW_THIS_CHILD_ENTER), true);
         } else if (watch->family.state == WATCH_LIVING) {
             char member[16], family[16];
             name_from_id(watch->family.target_id, member, sizeof(member));
             name_from_id(watch->family.lineage, family, sizeof(family));
             char tip[UI_TIP_LEN];
-            snprintf(words, sizeof(words), "Follow %s (%s family)", member, family);
-            snprintf(tip, sizeof(tip), "follow %s from family (Enter)", member);
+            lang_write(words, sizeof(words), FOLLOW_X_X_FAMILY, member, family);
+            lang_write(tip, sizeof(tip), FOLLOW_X_FROM_FAMILY_ENTER, member);
             button(ui, c, left, follow, width - (short_box ? ROW : 0),
                    UI_KEY_WATCH_FAMILY, words, tip, true);
         } else if (short_box) {
-            line(c, left, follow + 2, width - ROW, "No living children");
+            line(c, left, follow + 2, width - ROW, T(NO_LIVING_CHILDREN));
         }
         if (killer) {
             story_watch_killer_words(watch->killer.id, words, sizeof(words));
             button(ui, c, left, footer - ROW, width, UI_KEY_WATCH_KILLER, words,
-                   "follow the killer (a)", false);
+                   T(FOLLOW_THE_KILLER_A), false);
         }
         int at = left;
         if (watch->children.living_count > 1) {
-            snprintf(words, sizeof(words), "All %d %s", watch->children.living_count,
-                     plural(watch->children.living_count, "child", "children"));
+            lang_write(words, sizeof(words), ALL_N_CHILD, watch->children.living_count);
             at += button(ui, c, at, footer, width / 2, UI_KEY_WATCH_CHILDREN,
-                         words, "all living children (Y)", false) + PAD;
+                         words, T(ALL_LIVING_CHILDREN_Y_2), false) + PAD;
         }
         button(ui, c, at, footer, left + width - at, UI_KEY_WATCH_DISMISS,
-               "Back to world", "back to world (Esc)", false);
+               T(BACK_TO_WORLD), T(BACK_TO_WORLD_ESC), false);
         return;
     }
 
     int count = watch->children.count;
     int rows_y = footer - count * ROW;
     if (rows_y >= top + TEXT_H) {
-        snprintf(words, sizeof(words), "Children of %s", name);
+        lang_write(words, sizeof(words), CHILDREN_OF_X, name);
         line(c, left, top, width, words);
     }
     if (rows_y >= top + 2 * TEXT_H) {
@@ -193,20 +193,19 @@ void story_watch_draw(Ui *ui, Canvas *c, const Sim *s,
         name_from_id(child.id, child_name, sizeof(child_name));
         name_from_id(s->pool.items[slot].lineage, family, sizeof(family));
         years_format(age, sizeof(age), child.age, s->set.ticks_per_year);
-        snprintf(words, sizeof(words), "%d  Follow %s  |  %s family  |  %s",
-                 row + 1, child_name, family, age);
+        lang_write(words, sizeof(words), CHILD_ROW, row + 1, child_name, family, age);
         button(ui, c, left, rows_y + row * ROW, width,
                UI_KEY_WATCH_CHILD_FIRST + row, words, words, row == watch->focus);
     }
     int at = left;
     if (watch->page > 0) {
         at += button(ui, c, at, footer, width / 4, UI_KEY_WATCH_PREV,
-                     "Prev", "previous page (Left)", false) + PAD;
+                     T(PREV), T(PREVIOUS_PAGE_LEFT), false) + PAD;
     }
     if (watch->children.has_more) {
         at += button(ui, c, at, footer, width / 4, UI_KEY_WATCH_NEXT,
-                     "Next", "next page (Right)", false) + PAD;
+                     T(NEXT), T(NEXT_PAGE_RIGHT), false) + PAD;
     }
     button(ui, c, at, footer, left + width - at, UI_KEY_WATCH_BACK,
-           "Back", "back (Esc)", count == 0);
+           T(BACK), T(BACK_ESC), count == 0);
 }

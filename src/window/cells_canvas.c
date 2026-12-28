@@ -1,13 +1,14 @@
 #include "cells_canvas.h"
 
 #include <stddef.h> /* size_t */
-#include <string.h> /* memcpy, memset, strlen */
+#include <string.h> /* memcpy */
 
 #include "cells.h"
 #include "font.h"
 #include "palette.h"
 #include "text.h"
 #include "tiles.h"
+#include "utf8.h"
 #include "world.h"  /* VEG_MAX */
 
 static Canvas *target;
@@ -56,26 +57,16 @@ void cells_canvas_set(Canvas *c, int x, int y)
 
 void render_text(int col, int row, const char *text, int max_cols)
 {
-    char line[512];
-    size_t width = max_cols > 0 ? (size_t)max_cols : 0;
-    if (width > sizeof(line) - 1) {
-        width = sizeof(line) - 1;
-    }
-    size_t len = strlen(text);
-    if (len > width) {
-        len = width;
-    }
-    memcpy(line, text, len);
-    memset(line + len, ' ', width - len);
-    line[width] = '\0';
+    char line[1024]; /* an accented letter is two bytes */
+    int width = max_cols > 0 ? max_cols : 0;
+    utf8_pad(line, sizeof(line), text, width);
+    utf8_cut(line, width);
     text_draw_fixed(target, cell_x(col), cell_y(row), line,
                     to_pixel(PALETTE_TEXT), to_pixel(PALETTE_TEXT_BACKGROUND));
 }
 
 /*
- * The panel's UTF-8 is spaces and the eight block heights, U+2581 to U+2588,
- * whose three bytes are E2 96 81 to E2 96 88. Anything else draws as '?'.
- * A UTF-8 character is several bytes, so i moves by what each one took.
+ * Letters, and the eight block heights of the graphs, U+2581 to U+2588.
  */
 void render_utf8(int col, int row, const char *text)
 {
@@ -83,19 +74,19 @@ void render_utf8(int col, int row, const char *text)
     uint32_t bg = to_pixel(PALETTE_TEXT_BACKGROUND);
     int x = cell_x(col);
     int y = cell_y(row);
-    size_t i = 0;
-    while (text[i] != '\0') {
-        /* unsigned char: on most machines char is signed, and 0xE2 would
-         * come out negative and never equal 0xE2. */
-        const unsigned char *b = (const unsigned char *)text + i;
-        if (b[0] == 0xE2 && b[1] == 0x96 && b[2] >= 0x81 && b[2] <= 0x88) {
-            font_block(target, x, y, b[2] - 0x80, fg, bg);
-            i += 3;
+    const char *start = text;
+    uint32_t letter;
+    while ((letter = utf8_next(&text)) != 0) {
+        if (letter >= 0x2581 && letter <= 0x2588) {
+            font_block(target, x, y, (int)(letter - 0x2580), fg, bg);
         } else {
-            char one[2] = {b[0] < 0x80 ? text[i] : '?', '\0'};
+            char one[8]; /* this letter alone: at most 4 bytes */
+            size_t bytes = (size_t)(text - start);
+            memcpy(one, start, bytes);
+            one[bytes] = '\0';
             text_draw_fixed(target, x, y, one, fg, bg);
-            i += 1;
         }
+        start = text;
         x += FONT_W;
     }
 }

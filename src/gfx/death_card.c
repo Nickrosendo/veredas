@@ -5,8 +5,9 @@
 
 #include "chronicle.h" /* name_from_id */
 #include "palette.h"
-#include "plural.h"
+#include "lang.h"
 #include "text.h"
+#include "utf8.h"
 
 /* The full card's measures, in pixels: the air inside its edge, the dead
  * animal's picture box (the text beside it), the heir's, and the gaps. */
@@ -89,16 +90,16 @@ static int follow_offer(const StoryWatchDraw *watch, char *word, size_t word_len
     if (watch->children.count > 0) {
         char child[16];
         name_from_id(watch->children.children[0].id, child, sizeof(child));
-        snprintf(word, word_len, "Follow %s", child);
-        snprintf(tip, tip_len, "follow this child (Enter)");
+        lang_write(word, word_len, FOLLOW_X, child);
+        utf8_copy(tip, tip_len, T(FOLLOW_THIS_CHILD_ENTER));
         return UI_KEY_WATCH_CHILD_FIRST;
     }
     if (watch->family.state == WATCH_LIVING) {
         char member[16], family[16];
         name_from_id(watch->family.target_id, member, sizeof(member));
         name_from_id(watch->family.lineage, family, sizeof(family));
-        snprintf(word, word_len, "Follow %s (%s family)", member, family);
-        snprintf(tip, tip_len, "follow %s from family (Enter)", member);
+        lang_write(word, word_len, FOLLOW_X_X_FAMILY, member, family);
+        lang_write(tip, tip_len, FOLLOW_X_FROM_FAMILY_ENTER, member);
         return UI_KEY_WATCH_FAMILY;
     }
     return UI_NONE;
@@ -107,9 +108,9 @@ static int follow_offer(const StoryWatchDraw *watch, char *word, size_t word_len
 /* The killer's row, w wide: "Follow <name> (the killer)" and its key. */
 static void killer_row(Ui *ui, Canvas *c, int x, int y, int w, const StoryWatchDraw *watch)
 {
-    char word[64];
+    char word[96];
     story_watch_killer_words(watch->killer.id, word, sizeof(word));
-    button(ui, c, x, y, w, UI_KEY_WATCH_KILLER, word, "a", "follow the killer (a)", false);
+    button(ui, c, x, y, w, UI_KEY_WATCH_KILLER, word, "a", T(FOLLOW_THE_KILLER_A), false);
 }
 
 /* The bottom row: "All <n> children" (y) when more than one lives, then
@@ -122,16 +123,15 @@ static void footer(Ui *ui, Canvas *c, int x, int y, int w, const StoryWatchDraw 
     if (living > 1) {
         char all[48];
         if (short_words) {
-            snprintf(all, sizeof(all), "Children");
+            utf8_copy(all, sizeof(all), T(CHILDREN));
         } else {
-            snprintf(all, sizeof(all), "All %d %s", living,
-                     plural(living, "child", "children"));
+            lang_write(all, sizeof(all), ALL_N_CHILD, living);
         }
         at += button(ui, c, at, y, w / 2 - GAP / 2, UI_KEY_WATCH_CHILDREN, all, "y",
-                     "all living children (y)", false) + GAP;
+                     T(ALL_LIVING_CHILDREN_Y), false) + GAP;
     }
     button(ui, c, at, y, x + w - at, UI_KEY_WATCH_DISMISS,
-           short_words ? "Back" : "Back to world", "Esc", "back to world (Esc)", false);
+           short_words ? T(BACK) : T(BACK_TO_WORLD), "Esc", T(BACK_TO_WORLD_ESC), false);
 }
 
 /* The dead animal's picture in its box: its body, else its family's
@@ -193,13 +193,13 @@ static void draw_full(Ui *ui, Scene *sc, Canvas *c, const Sim *s, int x, int y, 
                             HEIR_W - 2, HEIR_H - 2);
         bx = left + HEIR_W + PAD;
     }
-    char word[64], tip[UI_TIP_LEN];
+    char word[96], tip[UI_TIP_LEN];
     int key = follow_offer(watch, word, sizeof(word), tip, sizeof(tip));
     int line_y = hy + 4 + UI_BUTTON_H + 6;
     if (key != UI_NONE) {
         button(ui, c, bx, hy + 4, right - bx, key, word, "Enter", tip, true);
     } else {
-        words(c, bx, hy + 6, right - bx, "No living children", PALETTE_TEXT);
+        words(c, bx, hy + 6, right - bx, T(NO_LIVING_CHILDREN), PALETTE_TEXT);
     }
     words(c, bx, line_y, right - bx, watch->status, PALETTE_TEXT_DIM);
     int row_y = hy + HEIR_H + GAP;
@@ -219,12 +219,12 @@ static void draw_compact(Ui *ui, Canvas *c, int x, int y, int w, const DeathCard
     text_cut(card->name, width / NAME_SCALE, name, sizeof(name));
     int after = text_draw_scaled(c, left, top, name, px(PALETTE_TEXT), NAME_SCALE);
     /* How it died beside the name when it fits, else under it with the life. */
-    char line[160];
+    char line[400];
     int line_y = top + NAME_SCALE * TEXT_H + 2;
     if (after + 8 + text_width(card->how) <= left + width) {
         text_draw(c, after + 8, top + NAME_SCALE * TEXT_H - TEXT_H - 2, card->how,
                   px(PALETTE_TEXT));
-        snprintf(line, sizeof(line), "%s", card->life);
+        utf8_copy(line, sizeof(line), card->life);
     } else {
         snprintf(line, sizeof(line), card->life[0] != '\0' ? "%s. %s" : "%s%s", card->how,
                  card->life);
@@ -237,10 +237,10 @@ static void draw_compact(Ui *ui, Canvas *c, int x, int y, int w, const DeathCard
     words(c, left, line_y + TEXT_H, width, watch->status, PALETTE_TEXT_DIM);
     /* One row: Follow, then Children and Back, keys shown when they fit. */
     int row_y = line_y + 2 * TEXT_H + 4;
-    char word[64], tip[UI_TIP_LEN];
+    char word[96], tip[UI_TIP_LEN];
     int key = follow_offer(watch, word, sizeof(word), tip, sizeof(tip));
     bool all = watch->children.living_count > 1;
-    int rest = (all ? needs("Children", "y") + GAP : 0) + needs("Back", "Esc");
+    int rest = (all ? needs(T(CHILDREN), "y") + GAP : 0) + needs(T(BACK), "Esc");
     int at = left;
     if (key != UI_NONE) {
         int fw = width - rest - GAP;

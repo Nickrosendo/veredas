@@ -10,6 +10,8 @@
 #include "save.h"
 #include "userdir.h" /* userdir_new_save_path, userdir_newest_save */
 #include "years.h"
+#include "lang.h"
+#include "utf8.h"
 
 const int APP_SPEEDS[] = {1, 2, 5, 10, 15, 30, 60, 120};
 
@@ -36,9 +38,7 @@ bool app_open_world(Sim *sim, const Options *o, const Settings *settings,
         return save_read(sim, o->load_path, err, errlen);
     }
     if (!sim_init(sim, settings, seed, w, h)) {
-        snprintf(err, errlen, "could not start: out of memory, or no brain "
-                              "called '%s'",
-                 settings->brain_name);
+        lang_write(err, errlen, COULD_NOT_START_OUT_OF_MEMORY_OR, settings->brain_name);
         return false;
     }
     return true;
@@ -124,11 +124,12 @@ void app_prelude_line(const Prelude *p, uint64_t tick, int ticks_per_year,
                       char *out, size_t size)
 {
     int year = years_whole(tick, ticks_per_year) + 1;
-    snprintf(out, size, p->replay ? "replaying the world code: year %d of %d, "
-                                    "any key to stop there"
-                                  : "evolving ancestors: year %d of %d, "
-                                    "any key to stop",
-             year < p->years ? year : p->years, p->years);
+    year = year < p->years ? year : p->years;
+    if (p->replay) {
+        lang_write(out, size, REPLAYING_THE_WORLD_CODE_YEAR_N_OF, year, p->years);
+    } else {
+        lang_write(out, size, EVOLVING_ANCESTORS_YEAR_N_OF_N_ANY, year, p->years);
+    }
 }
 
 int app_game_over_lines(const Sim *sim, char lines[][APP_OVER_COLS])
@@ -140,23 +141,21 @@ int app_game_over_lines(const Sim *sim, char lines[][APP_OVER_COLS])
     panel_format_count(peak, sizeof(peak), r->peak_population);
     years_format(age, sizeof(age), r->oldest_age, per_year);
     int n = 0;
-    snprintf(lines[n++], APP_OVER_COLS, "game over");
+    utf8_copy(lines[n++], APP_OVER_COLS, T(GAME_OVER));
     if (r->peak_population == 0) {
-        snprintf(lines[n++], APP_OVER_COLS, "nobody ever lived in this world");
+        utf8_copy(lines[n++], APP_OVER_COLS, T(NOBODY_EVER_LIVED_IN_THIS_WORLD));
     } else {
-        snprintf(lines[n++], APP_OVER_COLS, "the last creature died in year %s",
-                 when);
+        lang_write(lines[n++], APP_OVER_COLS, THE_LAST_CREATURE_DIED_IN_YEAR_X, when);
     }
-    snprintf(lines[n++], APP_OVER_COLS, "seed 0x%" PRIx64, sim->seed);
-    snprintf(lines[n++], APP_OVER_COLS, "most alive at once: %s", peak);
+    lang_write(lines[n++], APP_OVER_COLS, SEED_0X_N, (unsigned long long)sim->seed);
+    lang_write(lines[n++], APP_OVER_COLS, MOST_ALIVE_AT_ONCE_X, peak);
     if (r->peak_population == 0) {
-        snprintf(lines[n++], APP_OVER_COLS, "oldest: nobody");
-        snprintf(lines[n++], APP_OVER_COLS, "largest: nobody");
+        utf8_copy(lines[n++], APP_OVER_COLS, T(OLDEST_NOBODY));
+        utf8_copy(lines[n++], APP_OVER_COLS, T(LARGEST_NOBODY));
     } else {
-        snprintf(lines[n++], APP_OVER_COLS, "oldest: #%u, %s",
-                 (unsigned)r->oldest_id, age);
-        snprintf(lines[n++], APP_OVER_COLS, "largest: #%u, size %.2f",
-                 (unsigned)r->largest_id, (double)r->largest_size);
+        lang_write(lines[n++], APP_OVER_COLS, OLDEST_N_X, (unsigned)r->oldest_id, age);
+        lang_write(lines[n++], APP_OVER_COLS, LARGEST_N_SIZE_N, (unsigned)r->largest_id,
+                   (double)r->largest_size);
     }
     return n;
 }
@@ -169,7 +168,7 @@ static bool resolve_save_path(AppSavePath *chosen, const char *path,
                                      size);
     }
     if (strlen(path) >= sizeof(chosen->path)) {
-        snprintf(notice, size, "cannot save: the path is too long");
+        utf8_copy(notice, size, T(CANNOT_SAVE_THE_PATH_IS_TOO_LONG));
         return false;
     }
     strcpy(chosen->path, path);
@@ -189,7 +188,7 @@ bool app_save_now_resolved(const Sim *sim, const char *path, char *notice,
         }
     }
     if (ok) {
-        snprintf(notice, size, "saved to %s", chosen.path);
+        lang_write(notice, size, SAVED_TO_X, chosen.path);
     }
     return ok;
 }
@@ -226,7 +225,7 @@ static bool resolve_load_path(AppSavePath *chosen, const char *save_path,
 {
     if (save_path != NULL) {
         if (strlen(save_path) >= sizeof(chosen->path)) {
-            snprintf(notice, size, "cannot load: the path is too long");
+            utf8_copy(notice, size, T(CANNOT_LOAD_THE_PATH_IS_TOO_LONG));
             return false;
         }
         strcpy(chosen->path, save_path);
@@ -234,8 +233,7 @@ static bool resolve_load_path(AppSavePath *chosen, const char *save_path,
     }
     char folder[sizeof(chosen->path)];
     if (!userdir_saves_folder_here(folder, sizeof(folder))) {
-        snprintf(notice, size, "cannot load: no saves folder (HOME or "
-                               "APPDATA is not set)");
+        utf8_copy(notice, size, T(CANNOT_LOAD_NO_SAVES_FOLDER_HOME_OR));
         return false;
     }
     if (!userdir_newest_save(chosen->path, sizeof(chosen->path),
@@ -247,10 +245,9 @@ static bool resolve_load_path(AppSavePath *chosen, const char *save_path,
                              folder)) {
         int problem = errno;
         if (problem == 0 || problem == ENOENT) {
-            snprintf(notice, size, "no saves yet: press s in the world to save one");
+            utf8_copy(notice, size, T(NO_SAVES_YET_PRESS_S_IN_THE));
         } else {
-            snprintf(notice, size, "cannot find the latest save: %s",
-                     strerror(problem));
+            lang_write(notice, size, CANNOT_FIND_THE_LATEST_SAVE_X, strerror(problem));
         }
         return false;
     }
@@ -279,24 +276,24 @@ bool app_load_now_resolved(Sim *fresh, const char *save_path, char *notice,
     /* An explicit --save file may not exist yet. A dated file that vanished
      * after resolution instead gets its read error, like an unreadable save. */
     if (save_path != NULL && !files_exists(path) && errno == ENOENT) {
-        snprintf(notice, size, "no saves yet: press s in the world to save one");
+        utf8_copy(notice, size, T(NO_SAVES_YET_PRESS_S_IN_THE));
         return false;
     }
     char err[sizeof(chosen.path) + 512];
     if (!save_read(fresh, path, err, sizeof(err))) {
-        /* save_read prefixes the reason with "cannot load/open PATH: ". */
-        size_t at = strlen("cannot load ") + strlen(path);
-        const char *why = err;
-        if (strlen(err) >= at + 2 && err[at] == ':' && err[at + 1] == ' ') {
-            why = err + at + 2;
+        /* save_read's error is "cannot load PATH: " and the reason, in every
+         * language: the reason is what follows the path and ": ". */
+        const char *why = err, *named = strstr(err, path);
+        if (named != NULL && strncmp(named + strlen(path), ": ", 2) == 0) {
+            why = named + strlen(path) + 2;
         }
-        snprintf(notice, size, "cannot load %s: %s", file_name(path), why);
+        lang_write(notice, size, CANNOT_LOAD_X_X, file_name(path), why);
         return false;
     }
     if (resolved != NULL) {
         strcpy(resolved->path, path);
     }
-    snprintf(notice, size, "loaded %s", file_name(path));
+    lang_write(notice, size, LOADED_X, file_name(path));
     return true;
 }
 

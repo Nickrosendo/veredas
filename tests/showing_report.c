@@ -75,10 +75,10 @@ int main(int argc, char **argv)
         notices_check(&notices, &s);
         for (uint32_t b = 0; b < notices.total - before && b < NOTICES_KEPT; b++) {
             const Notice *x = notices_get(&notices, b);
-            if (strncmp(x->text, "a new kind", 10) == 0) {
+            if (strncmp(notice_text(x), "a new kind", 10) == 0) {
                 new_kind++;
                 printf("NOTICE year %.1f %s\n", (double)t / set.ticks_per_year,
-                       x->text);
+                       notice_text(x));
             }
         }
         int used = 0;

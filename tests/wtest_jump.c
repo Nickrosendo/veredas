@@ -13,7 +13,7 @@
 static bool done;
 static int step;
 
-static bool looking(void) { return strcmp(app->notice, JUMP_LOOKING) == 0; }
+static bool looking(void) { return strcmp(app->notice, T(LOOKING_A_SEASON_AHEAD_FOR_WHO_TO)) == 0; }
 
 static bool said(const char *what) { return strstr(app->notice, what) != NULL; }
 

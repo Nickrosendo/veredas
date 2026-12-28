@@ -1,9 +1,9 @@
 #include "years.h"
 
-#include <inttypes.h> /* PRIu64 */
 #include <math.h>     /* cosf */
 #include <limits.h>   /* INT_MAX */
-#include <stdio.h>    /* snprintf */
+
+#include "lang.h"
 
 /* The settings table keeps this at YEARS_MIN_LENGTH or more. Checked again
  * because % by zero is undefined behaviour in C (it usually ends the program),
@@ -65,7 +65,7 @@ bool years_season_starts(uint64_t ticks, int ticks_per_year, int season)
     return left == 0 || years_season_of(ticks - 1, ticks_per_year) != season;
 }
 
-void years_format(char *out, size_t len, uint64_t ticks, int ticks_per_year)
+static void format(char *out, size_t len, uint64_t ticks, int ticks_per_year, bool brief)
 {
     uint64_t length = safe_length(ticks_per_year);
     uint64_t whole = ticks / length;
@@ -74,21 +74,42 @@ void years_format(char *out, size_t len, uint64_t ticks, int ticks_per_year)
      * int, so left * 10 cannot overflow 64 bits. */
     uint64_t left = ticks % length;
     uint64_t tenth = left * 10u / length;
-    if (tenth == 0) {
-        snprintf(out, len, "%" PRIu64 " y", whole);
+    /* Casts: unsigned long long is what the %llu in the phrases takes, on
+     * every system. */
+    unsigned long long years = whole, tenths = tenth;
+    if (brief && tenth == 0) {
+        lang_write(out, len, YEARS_WHOLE_BRIEF, years);
+    } else if (brief) {
+        lang_write(out, len, YEARS_TENTHS_BRIEF, years, tenths);
+    } else if (tenth == 0) {
+        lang_write(out, len, YEARS_WHOLE, years);
     } else {
-        snprintf(out, len, "%" PRIu64 ".%" PRIu64 " y", whole, tenth);
+        lang_write(out, len, YEARS_TENTHS, years, tenths);
     }
+}
+
+void years_format(char *out, size_t len, uint64_t ticks, int ticks_per_year)
+{
+    format(out, len, ticks, ticks_per_year, false);
+}
+
+void years_format_brief(char *out, size_t len, uint64_t ticks, int ticks_per_year)
+{
+    format(out, len, ticks, ticks_per_year, true);
 }
 
 const char *years_season(uint64_t ticks, int ticks_per_year)
 {
-    /* static: one table for the whole program, not rebuilt on every call. The
-     * pointers it holds point at string literals, which last as long as the
-     * program, so returning one is safe, unlike a pointer to a local array. */
-    static const char *const NAMES[SEASON_COUNT] = {"spring", "summer", "autumn",
-                                                    "winter"};
-    return NAMES[years_season_of(ticks, ticks_per_year)];
+    /* static: one table for the whole program, not rebuilt on every call. */
+    static const int NAMES[SEASON_COUNT] = {T_SPRING, T_SUMMER, T_AUTUMN, T_WINTER};
+    return lang_text(NAMES[years_season_of(ticks, ticks_per_year)]);
+}
+
+const char *years_in_season(uint64_t ticks, int ticks_per_year)
+{
+    static const int NAMES[SEASON_COUNT] = {T_IN_SPRING, T_IN_SUMMER, T_IN_AUTUMN,
+                                            T_IN_WINTER};
+    return lang_text(NAMES[years_season_of(ticks, ticks_per_year)]);
 }
 
 int years_whole(uint64_t ticks, int ticks_per_year)

@@ -5,7 +5,8 @@
 #include "icons.h"
 #include "palette.h"
 #include "panel.h"   /* panel_format_count */
-#include "plural.h"
+#include "lang.h"
+#include "utf8.h"
 #include "weather.h" /* WEATHER_ */
 #include "years.h"   /* SEASON_ */
 #include "text.h"
@@ -53,79 +54,79 @@ static void list_items(Items *list, const BottomState *st, char *speed_word)
 {
     list->n = 0;
     add(list, GROUP_WATCH, 100,
-        (UiButton){st->paused ? ICON_PLAY : ICON_PAUSE, st->paused ? "play" : "pause",
-                   st->paused ? "play (space)" : "pause (space)", ' ', false,
+        (UiButton){st->paused ? ICON_PLAY : ICON_PAUSE, st->paused ? T(PLAY) : T(PAUSE),
+                   st->paused ? T(PLAY_SPACE) : T(PAUSE_SPACE), ' ', false,
                    st->paused, false});
     add(list, GROUP_WATCH, 55,
-        (UiButton){ICON_SLOWER, NULL, "slower (-)", '-', false, false, false});
+        (UiButton){ICON_SLOWER, NULL, T(SLOWER), '-', false, false, false});
     add(list, GROUP_WATCH, 50, (UiButton){-1, speed_word, NULL, UI_NONE, false, false, false});
     list->items[list->n - 1].label = true;
     add(list, GROUP_WATCH, 55,
-        (UiButton){ICON_FASTER, NULL, "faster (+)", '+', false, false, false});
+        (UiButton){ICON_FASTER, NULL, T(FASTER), '+', false, false, false});
     add(list, GROUP_WATCH, 30,
-        (UiButton){ICON_ZOOM_OUT, NULL, "zoom out ([)", '[', false, false, false});
+        (UiButton){ICON_ZOOM_OUT, NULL, T(ZOOM_OUT), '[', false, false, false});
     add(list, GROUP_WATCH, 30,
-        (UiButton){ICON_ZOOM_IN, NULL, "zoom in (])", ']', false, false, false});
+        (UiButton){ICON_ZOOM_IN, NULL, T(ZOOM_IN), ']', false, false, false});
     /* The level keys, beside the zoom: dim where there is no level that way. */
     add(list, GROUP_WATCH, 29,
-        (UiButton){ICON_LEVEL_UP, NULL, "level up (< or Page Up)", ',', !st->level_up,
+        (UiButton){ICON_LEVEL_UP, NULL, T(LEVEL_UP_OR_PAGE_UP), ',', !st->level_up,
                    false, false});
     add(list, GROUP_WATCH, 29,
-        (UiButton){ICON_LEVEL_DOWN, NULL, "level down, under the water (> or Page Down)",
+        (UiButton){ICON_LEVEL_DOWN, NULL, T(LEVEL_DOWN_UNDER_THE_WATER_OR_PAGE),
                    '.', !st->level_down, false, false});
     add(list, GROUP_WATCH, 58,
-        (UiButton){ICON_STORY, "story", "life story (l)", 'l', false, false, false});
+        (UiButton){ICON_STORY, T(STORY), T(LIFE_STORY_L), 'l', false, false, false});
     add(list, GROUP_WATCH, 57,
-        (UiButton){ICON_NOTICES, "notices", "notices (e)", 'e', false, false, false});
+        (UiButton){ICON_NOTICES, T(NOTICES), T(NOTICES_E), 'e', false, false, false});
     add(list, GROUP_WATCH, 40,
-        (UiButton){ICON_CAMERA, "camera", "camera picks who to follow (f)", 'f',
+        (UiButton){ICON_CAMERA, T(CAMERA), T(CAMERA_PICKS_WHO_TO_FOLLOW_F), 'f',
                    false, st->look_on, false});
     add(list, GROUP_WATCH, 20,
-        (UiButton){ICON_JUMP, "next", "follow the next interesting animal (j)", 'j',
+        (UiButton){ICON_JUMP, T(NEXT_2), T(FOLLOW_THE_NEXT_INTERESTING_ANIMAL_J), 'j',
                    false, false, false});
     if (st->sandbox) {
         add(list, GROUP_SANDBOX, 80,
-            (UiButton){ICON_TRAIT, "give trait",
-                       st->following ? "give a trait (g)"
-                                     : "give a trait (g): follow an animal first",
+            (UiButton){ICON_TRAIT, T(GIVE_TRAIT),
+                       st->following ? T(GIVE_A_TRAIT_G)
+                                     : T(GIVE_A_TRAIT_G_FOLLOW_AN_ANIMAL),
                        'g', st->demo || !st->following, false, true});
         add(list, GROUP_SANDBOX, 79,
-            (UiButton){ICON_WEATHER, "weather", "weather (w)", 'w', false, false, true});
+            (UiButton){ICON_WEATHER, T(WEATHER), T(WEATHER_W), 'w', false, false, true});
         add(list, GROUP_SANDBOX, 70,
-            (UiButton){ICON_SKIP, "skip", "skip ahead (k)", 'k', st->demo, false, true});
+            (UiButton){ICON_SKIP, T(SKIP), T(SKIP_AHEAD_K), 'k', st->demo, false, true});
         add(list, GROUP_SANDBOX, 69,
-            (UiButton){ICON_BRANCH, st->split ? "keep this" : "branch",
-                       st->split ? "keep this branch (x twice)" : "split in two (x)",
+            (UiButton){ICON_BRANCH, st->split ? T(KEEP_THIS) : T(BRANCH),
+                       st->split ? T(KEEP_THIS_BRANCH_X_TWICE) : T(SPLIT_IN_TWO_X),
                        'x', st->demo, false, true});
         if (st->split) {
             add(list, GROUP_SANDBOX, 68,
-                (UiButton){ICON_OTHER_BRANCH, "other", "other branch (Tab)", '\t',
+                (UiButton){ICON_OTHER_BRANCH, T(OTHER), T(OTHER_BRANCH_TAB), '\t',
                            false, false, true});
             add(list, GROUP_SANDBOX, 67,
-                (UiButton){ICON_COMPARE, "compare", "compare the branches (v)", 'v',
+                (UiButton){ICON_COMPARE, T(COMPARE), T(COMPARE_THE_BRANCHES_V), 'v',
                            false, false, true});
         }
         add(list, GROUP_SANDBOX, 60,
-            (UiButton){ICON_NEW_START, "new start", "new start (u)", 'u', st->demo,
+            (UiButton){ICON_NEW_START, T(NEW_START), T(NEW_START_U), 'u', st->demo,
                        false, true});
     }
     add(list, GROUP_RIGHT, 95,
         (UiButton){st->sandbox ? ICON_MODE_SANDBOX : ICON_MODE_WATCH,
-                   st->sandbox ? "Sandbox > Documentary" : "Documentary > Sandbox",
-                   st->sandbox ? "switch to Documentary (m)" : "switch to Sandbox (m)",
+                   st->sandbox ? T(SANDBOX_DOCUMENTARY) : T(DOCUMENTARY_SANDBOX),
+                   st->sandbox ? T(SWITCH_TO_DOCUMENTARY_M) : T(SWITCH_TO_SANDBOX_M),
                    'm', false, false, st->sandbox});
     if (st->has_sound) {
         add(list, GROUP_RIGHT, 59,
-            (UiButton){st->silent ? ICON_SOUND_OFF : ICON_SOUND, "sound",
-                       st->silent ? "sound is muted: open to unmute (p)"
-                                  : "volumes, mute music or effects (p)",
+            (UiButton){st->silent ? ICON_SOUND_OFF : ICON_SOUND, T(SOUND),
+                       st->silent ? T(SOUND_IS_MUTED_OPEN_TO_UNMUTE_P)
+                                  : T(VOLUMES_MUTE_MUSIC_OR_EFFECTS_P),
                        UI_KEY_SOUND, false, st->sound_open, false});
     }
     add(list, GROUP_RIGHT, 85,
-        (UiButton){ICON_WORLD, "world", "world: new, code, save, quit", UI_KEY_WORLD_MENU,
+        (UiButton){ICON_WORLD, T(WORLD), T(WORLD_NEW_CODE_SAVE_QUIT), UI_KEY_WORLD_MENU,
                    false, st->world_menu_open, false});
     add(list, GROUP_RIGHT, 90,
-        (UiButton){ICON_HELP, NULL, "every key (?)", '?', false, false, false});
+        (UiButton){ICON_HELP, NULL, T(EVERY_KEY), '?', false, false, false});
     if (st->menu_open) {
         /* A Sandbox menu takes every key while open: nothing on the bar would
          * do what it says, so it is dim and says so when clicked. But sound's
@@ -231,7 +232,7 @@ void bar_bottom_draw(Ui *u, Canvas *c, int y, int w, const BottomState *st)
                 canvas_rgb(PALETTE_TEXT_BACKGROUND.r, PALETTE_TEXT_BACKGROUND.g,
                            PALETTE_TEXT_BACKGROUND.b));
     char speed_word[16];
-    snprintf(speed_word, sizeof(speed_word), "%d/s", st->speed);
+    lang_write(speed_word, sizeof(speed_word), TICKS_A_SECOND, st->speed);
     /* static: an Items is ~2 KB, fine on the stack too, but this keeps the
      * frame's stack small in the browser, whose stack is 1 MB. */
     static Items list;
@@ -250,12 +251,12 @@ void bar_bottom_draw(Ui *u, Canvas *c, int y, int w, const BottomState *st)
 
 static UiButton continue_button(int room, bool save_available)
 {
-    UiButton b = {-1, "Continue latest save (D)",
-                  save_available ? "Continue latest save (D)"
-                                 : "No save found. In the world, press S",
+    UiButton b = {-1, T(CONTINUE_LATEST_SAVE_D),
+                  save_available ? T(CONTINUE_LATEST_SAVE_D)
+                                 : T(NO_SAVE_FOUND_IN_THE_WORLD_PRESS),
                   UI_KEY_CONTINUE, !save_available, false, false};
     if (ui_button_width(&b) > room) {
-        b.word = "Continue (D)";
+        b.word = T(CONTINUE_D);
     }
     return b;
 }
@@ -271,15 +272,15 @@ void bar_world_menu_draw(Ui *u, Canvas *c, int right_x, int bottom_y, bool page,
                          bool replay, bool save_available, bool has_sound)
 {
     UiButton rows[] = {
-        {-1, "new world", "a new world, asks first (r)", 'r', false, false, false},
-        {-1, "copy code", "copy this world's code (c)", 'c', false, false, false},
-        {-1, "open code", "open a world's code, asks first (o)", 'o', false, false, false},
-        {-1, "favourites", "favourite animals and families (i)", UI_KEY_FAVOURITES,
+        {-1, T(NEW_WORLD), T(A_NEW_WORLD_ASKS_FIRST_R), 'r', false, false, false},
+        {-1, T(COPY_CODE), T(COPY_THIS_WORLDS_CODE_C), 'c', false, false, false},
+        {-1, T(OPEN_CODE), T(OPEN_A_WORLDS_CODE_ASKS_FIRST_O), 'o', false, false, false},
+        {-1, T(FAVOURITES_2), T(FAVOURITE_ANIMALS_AND_FAMILIES_I), UI_KEY_FAVOURITES,
          false, false, false},
-        {-1, "sound", "volumes, mute music or effects (p)", UI_KEY_SOUND, false, false, false},
-        {-1, "language", "the game's language", UI_KEY_LANGUAGE, false, false, false},
-        {-1, "save", "save (s)", 's', false, false, false},
-        {-1, "quit", "quit (q)", 'q', false, false, false},
+        {-1, T(SOUND), T(VOLUMES_MUTE_MUSIC_OR_EFFECTS_P), UI_KEY_SOUND, false, false, false},
+        {-1, T(LANGUAGE), T(THE_GAMES_LANGUAGE), UI_KEY_LANGUAGE, false, false, false},
+        {-1, T(SAVE), T(SAVE_S), 's', false, false, false},
+        {-1, T(QUIT), T(QUIT_Q), 'q', false, false, false},
     };
     int n = 0;
     for (int i = 0; i < (int)(sizeof(rows) / sizeof(rows[0])); i++) {
@@ -380,7 +381,9 @@ void bar_animals_text(int animals, char *out, size_t size)
 {
     char count[32];
     panel_format_count(count, sizeof(count), animals);
-    snprintf(out, size, "%s %s", count, plural(animals, "animal", "animals"));
+    /* The count goes in twice: as text, with its thousands marked, and as the
+     * number the plural goes by. */
+    lang_write(out, size, A_COUNT_OF_ANIMALS, count, animals);
 }
 
 static int weather_icon(int kind)
@@ -399,7 +402,11 @@ static int weather_icon(int kind)
 
 void bar_follow_text(const char *name, bool by_camera, char *out, size_t size)
 {
-    snprintf(out, size, "%s %s", by_camera ? "camera on" : "following", name);
+    if (by_camera) {
+        lang_write(out, size, CAMERA_ON_X, name);
+    } else {
+        lang_write(out, size, FOLLOWING_X, name);
+    }
 }
 
 void bar_top_draw(Ui *u, Canvas *c, int w, const TopState *st)
@@ -442,15 +449,16 @@ void bar_top_draw(Ui *u, Canvas *c, int w, const TopState *st)
     int x = EDGE;
     int drawn;
     drawn = top_box(c, x, st->sandbox ? ICON_MODE_SANDBOX : ICON_MODE_WATCH,
-                    st->sandbox ? "Sandbox" : "Documentary", mode, right - x);
+                    st->sandbox ? T(SANDBOX) : T(DOCUMENTARY), mode, right - x);
     x += drawn > 0 ? drawn + BUTTON_GAP : 0;
 
-    static const char *const SEASONS[SEASON_COUNT] = {"Spring", "Summer", "Autumn",
-                                                      "Winter"};
+    static const int SEASONS[SEASON_COUNT] = {T_SPRING_2, T_SUMMER_2, T_AUTUMN_2,
+                                                      T_WINTER_2};
     int season = st->season >= 0 && st->season < SEASON_COUNT ? st->season : 0;
     /* PRId64 would be the exact way to print an int64_t; a year fits a long
      * long, which "%lld" prints on every system. */
-    snprintf(text, sizeof(text), "Year %lld - %s", (long long)st->year, SEASONS[season]);
+    lang_write(text, sizeof(text), YEAR_SEASON, (long long)st->year,
+               lang_text(SEASONS[season]));
     drawn = top_box(c, x, ICON_SPRING + season, text, plain, right - x);
     x += drawn > 0 ? drawn + BUTTON_GAP : 0;
 
@@ -459,14 +467,14 @@ void bar_top_draw(Ui *u, Canvas *c, int w, const TopState *st)
     x += drawn > 0 ? drawn + BUTTON_GAP : 0;
 
     if (st->game_over) {
-        drawn = top_box(c, x, -1, "game over", yellow, right - x);
+        drawn = top_box(c, x, -1, T(GAME_OVER), yellow, right - x);
     } else if (st->paused) {
-        drawn = top_box(c, x, ICON_PAUSE, "paused", yellow, right - x);
+        drawn = top_box(c, x, ICON_PAUSE, T(PAUSED), yellow, right - x);
     } else {
         if (st->real_speed > 0) {
-            snprintf(text, sizeof(text), "%d/s (only %d)", st->speed, st->real_speed);
+            lang_write(text, sizeof(text), TICKS_A_SECOND_ONLY, st->speed, st->real_speed);
         } else {
-            snprintf(text, sizeof(text), "%d/s", st->speed);
+            lang_write(text, sizeof(text), TICKS_A_SECOND, st->speed);
         }
         drawn = top_box(c, x, -1, text, plain, right - x);
     }
@@ -478,7 +486,7 @@ void bar_top_draw(Ui *u, Canvas *c, int w, const TopState *st)
         x += drawn > 0 ? drawn + BUTTON_GAP : 0;
     }
     if (st->split) {
-        snprintf(text, sizeof(text), "branch %c of 2", st->branch);
+        lang_write(text, sizeof(text), BRANCH_N_OF_2, st->branch);
         drawn = top_box(c, x, ICON_OTHER_BRANCH, text, mode, right - x);
         x += drawn > 0 ? drawn + BUTTON_GAP : 0;
     }

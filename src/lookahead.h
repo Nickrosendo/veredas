@@ -24,7 +24,7 @@
 /* "Nobody": ids start at 0, so the largest uint32_t is the one never used. */
 #define LOOKAHEAD_NOBODY UINT32_MAX
 /* Room for the reason line, the closing '\0' included. */
-#define LOOKAHEAD_WHY 96
+#define LOOKAHEAD_WHY 160
 
 typedef struct {
     bool has;            /* ahead holds a copy, owned by the Lookahead */

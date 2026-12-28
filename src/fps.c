@@ -1,4 +1,6 @@
 #include "fps.h"
+#include "lang.h"
+#include "utf8.h"
 
 #include <stdio.h>  /* snprintf */
 #include <string.h> /* memset */
@@ -37,10 +39,9 @@ void fps_frame(FpsMeter *m, uint64_t now_ms, uint64_t work_ms)
 void fps_text(const FpsMeter *m, char *out, size_t size)
 {
     if (!m->has_value) {
-        snprintf(out, size, "-- fps");
+        utf8_copy(out, size, T(FPS));
         return;
     }
     /* %.0f rounds to the nearest whole number; %.1f keeps one decimal. */
-    snprintf(out, size, "%.0f fps, %.1f ms", (double)m->per_second,
-             (double)m->work_per_frame);
+    lang_write(out, size, N_FPS_N_MS, (double)m->per_second, (double)m->work_per_frame);
 }

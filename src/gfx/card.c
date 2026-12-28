@@ -9,8 +9,10 @@
 #include "icons.h"
 #include "palette.h"
 #include "panel.h"     /* panel_hue_band, panel_band_name */
-#include "partners.h"  /* PARTNERS_LINE */
-#include "plural.h"
+#include "partners.h"
+#include "kind.h"      /* kind_name */
+#include "lang.h"
+#include "utf8.h"
 #include "species.h"
 #include "sprite.h"
 #include "text.h"
@@ -20,7 +22,7 @@
 #define LINE_H 18     /* a line of text: 16 pixels of letters and 2 of air */
 #define BAR_H 6       /* an energy, health or trait bar */
 #define TRAIT_H 12    /* one trait's row */
-#define TRAIT_LABEL_W 84
+#define TRAIT_LABEL_W 84 /* at least: a language's longer words widen it */
 #define STRIP_H (SCENE_STRIP_LINES * SCENE_STRIP_CELL_H)
 
 static uint32_t px(Colour k)
@@ -62,7 +64,7 @@ static void bar(Canvas *c, int x, int y, int w, float share, Colour fill)
  * used, 1 or 2. */
 static int wrap_two(const char *text, int w, char *one, char *two, size_t size)
 {
-    snprintf(one, size, "%s", text);
+    utf8_copy(one, size, text);
     two[0] = '\0';
     if (text_width(one) <= w) {
         return 1;
@@ -97,13 +99,31 @@ static int draw_head(Scene *sc, Canvas *c, int x, int y, int w, const Sim *s,
     y += LINE_H;
     SpriteBody body = sprite_body(f, &s->set, SPRITE_BASE_DETAIL);
     int band = panel_hue_band(render_display_hue(f->genome.g[GENE_HUE]));
-    char age[24], about[96];
+    char age[32], widest_age[32], animal[64], look[64], about[160];
     years_format(age, sizeof(age), f->age, s->set.ticks_per_year);
     /* A sea body says so on its card, and a flyer up in the air (the water
      * and air design, 5.7). */
-    const char *where = f->up > 0 ? " in the air" : creature_sea_body(f) ? " at sea" : "";
-    snprintf(about, sizeof(about), "%s%s, %s, %s", SPECIES[body.species].name,
-             where, panel_band_name(band), age);
+    if (f->up > 0) {
+        lang_write(animal, sizeof(animal), X_IN_THE_AIR, kind_name(body.species));
+    } else if (creature_sea_body(f)) {
+        lang_write(animal, sizeof(animal), X_AT_SEA, kind_name(body.species));
+    } else {
+        utf8_copy(animal, sizeof(animal), kind_name(body.species));
+    }
+    /* On one line when it fits, else the animal on one and the rest under it.
+     * Measured with an age as wide as they come, so the card does not change
+     * its shape as the animal ages. */
+    years_format(widest_age, sizeof(widest_age), (uint64_t)s->set.ticks_per_year * 444 / 10,
+                 s->set.ticks_per_year);
+    snprintf(about, sizeof(about), "%s, %s, %s", animal, panel_band_name(band), widest_age);
+    bool one_line = text_width(about) <= w - 2 * PAD;
+    snprintf(look, sizeof(look), "%s, %s", panel_band_name(band), age);
+    if (!one_line) {
+        line_cut(c, x + PAD, y, w - 2 * PAD, animal, PALETTE_TEXT_DIM);
+        line_cut(c, x + PAD, y + LINE_H, w - 2 * PAD, look, PALETTE_TEXT_DIM);
+        return y + 2 * LINE_H;
+    }
+    snprintf(about, sizeof(about), "%s, %s", animal, look);
     line_cut(c, x + PAD, y, w - 2 * PAD, about, PALETTE_TEXT_DIM);
     return y + LINE_H;
 }
@@ -140,9 +160,9 @@ static int draw_bars(Canvas *c, int x, int y, int w, const Sim *s,
     /* Energy over what mating needs, the measure its own brain senses. */
     float need = creature_mate_needs(f, &s->set);
     float health_max = creature_max_health(f, &s->set);
-    y = labelled_bar(c, x, y, w, "energy", need > 0.0f ? f->energy / need : 0.0f,
+    y = labelled_bar(c, x, y, w, T(ENERGY), need > 0.0f ? f->energy / need : 0.0f,
                      PALETTE_ENERGY);
-    return labelled_bar(c, x, y, w, "health",
+    return labelled_bar(c, x, y, w, T(HEALTH),
                         health_max > 0.0f ? f->health / health_max : 0.0f,
                         PALETTE_HEALTH);
 }
@@ -152,7 +172,7 @@ static int draw_bars(Canvas *c, int x, int y, int w, const Sim *s,
  * on the card's narrow width. */
 static int draw_note(Canvas *c, int x, int y, int w, const char *note)
 {
-    char one[64], two[64];
+    char one[160], two[160];
     int lines = wrap_two(note, w - 2 * PAD, one, two, sizeof(one));
     line_cut(c, x + PAD, y, w - 2 * PAD, one, PALETTE_FRUIT);
     if (lines == 2) {
@@ -164,16 +184,15 @@ static int draw_note(Canvas *c, int x, int y, int w, const char *note)
 void card_counts_text(uint32_t young, uint32_t kills, char *out, size_t size)
 {
     /* %u with an explicit unsigned: the tally's counts are uint32_t. */
-    snprintf(out, size, "%u %s, %u %s", (unsigned)young, plural(young, "young", "young"),
-             (unsigned)kills, plural(kills, "kill", "kills"));
+    lang_write(out, size, CARD_YOUNG_AND_KILLS, (unsigned)young, (unsigned)kills);
 }
 
 static int draw_counts(Canvas *c, int x, int y, int w, const Creature *f)
 {
     line_cut(c, x + PAD, y, w - 2 * PAD,
-             creature_is_hunter(f) ? "eats meat" : "eats plants", PALETTE_TEXT);
+             creature_is_hunter(f) ? T(EATS_MEAT) : T(EATS_PLANTS), PALETTE_TEXT);
     y += LINE_H;
-    char text[64];
+    char text[96];
     card_counts_text(f->tally.children, f->tally.kills, text, sizeof(text));
     line_cut(c, x + PAD, y, w - 2 * PAD, text, PALETTE_TEXT);
     return y + LINE_H;
@@ -183,11 +202,16 @@ static int draw_counts(Canvas *c, int x, int y, int w, const Creature *f)
 static int draw_traits(Canvas *c, int x, int y, int w, int bottom,
                        const Creature *f)
 {
+    int label_w = TRAIT_LABEL_W;
+    for (int k = 0; k < ACTIONS_GIVABLE_COUNT; k++) {
+        int needs = text_width(actions_gene_name(ACTIONS_GIVABLE[k])) + 2 * PAD;
+        label_w = needs > label_w ? needs : label_w;
+    }
     for (int k = 0; k < ACTIONS_GIVABLE_COUNT && fits(y, TRAIT_H, bottom); k++) {
         int gene = ACTIONS_GIVABLE[k];
-        line_cut(c, x + PAD, y - 3, TRAIT_LABEL_W - PAD, actions_gene_name(gene),
+        line_cut(c, x + PAD, y - 3, label_w - PAD, actions_gene_name(gene),
                  PALETTE_TEXT_DIM);
-        bar(c, x + TRAIT_LABEL_W, y + 3, w - TRAIT_LABEL_W - PAD,
+        bar(c, x + label_w, y + 3, w - label_w - PAD,
             f->genome.g[gene], PALETTE_TRAIT);
         y += TRAIT_H;
     }
@@ -210,9 +234,9 @@ static int row_width(const UiButton *b, int n)
 static void draw_buttons(Ui *u, Canvas *c, int x, int y, int w, bool sandbox)
 {
     UiButton b[3] = {
-        {ICON_STORY, "story", "its life story (l)", 'l', false, false, false},
-        {ICON_LET_GO, "let go", "let go (Esc)", UI_KEY_LET_GO, false, false, false},
-        {ICON_TRAIT, "give", "give it a trait (g)", 'g', false, false, true},
+        {ICON_STORY, T(STORY), T(ITS_LIFE_STORY_L), 'l', false, false, false},
+        {ICON_LET_GO, T(LET_GO), T(LET_GO_ESC), UI_KEY_LET_GO, false, false, false},
+        {ICON_TRAIT, T(GIVE), T(GIVE_IT_A_TRAIT_G), 'g', false, false, true},
     };
     int n = sandbox ? 3 : 2;
     for (int k = 0; k < n && row_width(b, n) > w - 2 * PAD; k++) {
@@ -229,13 +253,13 @@ static void draw_buttons(Ui *u, Canvas *c, int x, int y, int w, bool sandbox)
 static void draw_stars(Ui *u, Canvas *c, int x, int y, int w, const CardStars *stars)
 {
     UiButton b[2] = {
-        {-1, stars->animal ? "Favourite animal: on" : "Favourite animal: off",
-         stars->animal ? "remove from favourite animals (t)"
-                       : "make it a favourite animal (t)",
+        {-1, stars->animal ? T(FAVOURITE_ANIMAL_ON) : T(FAVOURITE_ANIMAL_OFF),
+         stars->animal ? T(REMOVE_FROM_FAVOURITE_ANIMALS_T)
+                       : T(MAKE_IT_A_FAVOURITE_ANIMAL_T),
          UI_KEY_FAV_CARD_ANIMAL, false, stars->animal, false},
-        {-1, stars->family ? "Favourite family: on" : "Favourite family: off",
-         stars->family ? "remove its family from favourites (z)"
-                       : "make its family a favourite (z)",
+        {-1, stars->family ? T(FAVOURITE_FAMILY_ON) : T(FAVOURITE_FAMILY_OFF),
+         stars->family ? T(REMOVE_ITS_FAMILY_FROM_FAVOURITES_Z)
+                       : T(MAKE_ITS_FAMILY_A_FAVOURITE_Z),
          UI_KEY_FAV_CARD_FAMILY, false, stars->family, false},
     };
     for (int k = 0; k < 2; k++) {
@@ -266,10 +290,10 @@ static int draw_lately(Canvas *c, int x, int y, int w, int bottom, const Sim *s,
     if (n == 0 || !fits(y, (n + 1) * LINE_H, bottom)) {
         return y;
     }
-    line_cut(c, x + PAD, y, w - 2 * PAD, "lately", PALETTE_TEXT_DIM);
+    line_cut(c, x + PAD, y, w - 2 * PAD, T(LATELY), PALETTE_TEXT_DIM);
     y += LINE_H;
     for (int k = 0; k < n; k++) {
-        char line[64];
+        char line[128];
         chronicle_short_line(shown[k], s->set.ticks_per_year, line, sizeof(line));
         line_cut(c, x + PAD, y, w - 2 * PAD, line, PALETTE_TEXT);
         y += LINE_H;
@@ -295,7 +319,7 @@ void card_draw(Ui *u, Scene *sc, Canvas *c, int x, int y, int w, int h,
      * enough to keep its picture, name and what it is doing too: those
      * matter more, and t and z work without the buttons. */
     int stars_h = 2 * (UI_BUTTON_H + 2);
-    if (stars != NULL && h < SCENE_ENLARGED_H + 2 * LINE_H + (2 * TEXT_H + 10) +
+    if (stars != NULL && h < SCENE_ENLARGED_H + 3 * LINE_H + (2 * TEXT_H + 10) +
                                  stars_h + UI_BUTTON_H + 10) {
         stars = NULL;
     }
@@ -304,7 +328,7 @@ void card_draw(Ui *u, Scene *sc, Canvas *c, int x, int y, int w, int h,
     }
     int bottom = lowest_buttons_y - 2;
     int at = y + 2;
-    if (fits(at, SCENE_ENLARGED_H + 2 + 2 * LINE_H, bottom)) {
+    if (fits(at, SCENE_ENLARGED_H + 2 + 3 * LINE_H, bottom)) {
         at = draw_head(sc, c, x, at, w, s, followed, body_ms);
     }
     if (fits(at, 2 * TEXT_H + 10, bottom)) {
@@ -316,16 +340,16 @@ void card_draw(Ui *u, Scene *sc, Canvas *c, int x, int y, int w, int h,
     if (fits(at, 2 * LINE_H, bottom)) {
         at = draw_counts(c, x, at, w, followed);
         /* One line of the two: having no partner matters every day. */
-        char grudge[64];
+        char grudge[160];
         bool holds = doing_grudge_text(s, followed, grudge, sizeof(grudge));
         if ((lonely || holds) && fits(at, 2 * LINE_H, bottom)) {
-            at = draw_note(c, x, at, w, lonely ? PARTNERS_LINE : grudge);
+            at = draw_note(c, x, at, w, lonely ? T(NO_PARTNER_OF_ITS_KIND_NEARBY) : grudge);
         }
     }
     at = draw_lately(c, x, at, w, bottom, s, followed);
     at = draw_traits(c, x, at, w, bottom, followed);
     if (fits(at, LINE_H + STRIP_H, bottom)) {
-        line_cut(c, x + PAD, at, w - 2 * PAD, "its family over time",
+        line_cut(c, x + PAD, at, w - 2 * PAD, T(ITS_FAMILY_OVER_TIME),
                  PALETTE_TEXT_DIM);
         scene_draw_strip(sc, c, f, followed->lineage, x, at + LINE_H, w);
         at += LINE_H + STRIP_H + 4;

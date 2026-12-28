@@ -7,6 +7,8 @@
 #include "genome.h"  /* GENE_TRAITS */
 #include "options.h" /* OPTIONS_MAX_SIDE, OPTIONS_MAX_TICKS */
 #include "weather.h" /* WEATHER_COUNT */
+#include "lang.h"
+#include "utf8.h"
 
 /* More actions than anyone gives by hand, and few enough that a damaged count
  * cannot ask for much memory (the same limit as a save file's). */
@@ -451,7 +453,7 @@ static bool get_actions(Cursor *c, ActionLog *log, ActionLog *follows,
 static bool sound(const unsigned char *bytes, size_t n, char *err, size_t len)
 {
     if (n < 4) {
-        snprintf(err, len, "the world code is cut short: copy all of it");
+        utf8_copy(err, len, T(THE_WORLD_CODE_IS_CUT_SHORT_COPY));
         return false;
     }
     uint32_t body = (uint32_t)bytes[0] | (uint32_t)bytes[1] << 8 |
@@ -459,7 +461,7 @@ static bool sound(const unsigned char *bytes, size_t n, char *err, size_t len)
     /* Written as subtractions, so a huge length in a damaged code cannot wrap
      * round: n - 4 is safe because n >= 4. */
     if (body > n - 4 || n - 4 - body < 4) {
-        snprintf(err, len, "the world code is cut short: copy all of it");
+        utf8_copy(err, len, T(THE_WORLD_CODE_IS_CUT_SHORT_COPY));
         return false;
     }
     size_t checked = 4 + (size_t)body;
@@ -467,7 +469,7 @@ static bool sound(const unsigned char *bytes, size_t n, char *err, size_t len)
                     (uint32_t)bytes[checked + 2] << 16 |
                     (uint32_t)bytes[checked + 3] << 24;
     if (fingerprint(bytes, checked) != want) {
-        snprintf(err, len, "the world code has a typo in it");
+        utf8_copy(err, len, T(THE_WORLD_CODE_HAS_A_TYPO_IN));
         return false;
     }
     return true;
@@ -482,8 +484,7 @@ static bool parse(const unsigned char *bytes, size_t n, WorldCode *code,
     Cursor c = {.bytes = bytes, .len = n - 4, .at = 4}; /* the check left out */
     unsigned rules = get_u16(&c);
     if (rules != VEREDAS_RULES) {
-        snprintf(err, len, "this world was made with rules %u; this veredas has "
-                           "rules %d", rules, VEREDAS_RULES);
+        lang_write(err, len, THIS_WORLD_WAS_MADE_WITH_RULES_N, rules, VEREDAS_RULES);
         return false;
     }
     code->seed = get_u64(&c);
@@ -492,21 +493,19 @@ static bool parse(const unsigned char *bytes, size_t n, WorldCode *code,
     code->until = get_u64(&c);
     if (code->w < 1 || code->h < 1 || code->w > OPTIONS_MAX_SIDE ||
         code->h > OPTIONS_MAX_SIDE || code->until > OPTIONS_MAX_TICKS) {
-        snprintf(err, len, "the world code asks for a world this veredas cannot "
-                           "make");
+        utf8_copy(err, len, T(THE_WORLD_CODE_ASKS_FOR_A_WORLD));
         return false;
     }
     if (!get_settings(&c, &code->set)) {
-        snprintf(err, len, "the world code has settings this veredas does not "
-                           "allow");
+        utf8_copy(err, len, T(THE_WORLD_CODE_HAS_SETTINGS_THIS_VEREDAS));
         return false;
     }
     if (!get_actions(&c, &code->log, &code->follows, code->until)) {
-        snprintf(err, len, "the world code has actions this veredas cannot replay");
+        utf8_copy(err, len, T(THE_WORLD_CODE_HAS_ACTIONS_THIS_VEREDAS));
         return false;
     }
     if (c.short_read || c.at != c.len) {
-        snprintf(err, len, "the world code is damaged");
+        utf8_copy(err, len, T(THE_WORLD_CODE_IS_DAMAGED));
         return false;
     }
     return true;
@@ -576,19 +575,18 @@ bool worldcode_read(const char *text, WorldCode *code, char *err, size_t len)
     size_t count = 0;
     const char *start = find_code(text, &count);
     if (start == NULL) {
-        snprintf(err, len, "that is not a veredas world code (it starts with "
-                           "%s)", WORLDCODE_PREFIX);
+        lang_write(err, len, THAT_IS_NOT_A_VEREDAS_WORLD_CODE, WORLDCODE_PREFIX);
         return false;
     }
     unsigned char *bytes = NULL;
     size_t n = 0;
     int got = from_text(start, count, &bytes, &n);
     if (got == -1) {
-        snprintf(err, len, "the world code has a typo in it");
+        utf8_copy(err, len, T(THE_WORLD_CODE_HAS_A_TYPO_IN));
         return false;
     }
     if (got == -2) {
-        snprintf(err, len, "no memory left to read the world code");
+        utf8_copy(err, len, T(NO_MEMORY_LEFT_TO_READ_THE_WORLD));
         return false;
     }
     bool ok = parse(bytes, n, code, err, len);
@@ -609,8 +607,7 @@ void worldcode_free(WorldCode *code)
 bool worldcode_start(Sim *s, const WorldCode *code, char *err, size_t len)
 {
     if (!sim_init(s, &code->set, code->seed, code->w, code->h)) {
-        snprintf(err, len, "could not build the world: no memory, or its "
-                           "settings cannot make one");
+        utf8_copy(err, len, T(COULD_NOT_BUILD_THE_WORLD_NO_MEMORY));
         return false;
     }
     /* sim_init left the log empty; the code's entries go in, in order, with
@@ -618,7 +615,7 @@ bool worldcode_start(Sim *s, const WorldCode *code, char *err, size_t len)
     for (int i = 0; i < code->log.count; i++) {
         if (!actions_add(&s->actions, code->log.items[i])) {
             sim_free(s);
-            snprintf(err, len, "no memory left for the world's actions");
+            utf8_copy(err, len, T(NO_MEMORY_LEFT_FOR_THE_WORLDS_ACTIONS));
             return false;
         }
     }
@@ -626,7 +623,7 @@ bool worldcode_start(Sim *s, const WorldCode *code, char *err, size_t len)
     for (int i = 0; i < code->follows.count; i++) {
         if (!actions_add(&s->follows, code->follows.items[i])) {
             sim_free(s);
-            snprintf(err, len, "no memory left for the world's actions");
+            utf8_copy(err, len, T(NO_MEMORY_LEFT_FOR_THE_WORLDS_ACTIONS));
             return false;
         }
     }

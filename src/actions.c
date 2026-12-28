@@ -8,6 +8,8 @@
 #include "brain.h"  /* SENSE_DIET */
 #include "genome.h"
 #include "sim.h"
+#include "lang.h"
+#include "utf8.h"
 
 const int ACTIONS_GIVABLE[] = {
     GENE_SIZE, GENE_ARMOUR, GENE_WEAPON, GENE_SWIM,
@@ -152,19 +154,19 @@ static void after_gift(Sim *s, Creature *c, const PlayerAction *a)
 const char *actions_gene_name(int gene)
 {
     switch (gene) {
-    case GENE_SIZE: return "size";
-    case GENE_ARMOUR: return "armour";
-    case GENE_WEAPON: return "horn";
-    case GENE_SWIM: return "swimming";
-    case GENE_LEGS: return "long legs";
-    case GENE_NIGHT_EYES: return "night eyes";
-    case GENE_LEARN: return "learning";
-    case GENE_WINGS: return "wings";
-    case GENE_SPEED: return "speed";
-    case GENE_SIGHT: return "sight";
-    case GENE_TERRITORY: return "temper";
-    case GENE_AGEING: return "lifespan";
-    case GENE_PLACE_MEMORY: return "memory";
+    case GENE_SIZE: return T(SIZE);
+    case GENE_ARMOUR: return T(ARMOUR);
+    case GENE_WEAPON: return T(HORN);
+    case GENE_SWIM: return T(SWIMMING);
+    case GENE_LEGS: return T(LONG_LEGS);
+    case GENE_NIGHT_EYES: return T(NIGHT_EYES);
+    case GENE_LEARN: return T(LEARNING);
+    case GENE_WINGS: return T(WINGS);
+    case GENE_SPEED: return T(SPEED);
+    case GENE_SIGHT: return T(SIGHT);
+    case GENE_TERRITORY: return T(TEMPER);
+    case GENE_AGEING: return T(LIFESPAN);
+    case GENE_PLACE_MEMORY: return T(MEMORY);
     default: return "?";
     }
 }
@@ -378,10 +380,10 @@ bool actions_give_gift(Sim *s, uint32_t creature, int gift, float place)
 const char *actions_gift_name(int gift)
 {
     switch (gift) {
-    case GIFT_DIET: return "diet";
-    case GIFT_PACK_HUNTER: return "Pack hunter";
-    case GIFT_ARMOURED_GRAZER: return "Armoured grazer";
-    case GIFT_NIGHT_STALKER: return "Night stalker";
+    case GIFT_DIET: return T(DIET);
+    case GIFT_PACK_HUNTER: return T(PACK_HUNTER);
+    case GIFT_ARMOURED_GRAZER: return T(ARMOURED_GRAZER);
+    case GIFT_NIGHT_STALKER: return T(NIGHT_STALKER);
     default: return "?";
     }
 }
@@ -434,13 +436,13 @@ void actions_gift_mark(const PlayerAction *a, int *gene, float *value)
 static void diet_label(float place, char *out, size_t size)
 {
     if (place == 0.0f) {
-        snprintf(out, size, "leaf diet");
+        utf8_copy(out, size, T(LEAF_DIET));
     } else if (place == 0.5f) {
-        snprintf(out, size, "fruit diet");
+        utf8_copy(out, size, T(FRUIT_DIET));
     } else if (place == 1.0f) {
-        snprintf(out, size, "meat diet");
+        utf8_copy(out, size, T(MEAT_DIET));
     } else {
-        snprintf(out, size, "diet %.2f", (double)place);
+        lang_write(out, size, DIET_N, (double)place);
     }
 }
 
@@ -456,10 +458,10 @@ void actions_gift_label(const PlayerAction *a, char *out, size_t size)
     if (a->kind == ACTION_GIFT && a->gene == GIFT_DIET) {
         diet_label(a->value, out, size);
     } else if (a->kind == ACTION_GIFT) {
-        snprintf(out, size, "%s", actions_gift_name(a->gene));
+        utf8_copy(out, size, actions_gift_name(a->gene));
     } else {
-        snprintf(out, size, "%s %.2f", actions_gene_name(a->gene),
-                 (double)shown_value(a->gene, a->value));
+        lang_write(out, size, TRAIT_AND_VALUE, actions_gene_name(a->gene),
+                   (double)shown_value(a->gene, a->value));
     }
 }
 
@@ -468,10 +470,10 @@ void actions_gift_phrase(const PlayerAction *a, char *out, size_t size)
     if (a->kind == ACTION_GIFT) {
         char label[48];
         actions_gift_label(a, label, sizeof(label));
-        snprintf(out, size, "%s you gave", label);
+        lang_write(out, size, X_YOU_GAVE, label);
     } else {
-        snprintf(out, size, "%s you gave (%.2f)", actions_gene_name(a->gene),
-                 (double)shown_value(a->gene, a->value));
+        lang_write(out, size, X_YOU_GAVE_N, actions_gene_name(a->gene),
+                   (double)shown_value(a->gene, a->value));
     }
 }
 

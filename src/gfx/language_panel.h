@@ -7,12 +7,8 @@
 #define VEREDAS_LANGUAGE_PANEL_H
 
 #include "canvas.h"
+#include "lang.h" /* the languages */
 #include "ui.h"
-
-/* The languages the game's text exists in, and no others: the store's
- * reviewers check what the game offers. A new one goes before LANGUAGES, with
- * its name in language_panel.c. */
-enum { LANGUAGE_ENGLISH, LANGUAGES };
 
 typedef struct {
     int current; /* the language in use, a LANGUAGE_ value */

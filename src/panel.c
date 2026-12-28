@@ -8,7 +8,9 @@
 #include "cells.h"
 #include "chronicle.h"
 #include "doing.h"
+#include "lang.h"
 #include "palette.h"
+#include "utf8.h"
 #include "years.h"
 
 /* No swatch on this line: a heading or a blank line. */
@@ -31,9 +33,9 @@ int panel_hue_band(float hue)
 
 /* One name per band, 30 degrees of the wheel each, red first. The
  * colours on screen are pale (see render.c), so the names are rough. */
-static const char *const BAND_NAMES[PANEL_HUE_BANDS] = {
-    "red",  "orange", "yellow", "lime",   "green",   "mint",
-    "cyan", "azure",  "blue",   "violet", "magenta", "pink",
+static const int BAND_NAMES[PANEL_HUE_BANDS] = {
+    T_RED,  T_ORANGE, T_YELLOW, T_LIME,   T_GREEN,   T_MINT,
+    T_CYAN, T_AZURE,  T_BLUE,   T_VIOLET, T_MAGENTA, T_PINK,
 };
 
 const char *panel_band_name(int band)
@@ -41,7 +43,7 @@ const char *panel_band_name(int band)
     if (band < 0 || band >= PANEL_HUE_BANDS) {
         return "?"; /* BAND_NAMES[band] would read outside the array */
     }
-    return BAND_NAMES[band];
+    return lang_text(BAND_NAMES[band]);
 }
 
 int panel_colour_groups(const Sim *s, ColourGroup *groups, int n)
@@ -99,11 +101,12 @@ void panel_format_count(char *out, size_t size, int64_t n)
 
     size_t o = 0;
     for (int i = 0; i < len && o + 1 < size; i++) {
-        /* A comma before every digit whose count of digits still to come
-         * is a multiple of three, except before the first digit. */
+        /* The language's mark ("1,000", "1.000") before every digit whose
+         * count of digits still to come is a multiple of three, except
+         * before the first digit. */
         int left = len - i;
         if (i > first && left % 3 == 0) {
-            out[o] = ',';
+            out[o] = lang_table(lang_current())->thousands;
             o++;
             if (o + 1 >= size) {
                 break; /* no room left for the digit itself */
@@ -222,10 +225,7 @@ static void draw_cell(int swatch, float hue, float meat, int col, int row)
 
 static void draw_line(const PanelLine *line, int col, int row)
 {
-    /* Roomier than the panel: render_text cuts the line to its width
-     * anyway, and gcc's -Wformat-truncation checks that snprintf can
-     * never be forced to cut a count short. */
-    char text[32];
+    char text[PANEL_LINE_BYTES];
     if (line->graph != NULL) {
         /* 3 bytes per block, so 16 columns take up to 48 bytes: the
          * byte length of UTF-8 text is not its width on screen. */
@@ -244,25 +244,20 @@ static void draw_line(const PanelLine *line, int col, int row)
     render_text(col, row, " ", 1);
     draw_cell(line->swatch, line->hue, line->meat, col + 1, row);
     draw_cell(line->swatch2, line->hue2, line->meat, col + 2, row);
-    if (line->value != NULL) {
-        /* The label's padding shrinks as the value grows, so the two together
-         * always fill the same 16 columns. The * takes the width from the
-         * argument list; a label longer than that just pushes the value right,
-         * and render_text cuts the end. */
-        int label_cols = 16 - (int)strlen(line->value);
-        snprintf(text, sizeof(text), " %-*s%s", label_cols > 0 ? label_cols : 0,
-                 line->label, line->value);
-    } else if (line->count < 0) {
-        snprintf(text, sizeof(text), " %s", line->label);
-    } else {
-        char count[16]; /* "-9,223,372,036,854,775,808" would not fit,
-                           but no count here comes near it */
+    char count[16]; /* "-9,223,372,036,854,775,808" would not fit, but no
+                       count here comes near it */
+    const char *value = line->value != NULL ? line->value : "";
+    if (line->value == NULL && line->count >= 0) {
         panel_format_count(count, sizeof(count), line->count);
-        /* %-10s pads the label with spaces to 10 columns, %6s
-         * right-aligns the count in 6 ("99,999" at most fits): 1 + 10 + 6
-         * = 17 = PANEL_COLS - SWATCH_INDENT. */
-        snprintf(text, sizeof(text), " %-10s%6s", line->label, count);
+        value = count;
     }
+    /* The label's padding shrinks as the value grows, so the two together
+     * always fill the same columns, 16 of them after a space. A label longer
+     * than that pushes the value right, and render_text cuts the end. */
+    int label_cols = PANEL_COLS - SWATCH_INDENT - 1 - utf8_count(value);
+    text[0] = ' ';
+    size_t used = 1 + utf8_pad(text + 1, sizeof(text) - 1, line->label, label_cols);
+    utf8_copy(text + used, sizeof(text) - used, value);
     render_text(col + SWATCH_INDENT, row, text, PANEL_COLS - SWATCH_INDENT);
 }
 
@@ -300,7 +295,7 @@ static PanelLine swatch_line(int swatch, int swatch2, const char *label,
 static PanelLine creatures_line(const ColourGroup *groups, int n_groups,
                                 int64_t count)
 {
-    PanelLine line = swatch_line(BLANK_SWATCH, BLANK_SWATCH, "creatures",
+    PanelLine line = swatch_line(BLANK_SWATCH, BLANK_SWATCH, T(CREATURES),
                                  count);
     if (n_groups >= 1) {
         line.swatch = line.swatch2 = HUE_SWATCH;
@@ -351,7 +346,8 @@ static void add_line(PanelLine *lines, int *n, PanelLine line)
 int panel_tactic_lines(uint16_t now, char lines[][PANEL_LINE_BYTES], int max)
 {
     int n = 0;
-    size_t used = 0; /* bytes in lines[n - 1] */
+    size_t used = 0; /* bytes in lines[n - 1]... */
+    int cols = 0;    /* ...and its letters */
     for (int k = 0; k < TACTIC_COUNT; k++) {
         if (!(now & (1u << k))) {
             continue;
@@ -359,9 +355,10 @@ int panel_tactic_lines(uint16_t now, char lines[][PANEL_LINE_BYTES], int max)
         const char *name = tactics_name(k);
         /* ", " before a name on the same line, "," left at a line's end:
          * a name joins the line only with a column to spare for that comma. */
-        if (n > 0 && used + 2 + strlen(name) < PANEL_COLS) {
+        if (n > 0 && cols + 2 + utf8_count(name) < PANEL_COLS) {
             used += (size_t)snprintf(lines[n - 1] + used,
                                      PANEL_LINE_BYTES - used, ", %s", name);
+            cols += 2 + utf8_count(name);
             continue;
         }
         if (n == max) {
@@ -374,6 +371,7 @@ int panel_tactic_lines(uint16_t now, char lines[][PANEL_LINE_BYTES], int max)
          * name fits a line, so the conversion to size_t is safe. */
         used = (size_t)snprintf(lines[n], PANEL_LINE_BYTES, "%*s%s",
                                 TACTIC_INDENT, "", name);
+        cols = TACTIC_INDENT + utf8_count(name);
         n++;
     }
     return n;
@@ -411,43 +409,43 @@ void panel_draw_facts(const PanelFacts *f, int col, int row0, int rows)
      * returned by value and copied into the array. */
     PanelLine lines[PANEL_MAX_LINES];
     int n = 0;
-    add_line(lines, &n, heading(" population"));
+    add_line(lines, &n, heading(T(POPULATION)));
     add_line(lines, &n, creatures_line(groups, n_groups, st->creatures));
     /* A plant-eater keeps its family's pale colour (shown here in the
      * largest group's); a meat-eater turns deep red. */
     float family_hue = n_groups > 0 ? groups[0].hue : 0.33f;
     add_line(lines, &n,
-             creature_colour_line(family_hue, 0.0f, "eat plants",
+             creature_colour_line(family_hue, 0.0f, T(EAT_PLANTS),
                                   st->by_level[BAND_PLANT]));
     add_line(lines, &n, graph_line(&st->hist_plant_eaters));
     add_line(lines, &n,
-             creature_colour_line(0.0f, 1.0f, "eat meat",
+             creature_colour_line(0.0f, 1.0f, T(EAT_MEAT),
                                   st->by_level[BAND_MEAT] +
                                       st->by_level[BAND_TOP]));
     add_line(lines, &n, graph_line(&st->hist_meat_eaters));
-    add_line(lines, &n, count_line("top hunter", st->by_level[BAND_TOP]));
+    add_line(lines, &n, count_line(T(TOP_HUNTER), st->by_level[BAND_TOP]));
     add_line(lines, &n,
-             swatch_line(RENDER_SWATCH_PLANT, RENDER_SWATCH_PLANT, "plants",
+             swatch_line(RENDER_SWATCH_PLANT, RENDER_SWATCH_PLANT, T(PLANTS),
                          st->planted));
     add_line(lines, &n, graph_line(&st->hist_planted));
     add_line(lines, &n,
              swatch_line(RENDER_SWATCH_WITHERED, RENDER_SWATCH_WITHERED,
-                         "withering", st->withering));
+                         T(WITHERING), st->withering));
     add_line(lines, &n,
              swatch_line(RENDER_SWATCH_CARRION, RENDER_SWATCH_CARRION,
-                         "carrion", st->carrion_cells));
-    add_line(lines, &n, count_line("families", st->lineages));
+                         T(CARRION), st->carrion_cells));
+    add_line(lines, &n, count_line(T(FAMILIES), st->lineages));
     /* uint32_t into int64_t: every uint32_t value fits, on every system. */
     /* Outlives the line that points at it: both last until the end of this
      * function, where the lines have been drawn. */
     char oldest[32];
-    years_format(oldest, sizeof(oldest), st->oldest_age, f->ticks_per_year);
-    PanelLine oldest_line = count_line("oldest", 0);
+    years_format_brief(oldest, sizeof(oldest), st->oldest_age, f->ticks_per_year);
+    PanelLine oldest_line = count_line(T(OLDEST), 0);
     oldest_line.value = oldest;
     add_line(lines, &n, oldest_line);
     /* Only when it has happened: a full pool must never be quiet. */
     if (f->births_refused > 0) {
-        add_line(lines, &n, count_line("refused", f->births_refused));
+        add_line(lines, &n, count_line(T(REFUSED), f->births_refused));
     }
     /* The tactics some living family shows now, or none. One fits beside its
      * label (no name is longer than 8 columns); two or more are counted
@@ -459,9 +457,9 @@ void panel_draw_facts(const PanelFacts *f, int col, int row0, int rows)
     for (int k = 0; k < TACTIC_COUNT; k++) {
         shown += (f->tactics & (1u << k)) != 0;
     }
-    PanelLine tactics_line = count_line("tactics", shown);
+    PanelLine tactics_line = count_line(T(TACTICS), shown);
     if (shown == 0) {
-        tactics_line.value = "none yet";
+        tactics_line.value = T(NONE_YET);
     } else if (shown == 1) {
         for (int k = 0; k < TACTIC_COUNT; k++) {
             if (f->tactics & (1u << k)) {
@@ -477,19 +475,19 @@ void panel_draw_facts(const PanelFacts *f, int col, int row0, int rows)
         }
     }
     add_line(lines, &n, heading(""));
-    add_line(lines, &n, heading(" map"));
+    add_line(lines, &n, heading(T(MAP)));
     add_line(lines, &n,
-             swatch_line(RENDER_SWATCH_WATER, RENDER_SWATCH_WATER, "water",
+             swatch_line(RENDER_SWATCH_WATER, RENDER_SWATCH_WATER, T(WATER),
                          -1));
     add_line(lines, &n,
-             swatch_line(RENDER_SWATCH_ROCK, RENDER_SWATCH_ROCK, "rock", -1));
+             swatch_line(RENDER_SWATCH_ROCK, RENDER_SWATCH_ROCK, T(ROCK), -1));
     add_line(lines, &n,
              swatch_line(RENDER_SWATCH_SOIL_DRY, RENDER_SWATCH_SOIL_RICH,
-                         "soil, dry/rich", -1));
+                         T(SOIL_DRY_RICH), -1));
     /* Last, so a short window cuts the groups rather than the legend. */
     add_line(lines, &n, heading(""));
     /* Grouped by inherited hue, before any red shift for meat. */
-    add_line(lines, &n, heading(" family colours"));
+    add_line(lines, &n, heading(T(FAMILY_COLOURS)));
     for (int k = 0; k < n_groups; k++) {
         add_line(lines, &n, group_line(&groups[k]));
     }
@@ -521,20 +519,19 @@ static void add_pair(Lines *l, const char *key, const char *value)
     if (l->n < l->max) {
         /* The key is padded to 11 and the value right-aligned in 8:
          * 1 + 11 + 8 = 20 = PANEL_COLS. A value longer than 8 takes its extra
-         * room from the key's padding, so "doing" still fits "hibernate". The
-         * * in %-*s and %*s takes the width from the next int argument. A
-         * line still too long is cut at PANEL_COLS below. */
-        int value_width = (int)strlen(value);
+         * room from the key's padding, so "doing" still fits "hibernate".
+         * A line still too long is cut at PANEL_COLS below. */
+        int value_width = utf8_count(value);
         if (value_width < 8) {
             value_width = 8;
         }
         int key_width = PANEL_COLS - 1 - value_width;
-        if (key_width < 0) {
-            key_width = 0; /* a negative width would mean something else */
-        }
-        snprintf(l->text[l->n], PANEL_LINE_BYTES, " %-*s%*s", key_width, key,
-                 value_width, value);
-        l->text[l->n][PANEL_COLS] = '\0';
+        char *line = l->text[l->n];
+        line[0] = ' ';
+        size_t used = 1 + utf8_pad(line + 1, PANEL_LINE_BYTES - 1, key,
+                                   key_width > 0 ? key_width : 0);
+        utf8_pad(line + used, PANEL_LINE_BYTES - used, value, -value_width);
+        utf8_cut(line, PANEL_COLS);
         l->n++;
     }
 }
@@ -542,10 +539,8 @@ static void add_pair(Lines *l, const char *key, const char *value)
 static void add_text(Lines *l, const char *text)
 {
     if (l->n < l->max) {
-        snprintf(l->text[l->n], PANEL_LINE_BYTES, "%s", text);
-        /* Cut to the panel's width. PANEL_COLS < PANEL_LINE_BYTES, so this
-         * index is inside the row; past a shorter text it is harmless. */
-        l->text[l->n][PANEL_COLS] = '\0';
+        utf8_copy(l->text[l->n], PANEL_LINE_BYTES, text);
+        utf8_cut(l->text[l->n], PANEL_COLS); /* the panel's width */
         l->n++;
     }
 }
@@ -553,10 +548,7 @@ static void add_text(Lines *l, const char *text)
 /* A float with the given number of decimals, as text in out. */
 static void format_float(char *out, size_t size, float v, int decimals)
 {
-    /* "%.*f": the * takes the number of decimals from the next argument,
-     * an int, instead of from the format text. A float argument is
-     * passed to snprintf as a double, which is what %f expects. */
-    snprintf(out, size, "%.*f", decimals, (double)v);
+    lang_number(out, size, (double)v, decimals);
 }
 
 static void add_float(Lines *l, const char *key, float v, int decimals)
@@ -573,6 +565,8 @@ static void add_count(Lines *l, const char *key, int64_t v)
     add_pair(l, key, value);
 }
 
+/* The inspector is the terminal program's alone (its i key), so its words are
+ * English here and not in lang.h's lists. */
 static void describe_cell(Lines *l, const Sim *s, const Inspect *in)
 {
     const World *w = &s->world;
@@ -613,15 +607,17 @@ static void add_wrapped(Lines *l, const char *text)
     size_t len = strlen(text);
     size_t start = 0;
     while (start < len) {
+        /* Where WIDTH letters end, in bytes. */
+        size_t edge = start + utf8_bytes(text + start, WIDTH);
         size_t end = len;
-        if (end - start > WIDTH) {
+        if (edge < len) {
             /* The last space at or before the edge; none: cut at the edge. */
-            end = start + WIDTH;
+            end = edge;
             while (end > start && text[end] != ' ') {
                 end--;
             }
             if (end == start) {
-                end = start + WIDTH;
+                end = edge;
             }
         }
         char line[PANEL_LINE_BYTES];
@@ -695,7 +691,7 @@ static void describe_life(Lines *l, const Sim *s, const Creature *c)
     snprintf(text, sizeof(text), " family %s", name);
     add_text(l, text);
     char age[32];
-    years_format(age, sizeof(age), c->age, s->set.ticks_per_year);
+    years_format_brief(age, sizeof(age), c->age, s->set.ticks_per_year);
     add_pair(l, "age", age);
     add_float(l, "health", c->health, 1);
     add_count(l, "kills", c->tally.kills);
@@ -753,10 +749,10 @@ void panel_draw_inspect(const Sim *s, const Inspect *in, int col, int row0,
 
 void render_too_small(int cols, int rows, int min_cols, int min_rows)
 {
-    render_text(0, 0, "window too small", cols);
+    render_text(0, 0, T(WINDOW_TOO_SMALL), cols);
     if (rows > 1) {
-        char need[48];
-        snprintf(need, sizeof(need), "need %d x %d", min_cols, min_rows);
+        char need[64];
+        lang_write(need, sizeof(need), NEED_N_X_N, min_cols, min_rows);
         render_text(0, 1, need, cols);
     }
 }

@@ -49,6 +49,9 @@ float years_light(uint64_t ticks, int ticks_per_day);
  * is left over. Tenths are cut, never rounded up, so nobody reads as a year old
  * before they are. Always ends the text with '\0' and stays within len. */
 void years_format(char *out, size_t len, uint64_t ticks, int ticks_per_year);
+/* The same in as few letters as the language allows, for the panel's 20
+ * columns: "12.4 y" in English either way. */
+void years_format_brief(char *out, size_t len, uint64_t ticks, int ticks_per_year);
 
 /* Whole years gone, for a date: the largest int when it would not fit. */
 int years_whole(uint64_t ticks, int ticks_per_year);
@@ -56,5 +59,7 @@ int years_whole(uint64_t ticks, int ticks_per_year);
 /* The name of the season these ticks fall in: "spring", "summer", "autumn" or
  * "winter". The text is a constant the caller must not change or free. */
 const char *years_season(uint64_t ticks, int ticks_per_year);
+/* "in spring", ...: the season as when something happens. */
+const char *years_in_season(uint64_t ticks, int ticks_per_year);
 
 #endif

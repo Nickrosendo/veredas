@@ -5,6 +5,8 @@
 #include "chronicle.h" /* name_from_id */
 #include "palette.h"
 #include "text.h"
+#include "lang.h"
+#include "utf8.h"
 
 /* PAD: the box's margin. LINE: a line of text with 2 pixels of air.
  * ROW: one favourite, its line above its buttons. FOOT: the bottom row. */
@@ -69,36 +71,35 @@ void fav_row_text(const FavRow *row, char *out, size_t size)
     name_from_id(row->result.lineage, family, sizeof(family));
     if (row->entry.key.kind == WATCH_FAMILY) {
         if (row->result.state == WATCH_LIVING) {
-            snprintf(out, size, "%s family  |  %d living", family,
-                     row->result.living_count);
+            lang_write(out, size, X_FAMILY_N_LIVING, family, row->result.living_count);
         } else if (row->result.state == WATCH_EMPTY) {
-            snprintf(out, size, "%s family  |  No living members", family);
+            lang_write(out, size, X_FAMILY_NO_LIVING_MEMBERS, family);
         } else {
-            snprintf(out, size, "%s family  |  not known here", family);
+            lang_write(out, size, X_FAMILY_NOT_KNOWN_HERE, family);
         }
         return;
     }
     name_from_id(row->entry.key.id, name, sizeof(name));
-    const char *state = row->result.state == WATCH_LIVING ? "alive"
+    const char *state = row->result.state == WATCH_LIVING ? T(ALIVE)
                         : row->result.state == WATCH_RETAINED_STORY
-                            ? "died"
-                            : "died, its story is no longer kept";
-    snprintf(out, size, "%s  |  %s  |  %s family", name, state, family);
+                            ? T(DIED)
+                            : T(DIED_ITS_STORY_IS_NO_LONGER_KEPT);
+    lang_write(out, size, X_X_X_FAMILY, name, state, family);
 }
 
 void fav_follow_label(const FavRow *row, char *out, size_t size)
 {
     char name[16];
     name_from_id(row->result.target_id, name, sizeof(name));
-    snprintf(out, size, "Follow %s", name);
+    lang_write(out, size, FOLLOW_X, name);
 }
 
 void fav_open_label(const FavRow *row, char *out, size_t size)
 {
     if (row->children > 0) {
-        snprintf(out, size, "Children (%d)", row->children);
+        lang_write(out, size, CHILDREN_N, row->children);
     } else {
-        snprintf(out, size, "Story");
+        utf8_copy(out, size, T(STORY_2));
     }
 }
 
@@ -125,17 +126,27 @@ static int button(Ui *ui, Canvas *c, int x, int y, int w, int key,
 static int section(Canvas *c, int x, int y, int w, const FavPanelDraw *d,
                    bool families, bool continued)
 {
-    char words[64];
-    snprintf(words, sizeof(words), "%s (%d)%s", families ? "Families" : "Animals",
-             families ? d->families : d->animals, continued ? ", continued" : "");
+    char words[96];
+    int count = families ? d->families : d->animals;
+    if (families) {
+        lang_write(words, sizeof(words), FAMILIES_N, count);
+    } else {
+        lang_write(words, sizeof(words), ANIMALS_N, count);
+    }
+    if (continued) {
+        char whole[128];
+        lang_write(whole, sizeof(whole), X_CONTINUED, words);
+        line(c, x, y, w, whole, PALETTE_TEXT_DIM);
+        return y + LINE;
+    }
     line(c, x, y, w, words, PALETTE_TEXT_DIM);
     return y + LINE;
 }
 
 static int empty_section(Canvas *c, int x, int y, int w, bool families)
 {
-    line(c, x, y, w, families ? "Families (0): press z on a card to add one"
-                              : "Animals (0): press t on a card to add one",
+    line(c, x, y, w, families ? T(FAMILIES_0_PRESS_Z_ON_A_CARD)
+                              : T(ANIMALS_0_PRESS_T_ON_A_CARD),
          PALETTE_TEXT_DIM);
     return y + LINE;
 }
@@ -143,34 +154,34 @@ static int empty_section(Canvas *c, int x, int y, int w, bool families)
 static void draw_row(Ui *ui, Canvas *c, int x, int y, int w, const FavRow *row,
                      int index, bool focused)
 {
-    char words[128], tip[UI_TIP_LEN];
+    char words[160], tip[UI_TIP_LEN];
     if (focused) {
         canvas_rect(c, x - 2, y - 1, w + 4, ROW - 2, px(PALETTE_BUTTON_FILL));
     }
     fav_row_text(row, words, sizeof(words));
-    char numbered[144];
+    char numbered[176];
     snprintf(numbered, sizeof(numbered), "%d  %s", index + 1, words);
     line(c, x, y, w, numbered, PALETTE_TEXT);
     int by = y + LINE, at = x;
     /* Follow takes up to half the row, Children or Story a quarter, Remove
      * the rest: in a narrow window the words are cut, never the buttons. */
     if (fav_row_can_follow(row)) {
-        char label[24]; /* "Follow " and a name of at most 15 letters */
+        char label[48]; /* "Follow " and a name of at most 15 letters */
         fav_follow_label(row, label, sizeof(label));
-        snprintf(tip, sizeof(tip), "%s (%d or Enter)", label, index + 1);
+        lang_write(tip, sizeof(tip), FOLLOW_KEY_OR_ENTER, label, index + 1);
         at += button(ui, c, at, by, w / 2, UI_KEY_FAV_FOLLOW_FIRST + index,
                      label, tip, focused) + PAD;
     }
     if (fav_row_can_open(row)) {
         fav_open_label(row, words, sizeof(words));
         at += button(ui, c, at, by, w / 4, UI_KEY_FAV_OPEN_FIRST + index, words,
-                     row->children > 0 ? "its living children" : "its life story",
+                     row->children > 0 ? T(ITS_LIVING_CHILDREN) : T(ITS_LIFE_STORY),
                      focused && !fav_row_can_follow(row)) + PAD;
     }
     int room = x + w - at;
     if (room > 2 * PAD) {
-        button(ui, c, at, by, room, UI_KEY_FAV_REMOVE_FIRST + index, "Remove",
-               "remove from favourites (Delete)", false);
+        button(ui, c, at, by, room, UI_KEY_FAV_REMOVE_FIRST + index, T(REMOVE),
+               T(REMOVE_FROM_FAVOURITES_DELETE), false);
     }
 }
 
@@ -183,25 +194,24 @@ void fav_panel_draw(Ui *ui, Canvas *c, int x, int y, int w, int h,
     ui_box(c, x, y, w, h, px(PALETTE_TEXT_BACKGROUND), px(PALETTE_BUTTON_EDGE));
     ui_add_hit(ui, x, y, w, h, UI_KEY_BLOCK);
     int left = x + 2 * PAD, width = w - 4 * PAD, top = y + PAD;
-    char words[128];
+    char words[160];
     if (d->total >= WATCH_FAVOURITE_MAX) {
-        snprintf(words, sizeof(words),
-                 "Favourites  |  %d of %d, full: remove one to add another",
-                 d->total, WATCH_FAVOURITE_MAX);
+        lang_write(words, sizeof(words), FAVOURITES_N_OF_N_FULL_REMOVE_ONE, d->total,
+                   WATCH_FAVOURITE_MAX);
     } else {
-        snprintf(words, sizeof(words), "Favourites  |  %d of %d", d->total,
-                 WATCH_FAVOURITE_MAX);
+        lang_write(words, sizeof(words), FAVOURITES_N_OF_N, d->total,
+                   WATCH_FAVOURITE_MAX);
     }
     /* The first line stops short of the x in the corner. */
     line(c, left, top, width - UI_BUTTON_H, words, PALETTE_TEXT);
-    ui_close_button_key(ui, c, x, y, w, UI_KEY_FAV_CLOSE, "close (i or Esc)");
+    ui_close_button_key(ui, c, x, y, w, UI_KEY_FAV_CLOSE, T(CLOSE_I_OR_ESC));
     int at = top + LINE + 2, bottom = y + h - FOOT - PAD;
     if (d->total == 0) {
-        line(c, left, at, width, "No favourites yet.", PALETTE_TEXT);
+        line(c, left, at, width, T(NO_FAVOURITES_YET), PALETTE_TEXT);
         line(c, left, at + LINE, width,
-             "Follow an animal, then press t (favourite animal)", PALETTE_TEXT_DIM);
+             T(FOLLOW_AN_ANIMAL_THEN_PRESS_T_FAVOURITE), PALETTE_TEXT_DIM);
         line(c, left, at + 2 * LINE, width,
-             "or z (its family), or use the buttons on its card.", PALETTE_TEXT_DIM);
+             T(OR_Z_ITS_FAMILY_OR_USE_THE), PALETTE_TEXT_DIM);
     } else {
         if (d->page == 0 && d->animals == 0 && at + LINE <= bottom) {
             at = empty_section(c, left, at, width, false);
@@ -227,19 +237,19 @@ void fav_panel_draw(Ui *ui, Canvas *c, int x, int y, int w, int h,
     int fx = left;
     if (d->pages > 1) {
         if (d->page > 0) {
-            fx += button(ui, c, fx, bottom, width / 5, UI_KEY_FAV_PREV, "Prev",
-                         "previous page (Left)", false) + PAD;
+            fx += button(ui, c, fx, bottom, width / 5, UI_KEY_FAV_PREV, T(PREV),
+                         T(PREVIOUS_PAGE_LEFT), false) + PAD;
         }
         if (d->page < d->pages - 1) {
-            fx += button(ui, c, fx, bottom, width / 5, UI_KEY_FAV_NEXT, "Next",
-                         "next page (Right)", false) + PAD;
+            fx += button(ui, c, fx, bottom, width / 5, UI_KEY_FAV_NEXT, T(NEXT),
+                         T(NEXT_PAGE_RIGHT), false) + PAD;
         }
-        snprintf(words, sizeof(words), "Page %d of %d", d->page + 1, d->pages);
+        lang_write(words, sizeof(words), PAGE_N_OF_N, d->page + 1, d->pages);
         line(c, fx, bottom + 2, width / 3, words, PALETTE_TEXT_DIM);
         fx += width / 3;
     }
     if (left + width - fx > 2 * PAD) {
-        button(ui, c, fx, bottom, left + width - fx, UI_KEY_FAV_CLOSE, "Close",
-               "close (i or Esc)", d->total == 0);
+        button(ui, c, fx, bottom, left + width - fx, UI_KEY_FAV_CLOSE, T(CLOSE),
+               T(CLOSE_I_OR_ESC), d->total == 0);
     }
 }

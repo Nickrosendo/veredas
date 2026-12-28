@@ -3,6 +3,7 @@
 #include "palette.h"
 #include "platform.h" /* KEY_ESCAPE: only the constant */
 #include "text.h"
+#include "lang.h"
 
 #define PAD 8
 #define GAP 6         /* between buttons side by side */
@@ -29,10 +30,10 @@ void ask_draw(Ui *u, Canvas *c, const AskBox *box)
     b[n++] = (UiButton){-1, box->go, box->go_tip, '\r',
                         false, false, false};
     if (box->can_save) {
-        b[n++] = (UiButton){-1, box->save, "save this world (s)", 's',
+        b[n++] = (UiButton){-1, box->save, T(SAVE_THIS_WORLD_S), 's',
                             false, false, false};
     }
-    b[n++] = (UiButton){-1, "keep watching (Esc)", "keep this world (Esc)",
+    b[n++] = (UiButton){-1, T(KEEP_WATCHING_ESC), T(KEEP_THIS_WORLD_ESC),
                         KEY_ESCAPE, false, false, false};
 
     int row_w = (n - 1) * GAP, widest = 0;

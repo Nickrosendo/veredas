@@ -20,7 +20,7 @@
 #include "watch.h"
 
 /* One line of the page as text: room for a wide window, and the '\0'. */
-#define LIFE_PAGE_LINE_BYTES 128
+#define LIFE_PAGE_LINE_BYTES 256
 /* How many partners the page's "young by partner" names; more are summed in
  * one line. */
 #define LIFE_PAGE_PARTNERS 4

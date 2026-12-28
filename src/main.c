@@ -9,7 +9,6 @@
 #include "options.h"
 #include "panel.h"
 #include "cells.h"
-#include "plural.h"
 #include "render.h"
 #include "rng.h"
 #include "save.h"
@@ -34,6 +33,13 @@
 #define ONCE_HEIGHT 40
 
 /* A seed for when none is given: the current time, mixed. */
+/* The form of a word for a count. The terminal's own words stay in English, so
+ * they do not go through lang.h. */
+static const char *word(int64_t n, const char *one, const char *many)
+{
+    return n == 1 ? one : many;
+}
+
 static uint64_t seed_from_clock(void)
 {
     struct timespec t;
@@ -212,13 +218,13 @@ static void print_summary(const Sim *sim)
     printf("creatures %d: %d %s plants, %d %s meat (%d top %s) | "
            "%d %s\n",
            st->creatures, st->by_level[BAND_PLANT],
-           plural(st->by_level[BAND_PLANT], "eats", "eat"), meat,
-           plural(meat, "eats", "eat"), st->by_level[BAND_TOP],
-           plural(st->by_level[BAND_TOP], "hunter", "hunters"), st->lineages,
-           plural(st->lineages, "family", "families"));
+           word(st->by_level[BAND_PLANT], "eats", "eat"), meat,
+           word(meat, "eats", "eat"), st->by_level[BAND_TOP],
+           word(st->by_level[BAND_TOP], "hunter", "hunters"), st->lineages,
+           word(st->lineages, "family", "families"));
     printf("plants on %s %s | carrion on %d %s | oldest %s\n",
-           plants, plural(st->planted, "cell", "cells"), st->carrion_cells,
-           plural(st->carrion_cells, "cell", "cells"), oldest);
+           plants, word(st->planted, "cell", "cells"), st->carrion_cells,
+           word(st->carrion_cells, "cell", "cells"), oldest);
     /* The one place an exact tick is shown, for comparing runs. */
     printf("debug: tick %s\n", tick);
     if (sim_is_over(sim)) {

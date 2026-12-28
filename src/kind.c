@@ -1,6 +1,7 @@
 #include "kind.h"
 
 #include "creature.h" /* creature_role, creature_kind */
+#include "lang.h"
 
 /* The drawing's gfx_mix (gfx/gfx_hash.h), repeated here because the core never
  * includes drawing headers. The two must stay equal: test_kind checks it. */
@@ -30,22 +31,73 @@ const int KIND_ROLE[SPECIES_COUNT] = {
     [SPECIES_OWL] = ROLE_AIR_WATCHER,
 };
 
-/* Words only, never read by a rule: the notices name a kind with these. */
-const char *const KIND_PLURAL[SPECIES_COUNT] = {
-    [SPECIES_WOLF] = "wolves",         [SPECIES_LION] = "lions",
-    [SPECIES_TIGER] = "tigers",        [SPECIES_OTTER] = "otters",
-    [SPECIES_BEAVER] = "beavers",      [SPECIES_HIPPO] = "hippos",
-    [SPECIES_ELEPHANT] = "elephants",  [SPECIES_RHINO] = "rhinos",
-    [SPECIES_ARMADILLO] = "armadillos", [SPECIES_HARE] = "hares",
-    [SPECIES_GAZELLE] = "gazelles",    [SPECIES_FOX] = "foxes",
-    [SPECIES_FENNEC] = "fennecs",      [SPECIES_LEMUR] = "lemurs",
-    [SPECIES_DEER] = "deer",           [SPECIES_ZEBRA] = "zebras",
-    [SPECIES_GOAT] = "goats",          [SPECIES_SHARK] = "sharks",
-    [SPECIES_DOLPHIN] = "dolphins",    [SPECIES_SEA_TURTLE] = "sea turtles",
-    [SPECIES_MANATEE] = "manatees",    [SPECIES_EAGLE] = "eagles",
-    [SPECIES_VULTURE] = "vultures",    [SPECIES_PARROT] = "parrots",
-    [SPECIES_OWL] = "owls",
+/* Words only, never read by a rule: an animal's name (T_ values, lang.h), and
+ * the notices' first of a kind. */
+static const int KIND_NAME[SPECIES_COUNT] = {
+    [SPECIES_WOLF] = T_WOLF,
+    [SPECIES_LION] = T_LION,
+    [SPECIES_TIGER] = T_TIGER,
+    [SPECIES_OTTER] = T_OTTER,
+    [SPECIES_BEAVER] = T_BEAVER,
+    [SPECIES_HIPPO] = T_HIPPO,
+    [SPECIES_ELEPHANT] = T_ELEPHANT,
+    [SPECIES_RHINO] = T_RHINO,
+    [SPECIES_ARMADILLO] = T_ARMADILLO,
+    [SPECIES_HARE] = T_HARE,
+    [SPECIES_GAZELLE] = T_GAZELLE,
+    [SPECIES_FOX] = T_FOX,
+    [SPECIES_FENNEC] = T_FENNEC,
+    [SPECIES_LEMUR] = T_LEMUR,
+    [SPECIES_DEER] = T_DEER,
+    [SPECIES_ZEBRA] = T_ZEBRA,
+    [SPECIES_GOAT] = T_GOAT,
+    [SPECIES_SHARK] = T_SHARK,
+    [SPECIES_DOLPHIN] = T_DOLPHIN,
+    [SPECIES_SEA_TURTLE] = T_SEA_TURTLE,
+    [SPECIES_MANATEE] = T_MANATEE,
+    [SPECIES_EAGLE] = T_EAGLE,
+    [SPECIES_VULTURE] = T_VULTURE,
+    [SPECIES_PARROT] = T_PARROT,
+    [SPECIES_OWL] = T_OWL,
 };
+
+static const int KIND_FIRST[SPECIES_COUNT] = {
+    [SPECIES_WOLF] = T_THE_FIRST_WOLVES,
+    [SPECIES_LION] = T_THE_FIRST_LIONS,
+    [SPECIES_TIGER] = T_THE_FIRST_TIGERS,
+    [SPECIES_OTTER] = T_THE_FIRST_OTTERS,
+    [SPECIES_BEAVER] = T_THE_FIRST_BEAVERS,
+    [SPECIES_HIPPO] = T_THE_FIRST_HIPPOS,
+    [SPECIES_ELEPHANT] = T_THE_FIRST_ELEPHANTS,
+    [SPECIES_RHINO] = T_THE_FIRST_RHINOS,
+    [SPECIES_ARMADILLO] = T_THE_FIRST_ARMADILLOS,
+    [SPECIES_HARE] = T_THE_FIRST_HARES,
+    [SPECIES_GAZELLE] = T_THE_FIRST_GAZELLES,
+    [SPECIES_FOX] = T_THE_FIRST_FOXES,
+    [SPECIES_FENNEC] = T_THE_FIRST_FENNECS,
+    [SPECIES_LEMUR] = T_THE_FIRST_LEMURS,
+    [SPECIES_DEER] = T_THE_FIRST_DEER,
+    [SPECIES_ZEBRA] = T_THE_FIRST_ZEBRAS,
+    [SPECIES_GOAT] = T_THE_FIRST_GOATS,
+    [SPECIES_SHARK] = T_THE_FIRST_SHARKS,
+    [SPECIES_DOLPHIN] = T_THE_FIRST_DOLPHINS,
+    [SPECIES_SEA_TURTLE] = T_THE_FIRST_SEA_TURTLES,
+    [SPECIES_MANATEE] = T_THE_FIRST_MANATEES,
+    [SPECIES_EAGLE] = T_THE_FIRST_EAGLES,
+    [SPECIES_VULTURE] = T_THE_FIRST_VULTURES,
+    [SPECIES_PARROT] = T_THE_FIRST_PARROTS,
+    [SPECIES_OWL] = T_THE_FIRST_OWLS,
+};
+
+const char *kind_name(int kind)
+{
+    return kind >= 0 && kind < SPECIES_COUNT ? lang_text(KIND_NAME[kind]) : "?";
+}
+
+const char *kind_first(int kind)
+{
+    return kind >= 0 && kind < SPECIES_COUNT ? lang_text(KIND_FIRST[kind]) : "?";
+}
 
 BodyTraits species_traits(const Genome *g)
 {

@@ -50,8 +50,13 @@ static void test_widths(void)
     CHECK(text_width("i") < text_width("W"));
     CHECK(text_width("ab") == text_width("a") + 1 + text_width("b"));
     CHECK(text_width(" ") > 0);
-    /* a byte outside ASCII counts as '?' */
-    CHECK(text_width("\xC3") == text_width("?"));
+    /* An accented letter is one letter, though two bytes; one the font has
+     * not got, and a byte that is no letter, count as '?'; a last letter cut
+     * short is not there at all. */
+    CHECK(text_width("\xC3\xA9") == text_width("e"));
+    CHECK(text_width("\xD0\x96") == text_width("?"));
+    CHECK(text_width("\xFF") == text_width("?"));
+    CHECK(text_width("a\xC3") == text_width("a"));
 }
 
 static void test_draw_stays_in_its_box(void)

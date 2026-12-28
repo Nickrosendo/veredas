@@ -56,12 +56,12 @@ typedef struct {
     int real_speed;
     int weather_kind;         /* a WEATHER_ value; WEATHER_NONE for no box */
     float weather_left;       /* 1 at the event's start, 0 at its end */
-    char weather_label[48];   /* "drought, ends in summer" */
+    char weather_label[80];   /* "drought, ends in summer" */
     char following[24];       /* the followed animal's name, "" when nobody */
     bool by_camera;           /* the camera picked it, not the player */
-    char level[24];           /* the level shown, "" on the surface (levels.h) */
+    char level[32];           /* the level shown, "" on the surface (levels.h) */
     char fps[24];             /* the frames-a-second counter (--fps), "" when off */
-    char notice[256];         /* the message of the moment, "" for none */
+    char notice[400];         /* the message of the moment, "" for none */
 } TopState;
 
 /* Who is on screen and whose choice that is: "following X" for the player's,

@@ -103,7 +103,7 @@ enum { UI_KEY_SOUND = 'p', UI_KEY_MUTE = 'b' };
 enum { UI_KEY_FAVOURITES = 'i', UI_KEY_STAR_ANIMAL = 't', UI_KEY_STAR_FAMILY = 'z' };
 
 #define UI_MAX_HITS 160
-#define UI_TIP_LEN 48
+#define UI_TIP_LEN 128 /* bytes: an accented letter takes two */
 #define UI_BAR_H 24     /* a bar of buttons, the top line too */
 #define UI_BUTTON_H 20  /* a button inside a bar: 2 pixels of air above and below */
 #define UI_TIP_DELAY_MS 500

@@ -60,7 +60,7 @@ static int make_family(Sim *s, int size)
 static bool newest_has(const Notices *n, const char *text)
 {
     const Notice *x = notices_newest(n);
-    return x != NULL && strstr(x->text, text) != NULL;
+    return x != NULL && strstr(notice_text(x), text) != NULL;
 }
 
 /* What is already in the world at the first check is not news. */

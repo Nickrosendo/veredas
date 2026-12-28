@@ -71,6 +71,9 @@ typedef struct {
     /* --frame-log: a file the window writes each frame's times to, one line
      * a frame (frame_log.h), for finding stutter. Points into argv. */
     const char *frame_log_path;
+    /* --language: the window's words in this language ("pt-BR"), for this
+     * run only. Checked by the window program. Points into argv. */
+    const char *language;
     /* --keys: keys pressed one a frame during the last frames of --frames, so
      * a test or a screenshot can open the L page. Points into argv. */
     const char *keys;

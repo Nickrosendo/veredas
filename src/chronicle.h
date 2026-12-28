@@ -129,6 +129,10 @@ void chronicle_line(const LifeEvent *e, const LifeTally *t, int ticks_per_year,
 void chronicle_short_line(const LifeEvent *e, int ticks_per_year, char *out,
                           size_t len);
 
+/* How an animal died, from its LIFE_DIED event, to go under its name: "was
+ * killed by Doru", "died of hunger". */
+void chronicle_death(const LifeEvent *e, char *out, size_t len);
+
 /* The event as a caption while its creature is followed, a sentence with its
  * name and no date: "Varo killed Doru", "Varo has a young one, Kel". Facts
  * only, as for chronicle_line. Writes "" (and returns false) for an event
