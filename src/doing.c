@@ -2,14 +2,14 @@
 
 #include <stdbool.h>
 #include <stdio.h> /* snprintf */
-#include <string.h> /* strchr */
 
 #include "brain.h"     /* ACT_ */
 #include "chronicle.h" /* name_from_id */
 #include "grudge.h"
 #include "fight.h"     /* territory_warned, territory_warner */
 #include "intent.h"
-#include "plural.h"
+#include "lang.h"
+#include "utf8.h"
 #include "years.h"     /* years_season */
 
 /* Light below this is dark (years.h: a third of every day). The pool's light
@@ -30,23 +30,32 @@ static bool food_beside(const World *w, const Creature *c)
     return false;
 }
 
-/* What an attack is aimed at: "hunting Ralulus" for a meat-eater, "fighting
- * Ralulus" for anyone else, or the plain word when nobody stands ahead. */
-static void attack_text(const Sim *s, const Creature *c, char *out, size_t size)
+/* "hunting Ralulus" for a meat-eater, "fighting Ralulus" for anyone else. */
+static void fighting_text(const Creature *c, uint32_t whom, char *out, size_t size)
+{
+    char name[16];
+    name_from_id(whom, name, sizeof(name));
+    if (creature_is_hunter(c)) {
+        lang_write(out, size, HUNTING_X, name);
+    } else {
+        lang_write(out, size, FIGHTING_X, name);
+    }
+}
+
+/* What an attack is aimed at, written into out, or false when nobody stands
+ * ahead. */
+static bool attack_text(const Sim *s, const Creature *c, char *out, size_t size)
 {
     /* The slot is c's place in the pool's array. Subtracting two pointers into
      * the same array counts the elements between them (not the bytes): a
      * ptrdiff_t, a signed whole number, here 0 or more. */
     int idx = (int)(c - s->pool.items);
     int target = creature_attack_target(&s->world, &s->pool, idx, &s->set);
-    const char *verb = creature_is_hunter(c) ? "hunting" : "fighting";
     if (target < 0) {
-        snprintf(out, size, "%s", verb);
-        return;
+        return false;
     }
-    char name[16];
-    name_from_id(s->pool.items[target].id, name, sizeof(name));
-    snprintf(out, size, "%s %s", verb, name);
+    fighting_text(c, s->pool.items[target].id, out, size);
+    return true;
 }
 
 /* Resting: why, as far as its state tells. "Not hungry" is energy above half
@@ -55,9 +64,9 @@ static const char *rest_text(const Sim *s, const Creature *c)
 {
     bool fed = c->energy > 0.5f * creature_mate_needs(c, &s->set);
     if (fed && food_beside(&s->world, c)) {
-        return "resting beside food: not hungry";
+        return T(RESTING_BESIDE_FOOD_NOT_HUNGRY);
     }
-    return fed ? "resting: not hungry" : "resting";
+    return fed ? T(RESTING_NOT_HUNGRY) : T(RESTING);
 }
 
 /* The slot of the living creature with this id within 3 cells of c, on the
@@ -111,17 +120,17 @@ static const char *eating_text(const Sim *s, const Creature *c,
     }
     switch (food) {
     case INTENT_FOOD_LEAVES:
-        return "grazing";
+        return T(GRAZING);
     case INTENT_FOOD_FRUIT:
-        return "eating fruit";
+        return T(EATING_FRUIT);
     case INTENT_FOOD_PLANKTON:
-        return "grazing on plankton";
+        return T(GRAZING_ON_PLANKTON);
     case INTENT_FOOD_CARRION:
-        return "feeding on a carcass";
+        return T(FEEDING_ON_A_CARCASS);
     case INTENT_FOOD_FISH:
-        return "catching fish";
+        return T(CATCHING_FISH);
     default:
-        return "eating";
+        return T(EATING);
     }
 }
 
@@ -130,23 +139,17 @@ static const char *eating_text(const Sim *s, const Creature *c,
 static void fight_text(const Sim *s, const Creature *c, const IntentStep *st,
                        int n, char *out, size_t size)
 {
-    if (c->current.kind == ACT_ATTACK) {
-        attack_text(s, c, out, size);
-        if (strchr(out, ' ') != NULL) {
-            return; /* it has a name */
-        }
+    if (c->current.kind == ACT_ATTACK && attack_text(s, c, out, size)) {
+        return;
     }
-    const char *verb = creature_is_hunter(c) ? "hunting" : "fighting";
     for (int i = 0; i < n; i++) {
         int t = nearby_id(s, c, st[i].target);
         if (t >= 0) {
-            char name[16];
-            name_from_id(s->pool.items[t].id, name, sizeof(name));
-            snprintf(out, size, "%s %s", verb, name);
+            fighting_text(c, s->pool.items[t].id, out, size);
             return;
         }
     }
-    snprintf(out, size, "%s", verb);
+    utf8_copy(out, size, creature_is_hunter(c) ? T(HUNTING) : T(FIGHTING));
 }
 
 /* Struck lately by someone, not striking back: running when it moved in the
@@ -161,12 +164,15 @@ static void hit_text(const Sim *s, const Creature *c, const IntentStep *st,
         if (by >= 0) {
             char name[16];
             name_from_id(s->pool.items[by].id, name, sizeof(name));
-            snprintf(out, size, "%s %s", ran ? "running from" : "attacked by",
-                     name);
+            if (ran) {
+                lang_write(out, size, RUNNING_FROM_X, name);
+            } else {
+                lang_write(out, size, ATTACKED_BY_X, name);
+            }
             return;
         }
     }
-    snprintf(out, size, "%s", ran ? "running away" : "licking its wounds");
+    utf8_copy(out, size, ran ? T(RUNNING_AWAY) : T(LICKING_ITS_WOUNDS));
 }
 
 /* The territorial drive's warning, from either side (rules 14): "warning off
@@ -179,13 +185,13 @@ static bool warning_text(const Sim *s, int idx, char *out, size_t size)
     int warned = territory_warned(&s->pool, idx, &s->set);
     if (warned >= 0) {
         name_from_id(s->pool.items[warned].id, name, sizeof(name));
-        snprintf(out, size, "warning off %s", name);
+        lang_write(out, size, WARNING_OFF_X, name);
         return true;
     }
     int by = territory_warner(&s->world, &s->pool, idx, &s->set);
     if (by >= 0) {
         name_from_id(s->pool.items[by].id, name, sizeof(name));
-        snprintf(out, size, "warned off by %s", name);
+        lang_write(out, size, WARNED_OFF_BY_X, name);
         return true;
     }
     return false;
@@ -210,19 +216,19 @@ static bool engaged_text(const Sim *s, const Creature *c, int idx, char *out,
     int held = fight_grip_at(&s->pool, o, idx);
     int holds = fight_grip_at(&s->pool, idx, o);
     if (held == GRIP_TALONS) {
-        snprintf(out, size, "in the talons of %s", name);
+        lang_write(out, size, IN_THE_TALONS_OF_X, name);
     } else if (held == GRIP_JAWS) {
-        snprintf(out, size, "in the jaws of %s", name);
+        lang_write(out, size, IN_THE_JAWS_OF_X, name);
     } else if (holds == GRIP_TALONS) {
-        snprintf(out, size, "gripping %s", name);
+        lang_write(out, size, GRIPPING_X, name);
     } else if (holds == GRIP_JAWS) {
-        snprintf(out, size, "holding %s in its jaws", name);
+        lang_write(out, size, HOLDING_X_IN_ITS_JAWS, name);
     } else if (c->current.kind == ACT_MOVE) {
-        snprintf(out, size, "breaking away from %s", name);
+        lang_write(out, size, BREAKING_AWAY_FROM_X, name);
     } else if (c->braced) {
-        snprintf(out, size, "holding off %s", name);
+        lang_write(out, size, HOLDING_OFF_X, name);
     } else if (c->wind < WORN_OUT_WIND) {
-        snprintf(out, size, "worn out, fighting %s", name);
+        lang_write(out, size, WORN_OUT_FIGHTING_X, name);
     } else {
         return false;
     }
@@ -251,7 +257,7 @@ void doing_text(const Sim *s, const Creature *c, char *out, size_t size)
         goal = (int)intent_classify(s, c, st, n);
     }
     if (goal != GOAL_SLEEP && c->driven == DRIVEN_NOW) {
-        snprintf(out, size, "driven off by a herd");
+        utf8_copy(out, size, T(DRIVEN_OFF_BY_A_HERD));
         return;
     }
     if (goal != GOAL_SLEEP && engaged_text(s, c, idx, out, size)) {
@@ -261,15 +267,15 @@ void doing_text(const Sim *s, const Creature *c, char *out, size_t size)
         warning_text(s, idx, out, size)) {
         return;
     }
-    const char *text = "resting";
+    const char *text = T(RESTING);
     switch (goal) {
     case GOAL_SLEEP:
         if (c->hibernating) {
-            text = "hibernating";
+            text = T(HIBERNATING);
         } else if (s->pool.light < DARK_BELOW) {
-            text = "asleep for the night";
+            text = T(ASLEEP_FOR_THE_NIGHT);
         } else {
-            text = "napping";
+            text = T(NAPPING);
         }
         break;
     case GOAL_FIGHT:
@@ -279,7 +285,7 @@ void doing_text(const Sim *s, const Creature *c, char *out, size_t size)
         hit_text(s, c, st, n, out, size);
         return;
     case GOAL_FLEE:
-        text = "fleeing an attack";
+        text = T(FLEEING_AN_ATTACK);
         break;
     case GOAL_EAT:
         text = eating_text(s, c, st, n);
@@ -291,31 +297,34 @@ void doing_text(const Sim *s, const Creature *c, char *out, size_t size)
             if (with >= 0) {
                 char name[16];
                 name_from_id(s->pool.items[with].id, name, sizeof(name));
-                snprintf(out, size, "courting %s", name);
+                lang_write(out, size, COURTING_X, name);
                 return;
             }
         }
-        text = "looking for a mate";
+        text = T(LOOKING_FOR_A_MATE);
         break;
     case GOAL_TO_FOOD:
         /* Held (goal.h), it is the place it remembers; read from its steps,
          * only that it is closing on it. */
-        text = c->aim.kind == AIM_FOOD ? "going to the meal place it remembers"
-                                       : "walking to food";
+        text = c->aim.kind == AIM_FOOD ? T(GOING_TO_THE_MEAL_PLACE_IT_REMEMBERS)
+                                       : T(WALKING_TO_FOOD);
         break;
     case GOAL_TO_HOME:
         text = c->aim.to.x == c->home_x && c->aim.to.y == c->home_y
-                   ? "heading home to sleep"
-                   : "going to sleep with its herd";
+                   ? T(HEADING_HOME_TO_SLEEP)
+                   : T(GOING_TO_SLEEP_WITH_ITS_HERD);
         break;
     case GOAL_TO_HERD:
-        text = "going to its herd";
+        text = T(GOING_TO_ITS_HERD);
         break;
     case GOAL_TO_SEASON:
-        /* The season's name is a constant string (years.h); %s copies it. */
-        snprintf(out, size, c->aim.paused ? "grazing on its way to its %s grounds"
-                                          : "heading to its %s grounds",
-                 years_season(s->tick, s->set.ticks_per_year));
+        if (c->aim.paused) {
+            lang_write(out, size, GRAZING_ON_ITS_WAY_TO_ITS_X,
+                       years_season(s->tick, s->set.ticks_per_year));
+        } else {
+            lang_write(out, size, HEADING_TO_ITS_X_GROUNDS,
+                       years_season(s->tick, s->set.ticks_per_year));
+        }
         return;
     case GOAL_TO_QUARRY: {
         /* Its quarry by name, while its slot still holds it (the id tells). */
@@ -325,37 +334,40 @@ void doing_text(const Sim *s, const Creature *c, char *out, size_t size)
             char name[16];
             name_from_id(s->pool.items[q].id, name, sizeof(name));
             if (c->aim.grudge == CHARGE_HERD) {
-                snprintf(out, size, "its herd drives off %s", name);
+                lang_write(out, size, ITS_HERD_DRIVES_OFF_X, name);
                 return;
             }
-            snprintf(out, size, c->aim.shared ? "hunting %s with its family" : "hunting %s",
-                     name);
+            if (c->aim.shared) {
+                lang_write(out, size, HUNTING_X_WITH_ITS_FAMILY, name);
+            } else {
+                lang_write(out, size, HUNTING_X, name);
+            }
             return;
         }
-        text = "hunting";
+        text = T(HUNTING);
         break;
     }
     case GOAL_SEARCH:
-        text = "searching for food";
+        text = T(SEARCHING_FOR_FOOD);
         break;
     case GOAL_TRAVEL:
-        text = "travelling";
+        text = T(TRAVELLING);
         break;
     case GOAL_WANDER:
         /* One step cannot tell wandering about one place from travelling
          * far: that takes the history a load or a new world has not got yet
          * (the restore the watch study, 2026-12-19). Said plainly until the
          * first tick gives it some. */
-        text = alone ? "on the move" : "wandering";
+        text = alone ? T(ON_THE_MOVE) : T(WANDERING);
         break;
     case GOAL_LOOK:
-        text = "looking around";
+        text = T(LOOKING_AROUND);
         break;
     default:
         text = rest_text(s, c);
         break;
     }
-    snprintf(out, size, "%s", text);
+    utf8_copy(out, size, text);
 }
 
 bool doing_grudge_text(const Sim *s, const Creature *c, char *out, size_t size)
@@ -367,8 +379,11 @@ bool doing_grudge_text(const Sim *s, const Creature *c, char *out, size_t size)
     }
     char name[16];
     name_from_id(k->id, name, sizeof(name));
-    snprintf(out, size, "remembers %s, its %s's killer", name,
-             c->grudge.held == GRUDGE_FATHER ? "father" : "mother");
+    if (c->grudge.held == GRUDGE_FATHER) {
+        lang_write(out, size, REMEMBERS_X_ITS_FATHERS_KILLER, name);
+    } else {
+        lang_write(out, size, REMEMBERS_X_ITS_MOTHERS_KILLER, name);
+    }
     return true;
 }
 
@@ -394,9 +409,8 @@ void doing_remember_text(int young, uint32_t killer, char *out, size_t size)
     char name[16];
     name_from_id(killer, name, sizeof(name));
     if (young == 1) { /* no number for one: "Its young one", not "Its 1 young" */
-        snprintf(out, size, "Its young one will remember %s", name);
+        lang_write(out, size, ITS_YOUNG_ONE_WILL_REMEMBER_X, name);
     } else {
-        snprintf(out, size, "Its %d %s will remember %s", young,
-                 plural(young, "young", "young"), name);
+        lang_write(out, size, ITS_N_YOUNG_WILL_REMEMBER_X, young, name);
     }
 }

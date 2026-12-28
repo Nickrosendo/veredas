@@ -1,5 +1,5 @@
 #include "chronicle.h"
-#include "plural.h"
+#include "lang.h"
 #include "tactics.h" /* tactics_words */
 
 #include <stdio.h>  /* snprintf */
@@ -7,13 +7,8 @@
 
 #include "climate.h"
 #include "grudge.h" /* GRUDGE_FATHER */
+#include "utf8.h"
 #include "years.h"
-
-/* Which parent a grudge is for (a GRUDGE_ value). */
-static const char *parent_word(int held)
-{
-    return held == GRUDGE_FATHER ? "father" : "mother";
-}
 
 bool chronicle_init(Chronicle *c)
 {
@@ -285,25 +280,25 @@ void name_from_id(uint32_t id, char *out, size_t len)
 const char *chronicle_title(const LifeTally *t)
 {
     if (t->flags & TALLY_GIANT) {
-        return "the Giant";
+        return T(THE_GIANT);
     }
     if (t->hunter_kills >= 3) {
-        return "Breaker of Hunters";
+        return T(BREAKER_OF_HUNTERS);
     }
     if (t->kills >= 10) {
-        return "the Slayer";
+        return T(THE_SLAYER);
     }
     if (t->fights >= 10) {
-        return "the Scarred";
+        return T(THE_SCARRED);
     }
     if (t->children >= 30) {
-        return "Parent of Many";
+        return T(PARENT_OF_MANY);
     }
     if (t->moves >= 3) {
-        return "the Wanderer";
+        return T(THE_WANDERER);
     }
     if (t->flags & TALLY_WAS_OLDEST) {
-        return "the Elder";
+        return T(THE_ELDER);
     }
     return "";
 }
@@ -312,17 +307,17 @@ static const char *region_words(int region)
 {
     switch (region) {
     case REGION_COLD:
-        return "the cold lands";
+        return T(THE_COLD_LANDS);
     case REGION_HOT_DRY:
-        return "the hot dry lands";
+        return T(THE_HOT_DRY_LANDS);
     case REGION_TEMPERATE:
-        return "the mild lands";
+        return T(THE_MILD_LANDS);
     case REGION_WET:
-        return "the wet lands";
+        return T(THE_WET_LANDS);
     case REGION_SHALLOW:
-        return "the shallows";
+        return T(THE_SHALLOWS);
     default:
-        return "unknown ground";
+        return T(UNKNOWN_GROUND);
     }
 }
 
@@ -330,28 +325,32 @@ static const char *death_words(int cause)
 {
     switch (cause) {
     case DEATH_WOUNDS:
-        return "died of wounds";
+        return T(DIED_OF_WOUNDS);
     case DEATH_HUNGER:
-        return "died of hunger";
+        return T(DIED_OF_HUNGER);
     case DEATH_AGE:
-        return "reached the age limit and died";
+        return T(REACHED_THE_AGE_LIMIT_AND_DIED);
     default:
-        return "died";
+        return T(DIED);
     }
 }
 
-/* How long a sleep of this many ticks was, in years: "0.3 y", or the text
- * too_short for one shorter than years_format can show, which would read "0 y". */
+/* How long a sleep of this many ticks was, in years: "0.3 y", or "under
+ * 0.1 y" for one shorter than years_format can show, which would read "0 y". */
 static void sleep_length(char *out, size_t len, int32_t ticks, int ticks_per_year,
-                         const char *too_short)
+                         bool brief)
 {
     /* The product in 64 bits: an int times 10 could pass what an int holds. */
     if ((int64_t)ticks * 10 < ticks_per_year) {
-        snprintf(out, len, "%s", too_short);
+        utf8_copy(out, len, brief ? T(UNDER_0_1_Y_BRIEF) : T(UNDER_0_1_Y));
         return;
     }
     /* The value is a tick count from a uint16_t, so never negative here. */
-    years_format(out, len, (uint64_t)ticks, ticks_per_year);
+    if (brief) {
+        years_format_brief(out, len, (uint64_t)ticks, ticks_per_year);
+    } else {
+        years_format(out, len, (uint64_t)ticks, ticks_per_year);
+    }
 }
 
 /* Writes the text of the event without its date. */
@@ -359,80 +358,79 @@ static void event_words(const LifeEvent *e, const LifeTally *t,
                         int ticks_per_year, char *out, size_t len)
 {
     /* Names are short: three syllables of at most 2 + 2 letters, a coda of 2. */
-    char other[16], second[16];
+    char other[16], second[32];
     name_from_id(e->other_id, other, sizeof(other));
     switch (e->kind) {
     case LIFE_BORN:
         if (e->value == 0) {
-            snprintf(out, len, "came into the world, a founder");
+            utf8_copy(out, len, T(CAME_INTO_THE_WORLD_A_FOUNDER));
         } else {
             name_from_id(t->parents[0], other, sizeof(other));
             name_from_id(t->parents[1], second, sizeof(second));
-            snprintf(out, len, "born to %s and %s", other, second);
+            lang_write(out, len, BORN_TO_X_AND_X, other, second);
         }
         break;
     case LIFE_CHILD:
-        snprintf(out, len, "had a child, %s", other);
+        lang_write(out, len, HAD_A_CHILD_X, other);
         break;
     case LIFE_ATTACKED:
-        snprintf(out, len, "attacked by %s", other);
+        lang_write(out, len, ATTACKED_BY_X, other);
         break;
     case LIFE_SURVIVED:
-        snprintf(out, len, "survived a fight with %s", other);
+        lang_write(out, len, SURVIVED_A_FIGHT_WITH_X, other);
         break;
     case LIFE_WOUNDED:
-        snprintf(out, len, "badly wounded by %s, %d %% of health left", other,
-                 (int)e->value);
+        lang_write(out, len, BADLY_WOUNDED_BY_X_N_OF_HEALTH, other, (int)e->value);
         break;
     case LIFE_KILL:
-        snprintf(out, len, "killed %s, kill %d", other, (int)e->value);
+        lang_write(out, len, KILLED_X_KILL_N, other, (int)e->value);
         break;
     case LIFE_KILL_HUNTER:
-        snprintf(out, len, "killed the hunter %s, kill %d", other, (int)e->value);
+        lang_write(out, len, KILLED_THE_HUNTER_X_KILL_N, other, (int)e->value);
         break;
     case LIFE_KIN_LOST:
-        snprintf(out, len, "a relative, %s, died nearby", other);
+        lang_write(out, len, A_RELATIVE_X_DIED_NEARBY, other);
         break;
     case LIFE_SCATTERED:
-        snprintf(out, len, "scattered with %d %s from an attack by %s",
-                 (int)e->value - 1, plural(e->value - 1, "other", "others"), other);
+        lang_write(out, len, SCATTERED_WITH_N_OTHER_FROM_AN_ATTACK, (int)e->value - 1,
+                   other);
         break;
     case LIFE_AVENGED:
-        snprintf(out, len, "avenged its %s: %s is dead", parent_word(e->value), other);
+        if (e->value == GRUDGE_FATHER) {
+            lang_write(out, len, AVENGED_ITS_FATHER_X_IS_DEAD, other);
+        } else {
+            lang_write(out, len, AVENGED_ITS_MOTHER_X_IS_DEAD, other);
+        }
         break;
     case LIFE_MOVED:
-        snprintf(out, len, "moved into %s", region_words(e->value));
+        lang_write(out, len, MOVED_INTO_X, region_words(e->value));
         break;
     case LIFE_LARGEST:
-        snprintf(out, len, "became the largest alive, size %d.%d",
-                 (int)e->value / 10, (int)e->value % 10);
+        lang_write(out, len, BECAME_THE_LARGEST_ALIVE_SIZE_N, (double)e->value / 10.0);
         break;
     case LIFE_OLDEST:
-        snprintf(out, len, "became the oldest alive");
+        utf8_copy(out, len, T(BECAME_THE_OLDEST_ALIVE));
         break;
     case LIFE_GIANT:
-        snprintf(out, len, "grew to giant size, %d.%d", (int)e->value / 10,
-                 (int)e->value % 10);
+        lang_write(out, len, GREW_TO_GIANT_SIZE_N, (double)e->value / 10.0);
         break;
     case LIFE_SLEPT:
-        sleep_length(second, sizeof(second), e->value, ticks_per_year,
-                     "under 0.1 y");
-        snprintf(out, len, "slept %s, woke in %s", second,
-                 years_season(e->tick, ticks_per_year));
+        sleep_length(second, sizeof(second), e->value, ticks_per_year, false);
+        lang_write(out, len, SLEPT_X_WOKE_X, second,
+                   years_in_season(e->tick, ticks_per_year));
         break;
     case LIFE_TACTIC:
         tactics_words(e->value, out, len);
         break;
     case LIFE_DIED:
         if (e->value == DEATH_WOUNDS) {
-            snprintf(out, len, "%s, last struck by %s", death_words(e->value),
-                     other);
+            lang_write(out, len, DIED_OF_WOUNDS_LAST_STRUCK_BY_X, other);
         } else {
-            snprintf(out, len, "%s", death_words(e->value));
+            utf8_copy(out, len, death_words(e->value));
         }
         break;
     default:
-        snprintf(out, len, "something unrecorded");
+        utf8_copy(out, len, T(SOMETHING_UNRECORDED));
         break;
     }
 }
@@ -443,10 +441,9 @@ void chronicle_line(const LifeEvent *e, const LifeTally *t, int ticks_per_year,
     if (len == 0) {
         return;
     }
-    char words[96];
+    char words[200];
     event_words(e, t, ticks_per_year, words, sizeof(words));
-    snprintf(out, len, "year %d: %s", years_whole(e->tick, ticks_per_year),
-             words);
+    lang_write(out, len, YEAR_N_X, years_whole(e->tick, ticks_per_year), words);
 }
 
 /* A region in one short word or two, for the panel's log. */
@@ -454,15 +451,15 @@ static const char *region_short(int region)
 {
     switch (region) {
     case REGION_COLD:
-        return "cold";
+        return T(COLD);
     case REGION_HOT_DRY:
-        return "hot dry";
+        return T(HOT_DRY);
     case REGION_TEMPERATE:
-        return "mild";
+        return T(MILD);
     case REGION_WET:
-        return "wet";
+        return T(WET);
     case REGION_SHALLOW:
-        return "shallows";
+        return T(SHALLOWS);
     default:
         return "?";
     }
@@ -472,13 +469,13 @@ static const char *death_short(int cause)
 {
     switch (cause) {
     case DEATH_WOUNDS:
-        return "wounds";
+        return T(DIED_WOUNDS);
     case DEATH_HUNGER:
-        return "hunger";
+        return T(DIED_HUNGER);
     case DEATH_AGE:
-        return "age";
+        return T(DIED_AGE);
     default:
-        return "?";
+        return T(DIED);
     }
 }
 
@@ -490,73 +487,85 @@ void chronicle_short_line(const LifeEvent *e, int ticks_per_year, char *out,
     }
     char other[16];
     name_from_id(e->other_id, other, sizeof(other));
-    char words[48];
+    char words[96];
     switch (e->kind) {
     case LIFE_BORN:
-        snprintf(words, sizeof(words), e->value == 0 ? "founded" : "born");
+        utf8_copy(words, sizeof(words), e->value == 0 ? T(FOUNDED) : T(BORN));
         break;
     case LIFE_CHILD:
-        snprintf(words, sizeof(words), "child %s", other);
+        lang_write(words, sizeof(words), CHILD_X, other);
         break;
     case LIFE_ATTACKED:
-        snprintf(words, sizeof(words), "hit by %s", other);
+        lang_write(words, sizeof(words), HIT_BY_X, other);
         break;
     case LIFE_SURVIVED:
-        snprintf(words, sizeof(words), "survived %s", other);
+        lang_write(words, sizeof(words), SURVIVED_X, other);
         break;
     case LIFE_WOUNDED:
-        snprintf(words, sizeof(words), "wounded, %d%%", (int)e->value);
+        lang_write(words, sizeof(words), WOUNDED_N, (int)e->value);
         break;
     case LIFE_KILL:
-        snprintf(words, sizeof(words), "killed %s", other);
+        lang_write(words, sizeof(words), KILLED_X, other);
         break;
     case LIFE_KILL_HUNTER:
         /* The * marks a hunter, explained in the README: "killed hunter X"
          * would leave no room for the name. */
-        snprintf(words, sizeof(words), "killed %s*", other);
+        lang_write(words, sizeof(words), KILLED_A_HUNTER_X, other);
         break;
     case LIFE_KIN_LOST:
-        snprintf(words, sizeof(words), "kin %s died", other);
+        lang_write(words, sizeof(words), KIN_X_DIED, other);
         break;
     case LIFE_SCATTERED:
-        snprintf(words, sizeof(words), "scared by %s", other);
+        lang_write(words, sizeof(words), SCARED_BY_X, other);
         break;
     case LIFE_AVENGED:
-        snprintf(words, sizeof(words), "avenged %s", parent_word(e->value));
+        utf8_copy(words, sizeof(words),
+                  e->value == GRUDGE_FATHER ? T(AVENGED_FATHER) : T(AVENGED_MOTHER));
         break;
     case LIFE_MOVED:
-        snprintf(words, sizeof(words), "moved: %s", region_short(e->value));
+        lang_write(words, sizeof(words), MOVED_X, region_short(e->value));
         break;
     case LIFE_LARGEST:
-        snprintf(words, sizeof(words), "largest alive");
+        utf8_copy(words, sizeof(words), T(LARGEST_ALIVE));
         break;
     case LIFE_OLDEST:
-        snprintf(words, sizeof(words), "oldest alive");
+        utf8_copy(words, sizeof(words), T(OLDEST_ALIVE));
         break;
     case LIFE_GIANT:
-        snprintf(words, sizeof(words), "became a giant");
+        utf8_copy(words, sizeof(words), T(BECAME_A_GIANT));
         break;
     case LIFE_DIED:
-        snprintf(words, sizeof(words), "died: %s", death_short(e->value));
+        utf8_copy(words, sizeof(words), death_short(e->value));
         break;
     case LIFE_SLEPT: {
         /* Braces give the case a block of its own, so it may declare a
          * variable: a declaration cannot follow a case label directly. */
-        char length[16];
-        sleep_length(length, sizeof(length), e->value, ticks_per_year, "<0.1 y");
-        snprintf(words, sizeof(words), "slept %s", length);
+        char length[32];
+        sleep_length(length, sizeof(length), e->value, ticks_per_year, true);
+        lang_write(words, sizeof(words), SLEPT_X, length);
         break;
     }
     case LIFE_TACTIC:
         /* The tactic sits in the value's low 4 bits (tactics_pack). */
-        snprintf(words, sizeof(words), "tactic %s",
-                 tactics_name((int)((uint32_t)e->value & 0xFu)));
+        lang_write(words, sizeof(words), TACTIC_X,
+                   tactics_name((int)((uint32_t)e->value & 0xFu)));
         break;
     default:
-        snprintf(words, sizeof(words), "?");
+        utf8_copy(words, sizeof(words), "?");
         break;
     }
-    snprintf(out, len, "y%d %s", years_whole(e->tick, ticks_per_year), words);
+    lang_write(out, len, SHORT_LINE, years_whole(e->tick, ticks_per_year), words);
+}
+
+void chronicle_death(const LifeEvent *e, char *out, size_t len)
+{
+    if (e->value == DEATH_WOUNDS && e->other_id != 0) {
+        char other[16];
+        name_from_id(e->other_id, other, sizeof(other));
+        lang_write(out, len, WAS_KILLED_BY_X, other);
+    } else {
+        utf8_copy(out, len, death_words(e->value));
+    }
 }
 
 bool chronicle_caption(const LifeEvent *e, const char *name, char *out,
@@ -570,54 +579,56 @@ bool chronicle_caption(const LifeEvent *e, const char *name, char *out,
     name_from_id(e->other_id, other, sizeof(other));
     switch (e->kind) {
     case LIFE_CHILD:
-        snprintf(out, len, "%s has a young one, %s", name, other);
+        lang_write(out, len, X_HAS_A_YOUNG_ONE_X, name, other);
         break;
     case LIFE_ATTACKED:
-        snprintf(out, len, "%s is attacked by %s", name, other);
+        lang_write(out, len, X_IS_ATTACKED_BY_X, name, other);
         break;
     case LIFE_SURVIVED:
-        snprintf(out, len, "%s survived the fight with %s", name, other);
+        lang_write(out, len, X_SURVIVED_THE_FIGHT_WITH_X, name, other);
         break;
     case LIFE_WOUNDED:
-        snprintf(out, len, "%s is badly wounded, %d%% of its health left", name,
-                 (int)e->value);
+        lang_write(out, len, X_IS_BADLY_WOUNDED_N_OF_ITS, name, (int)e->value);
         break;
     case LIFE_KILL:
         if (e->value == 1) {
-            snprintf(out, len, "%s made its first kill: %s", name, other);
+            lang_write(out, len, X_MADE_ITS_FIRST_KILL_X, name, other);
         } else {
-            snprintf(out, len, "%s killed %s, kill %d", name, other, (int)e->value);
+            lang_write(out, len, X_KILLED_X_KILL_N, name, other, (int)e->value);
         }
         break;
     case LIFE_KILL_HUNTER:
-        snprintf(out, len, "%s killed %s, a hunter", name, other);
+        lang_write(out, len, X_KILLED_X_A_HUNTER, name, other);
         break;
     case LIFE_KIN_LOST:
-        snprintf(out, len, "%s lost %s, kin, close by", name, other);
+        lang_write(out, len, X_LOST_X_KIN_CLOSE_BY, name, other);
         break;
     case LIFE_SCATTERED:
-        snprintf(out, len, "%s and %d %s scatter from %s", name,
-                 (int)e->value - 1, plural(e->value - 1, "other", "others"), other);
+        lang_write(out, len, X_AND_N_OTHER_SCATTER_FROM_X, name, (int)e->value - 1,
+                   other);
         break;
     case LIFE_AVENGED:
-        snprintf(out, len, "%s avenged its %s, killed by %s", name, parent_word(e->value),
-                 other);
+        if (e->value == GRUDGE_FATHER) {
+            lang_write(out, len, X_AVENGED_ITS_FATHER_KILLED_BY_X, name, other);
+        } else {
+            lang_write(out, len, X_AVENGED_ITS_MOTHER_KILLED_BY_X, name, other);
+        }
         break;
     case LIFE_MOVED:
-        snprintf(out, len, "%s settled in %s", name, region_words(e->value));
+        lang_write(out, len, X_SETTLED_IN_X, name, region_words(e->value));
         break;
     case LIFE_LARGEST:
-        snprintf(out, len, "%s is now the largest alive", name);
+        lang_write(out, len, X_IS_NOW_THE_LARGEST_ALIVE, name);
         break;
     case LIFE_OLDEST:
-        snprintf(out, len, "%s is now the oldest alive", name);
+        lang_write(out, len, X_IS_NOW_THE_OLDEST_ALIVE, name);
         break;
     case LIFE_GIANT:
-        snprintf(out, len, "%s grew into a giant", name);
+        lang_write(out, len, X_GREW_INTO_A_GIANT, name);
         break;
     case LIFE_DIED:
         if (e->value == DEATH_WOUNDS && e->other_id != 0) {
-            snprintf(out, len, "%s was killed by %s", name, other);
+            lang_write(out, len, X_WAS_KILLED_BY_X, name, other);
         } else {
             snprintf(out, len, "%s %s", name, death_words(e->value));
         }

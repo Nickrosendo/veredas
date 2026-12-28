@@ -4,6 +4,8 @@
 
 #include "chronicle.h" /* chronicle_find, name_from_id */
 #include "save.h"      /* sim_copy */
+#include "lang.h"
+#include "utf8.h"
 
 void lookahead_init(Lookahead *l, uint64_t lead)
 {
@@ -137,22 +139,22 @@ static float more(uint32_t now, uint32_t later)
 }
 
 /* The lines, in the order of LookReason (lookahead.h). */
-static const char *const REASON_TEXT[LOOK_REASON_COUNT] = {
-    "a quiet season",
-    "about to set out for new land",
-    "young on the way",
-    "a fight coming",
-    "about to grow giant",
-    "about to be the oldest alive",
-    "about to be the largest alive",
-    "first kill soon",
-    "more kills to come",
-    "about to kill a hunter",
-    "a bad wound coming",
-    "about to lose family",
-    "a dive coming",
-    "a hunt at sea coming",
-    "a herd about to scatter",
+static const int REASON_TEXT[LOOK_REASON_COUNT] = {
+    T_A_QUIET_SEASON,
+    T_ABOUT_TO_SET_OUT_FOR_NEW_LAND,
+    T_YOUNG_ON_THE_WAY,
+    T_A_FIGHT_COMING,
+    T_ABOUT_TO_GROW_GIANT,
+    T_ABOUT_TO_BE_THE_OLDEST_ALIVE,
+    T_ABOUT_TO_BE_THE_LARGEST_ALIVE,
+    T_FIRST_KILL_SOON,
+    T_MORE_KILLS_TO_COME,
+    T_ABOUT_TO_KILL_A_HUNTER,
+    T_A_BAD_WOUND_COMING,
+    T_ABOUT_TO_LOSE_FAMILY,
+    T_A_DIVE_COMING,
+    T_A_HUNT_AT_SEA_COMING,
+    T_A_HERD_ABOUT_TO_SCATTER,
 };
 
 /* The kind of each reason, in the order of LookReason. */
@@ -190,8 +192,7 @@ int lookahead_kind(int reason)
 
 const char *lookahead_reason_text(int reason)
 {
-    return reason >= 0 && reason < LOOK_REASON_COUNT ? REASON_TEXT[reason]
-                                                     : REASON_TEXT[0];
+    return lang_text(REASON_TEXT[reason >= 0 && reason < LOOK_REASON_COUNT ? reason : 0]);
 }
 
 /* Adds worth to *score, and names the line when it is the biggest part. */
@@ -514,12 +515,20 @@ uint32_t lookahead_pick_other(const Lookahead *l, const Sim *shown, unsigned tir
     char name[32];
     name_from_id(c->id, name, sizeof(name));
     bool young = c->age < (uint32_t)shown->set.mate_age;
-    snprintf(why, len, "%s%s, a %s %s: %s",
-             among(families, n_families, c->lineage) ? "back with the family: "
-                                                            : "",
-             name, young ? "young" : "grown",
-             creature_is_hunter(c) ? "hunter" : "plant eater",
-             lookahead_reason_text(best[k].why));
+    /* Whole sentences: what "young" and "grown" are called, and where they
+     * go, changes with the animal in other languages. */
+    static const int WHO[2][2] = {
+        {T_X_A_GROWN_PLANT_EATER_X, T_X_A_GROWN_HUNTER_X},
+        {T_X_A_YOUNG_PLANT_EATER_X, T_X_A_YOUNG_HUNTER_X},
+    };
+    char who[LOOKAHEAD_WHY];
+    lang_write_any(who, sizeof(who), WHO[young][creature_is_hunter(c)], name,
+                   lookahead_reason_text(best[k].why));
+    if (among(families, n_families, c->lineage)) {
+        lang_write(why, len, BACK_WITH_THE_FAMILY_X, who);
+    } else {
+        utf8_copy(why, len, who);
+    }
     *reason = best[k].why;
     return c->id;
 }

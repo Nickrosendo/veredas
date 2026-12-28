@@ -11,6 +11,8 @@
 #include "levels.h"
 #include "options.h" /* OPTIONS_MAX_SIDE */
 #include "save.h"
+#include "lang.h"
+#include "utf8.h"
 
 /*
  * v1: "VEREDASW", u32 version, u32 payload size, u32 FNV-1a of payload.
@@ -516,7 +518,7 @@ WatchStoreSaveResult watch_store_save(const char *world_path, const Sim *world,
                                       char *notice, size_t notice_size)
 {
     if (!valid_path(world_path)) {
-        snprintf(notice, notice_size, "cannot save: missing or overlong world path");
+        utf8_copy(notice, notice_size, T(CANNOT_SAVE_MISSING_OR_OVERLONG_WORLD_PATH));
         return WATCH_STORE_WORLD_FAILED;
     }
     char path[VIEW_PATH_CAPACITY], previous[VIEW_PATH_CAPACITY], temp[VIEW_PATH_CAPACITY];
@@ -526,13 +528,12 @@ WatchStoreSaveResult watch_store_save(const char *world_path, const Sim *world,
     FilesKind status = files_kind(path);
     bool staged = status == FILES_FILE;
     if (status == FILES_UNKNOWN || (staged && !files_replace(path, previous))) {
-        snprintf(notice, notice_size, "cannot save: could not set aside prior viewing details");
+        utf8_copy(notice, notice_size, T(CANNOT_SAVE_COULD_NOT_SET_ASIDE_PRIOR));
         return WATCH_STORE_WORLD_FAILED;
     }
     if (!save_write(world, world_path, notice, notice_size)) {
         if (staged && !files_replace(previous, path)) {
-            snprintf(notice, notice_size,
-                     "cannot save: could not restore the previous viewing details");
+            utf8_copy(notice, notice_size, T(CANNOT_SAVE_COULD_NOT_RESTORE_THE_PREVIOUS));
         }
         return WATCH_STORE_WORLD_FAILED;
     }
@@ -540,9 +541,9 @@ WatchStoreSaveResult watch_store_save(const char *world_path, const Sim *world,
         discard_staged(previous);
     }
     if (status == FILES_OTHER || !write_companion(path, temp, world, view)) {
-        snprintf(notice, notice_size, "World saved. Viewing details could not be saved.");
+        utf8_copy(notice, notice_size, T(WORLD_SAVED_VIEWING_DETAILS_COULD_NOT_BE));
         return WATCH_STORE_VIEW_FAILED;
     }
-    snprintf(notice, notice_size, "saved to %s", world_path);
+    lang_write(notice, notice_size, SAVED_TO_X, world_path);
     return WATCH_STORE_SAVED;
 }

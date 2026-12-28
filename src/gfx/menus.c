@@ -7,7 +7,8 @@
 #include "icons.h"
 #include "palette.h"
 #include "platform.h"  /* KEY_ESCAPE: only the constant */
-#include "plural.h"
+#include "lang.h"
+#include "utf8.h"
 #include "text.h"
 #include "weather.h"
 
@@ -65,7 +66,7 @@ static int value_bar(Canvas *c, int x, int y, float v)
     canvas_rect(c, x + 1, top + 1, (int)((float)(VALUE_BAR_W - 2) * held + 0.5f),
                 UI_BUTTON_H - 14, px_of(PALETTE_SANDBOX_EDGE));
     char number[16];
-    snprintf(number, sizeof(number), "%.2f", (double)v);
+    lang_number(number, sizeof(number), (double)v, 2);
     return VALUE_BAR_W + 4 +
            (text_draw(c, x + VALUE_BAR_W + 4, y + 2, number,
                       px_of(PALETTE_BUTTON_TEXT)) - (x + VALUE_BAR_W + 4));
@@ -96,10 +97,10 @@ static int menu_height(int menu)
 static void group_row(Ui *u, Canvas *c, int x, int y, const Sandbox *b)
 {
     UiButton btn[SANDBOX_GROUP_COUNT];
-    char tip[SANDBOX_GROUP_COUNT][48];
+    char tip[SANDBOX_GROUP_COUNT][UI_TIP_LEN];
     int words = 0;
     for (int g = 0; g < SANDBOX_GROUP_COUNT; g++) {
-        snprintf(tip[g], sizeof(tip[g]), "%s (Tab, [ and ])", sandbox_group_name(g));
+        lang_write(tip[g], sizeof(tip[g]), GROUP_KEYS, sandbox_group_name(g));
         btn[g] = (UiButton){-1, sandbox_group_name(g), tip[g], SANDBOX_KEY_GROUP + g,
                             false, g == b->group, true};
         words += ui_button_width(&btn[g]);
@@ -121,7 +122,7 @@ static void draw_trait(Ui *u, Canvas *c, int x, int y, const Sandbox *b)
     int h = menu_height(SANDBOX_MENU_TRAIT);
     char name[16], title[96];
     name_from_id(b->target, name, sizeof(name));
-    snprintf(title, sizeof(title), "Give %s a trait. Its young can inherit it.", name);
+    lang_write(title, sizeof(title), GIVE_X_A_TRAIT_ITS_YOUNG_CAN, name);
     int row = frame(u, c, x, y, h, title, true);
     group_row(u, c, x, row, b);
     row += ROW;
@@ -129,7 +130,7 @@ static void draw_trait(Ui *u, Canvas *c, int x, int y, const Sandbox *b)
      * key is learnt too; the rows a smaller group leaves are left empty. */
     int items = row;
     for (int i = 0; i < sandbox_group_size(b->group); i++) {
-        char word[40], tip[48];
+        char word[64], tip[UI_TIP_LEN];
         const char *what = sandbox_item_name(sandbox_item(b->group, i));
         snprintf(word, sizeof(word), "%d %s", i + 1, what);
         snprintf(tip, sizeof(tip), "%s (%d)", what, i + 1);
@@ -142,9 +143,9 @@ static void draw_trait(Ui *u, Canvas *c, int x, int y, const Sandbox *b)
     int at = x + PAD;
     if (sandbox_item_has_value(it)) {
         /* The value: - bar + , and for the diet what it means. */
-        at += word_button(u, c, at, row, "-", "less (,)", ',', false) + 4;
+        at += word_button(u, c, at, row, "-", T(LESS), ',', false) + 4;
         at += value_bar(c, at, row, b->value) + 4;
-        at += word_button(u, c, at, row, "+", "more (.)", '.', false) + 6;
+        at += word_button(u, c, at, row, "+", T(MORE), '.', false) + 6;
         if (it.kind == SANDBOX_ITEM_GIFT) {
             line(c, at, row, sandbox_diet_words(b->value));
         }
@@ -153,16 +154,16 @@ static void draw_trait(Ui *u, Canvas *c, int x, int y, const Sandbox *b)
     }
     /* What a gift sets, beside its items where there is room. */
     if (it.kind == SANDBOX_ITEM_GIFT && sandbox_item_has_value(it)) {
-        line(c, x + PAD + 168, items, "0 leaf, 0.5 fruit,");
-        line(c, x + PAD + 168, items + ROW, "1 meat; past 0.75 it hunts");
+        line(c, x + PAD + 168, items, T(N0_LEAF_0_5_FRUIT));
+        line(c, x + PAD + 168, items + ROW, T(N1_MEAT_PAST_0_75_IT_HUNTS));
     }
     row += ROW;
     at = x + PAD;
-    at += word_button(u, c, at, row, "Give", "give it (Enter)", '\r', false) + 8;
+    at += word_button(u, c, at, row, T(GIVE_2), T(GIVE_IT_ENTER), '\r', false) + 8;
     if (b->group == SANDBOX_GROUP_BODY) {
-        at += word_button(u, c, at, row, "s sea body",
-                          "a sea body, or a land body back (s)", 's', false) + 8;
-        word_button(u, c, at, row, "w wings", "wings to fly, or half-wings back (w)",
+        at += word_button(u, c, at, row, T(S_SEA_BODY),
+                          T(A_SEA_BODY_OR_A_LAND_BODY), 's', false) + 8;
+        word_button(u, c, at, row, T(W_WINGS), T(WINGS_TO_FLY_OR_HALF_WINGS_BACK),
                     'w', false);
     }
 }
@@ -170,10 +171,10 @@ static void draw_trait(Ui *u, Canvas *c, int x, int y, const Sandbox *b)
 static void draw_weather(Ui *u, Canvas *c, int x, int y)
 {
     /* What each event does, from weather.h's own comments. */
-    static const char *const WHAT[WEATHER_COUNT] = {
-        [WEATHER_DROUGHT] = "plants grow less, soil takes less rain",
-        [WEATHER_HARD_WINTER] = "colder: more cold ground, cold costs more",
-        [WEATHER_WARM_YEAR] = "milder: less cold ground, plants grow more",
+    static const int WHAT[WEATHER_COUNT] = {
+        [WEATHER_DROUGHT] = T_PLANTS_GROW_LESS_SOIL_TAKES_LESS_RAIN,
+        [WEATHER_HARD_WINTER] = T_COLDER_MORE_COLD_GROUND_COLD_COSTS_MORE,
+        [WEATHER_WARM_YEAR] = T_MILDER_LESS_COLD_GROUND_PLANTS_GROW_MORE,
     };
     static const int ICONS[WEATHER_COUNT] = {
         [WEATHER_DROUGHT] = ICON_DROUGHT,
@@ -181,15 +182,15 @@ static void draw_weather(Ui *u, Canvas *c, int x, int y)
         [WEATHER_WARM_YEAR] = ICON_WARM_YEAR,
     };
     int h = menu_height(SANDBOX_MENU_WEATHER);
-    int row = frame(u, c, x, y, h, "Weather for one season", true);
+    int row = frame(u, c, x, y, h, T(WEATHER_FOR_ONE_SEASON_2), true);
     for (int k = WEATHER_NONE + 1; k < WEATHER_COUNT; k++) {
-        char word[32], tip[48];
+        char word[64], tip[UI_TIP_LEN];
         snprintf(word, sizeof(word), "%d %s", k, weather_name(k));
         snprintf(tip, sizeof(tip), "%s (%d)", weather_name(k), k);
         UiButton btn = {ICONS[k], word, tip, '0' + k, false, false, true};
         ui_button_sized(u, c, x + PAD, row, MENU_W - 2 * PAD, &btn);
         row += ROW;
-        line(c, x + PAD + 4, row - 2, WHAT[k]);
+        line(c, x + PAD + 4, row - 2, lang_text(WHAT[k]));
         row += TEXT_H + 4;
     }
 }
@@ -197,24 +198,24 @@ static void draw_weather(Ui *u, Canvas *c, int x, int y)
 static void draw_skip(Ui *u, Canvas *c, int x, int y)
 {
     int h = menu_height(SANDBOX_MENU_SKIP);
-    int row = frame(u, c, x, y, h, "Skip ahead", true);
+    int row = frame(u, c, x, y, h, T(SKIP_AHEAD_2), true);
     int at = x + PAD;
     for (int i = 0; i < 3; i++) {
         int years = sandbox_skip_years(i);
-        char word[24], tip[40];
-        snprintf(word, sizeof(word), "%d %s", years, plural(years, "year", "years"));
-        snprintf(tip, sizeof(tip), "skip %s (%d)", word, i + 1);
+        char word[40], tip[UI_TIP_LEN];
+        lang_write(word, sizeof(word), A_COUNT_OF_YEARS, years);
+        lang_write(tip, sizeof(tip), SKIP_X_N, word, i + 1);
         UiButton btn = {ICON_SKIP, word, tip, '1' + i, false, false, true};
         at += ui_button(u, c, at, row, &btn) + 6;
     }
-    line(c, x + PAD, row + ROW, "20 years takes a minute or two");
+    line(c, x + PAD, row + ROW, T(N20_YEARS_TAKES_A_MINUTE_OR_TWO_2));
 }
 
 /* A button of width w with a checkbox drawn in its left end. */
 static void check_button(Ui *u, Canvas *c, int x, int y, int w, const char *label,
                          const char *tip, int key, bool checked)
 {
-    char word[64];
+    char word[128];
     /* Six spaces: the checkbox's room, the font's space being 4 pixels. */
     snprintf(word, sizeof(word), "      %s", label);
     UiButton btn = {-1, word, tip, key, false, false, true};
@@ -231,10 +232,10 @@ static void check_button(Ui *u, Canvas *c, int x, int y, int w, const char *labe
 /* A row of the setup's traits. */
 static void check_row(Ui *u, Canvas *c, int x, int y, int i, bool checked)
 {
-    char label[48], tip[48];
+    char label[64], tip[UI_TIP_LEN];
     const char *gene = actions_gene_name(ACTIONS_GIVABLE[i]);
     snprintf(label, sizeof(label), "%d %s", i + 1, gene);
-    snprintf(tip, sizeof(tip), "%s may jump (%d)", gene, i + 1);
+    lang_write(tip, sizeof(tip), X_MAY_JUMP_N, gene, i + 1);
     check_button(u, c, x, y, 200, label, tip, '1' + i, checked);
 }
 
@@ -242,36 +243,35 @@ static void draw_setup(Ui *u, Canvas *c, int x, int y, const Sandbox *b)
 {
     int h = menu_height(SANDBOX_MENU_SETUP);
     int row = frame(u, c, x, y, h,
-                    b->before_start ? "Before the world starts"
-                                    : "A new start",
+                    b->before_start ? T(BEFORE_THE_WORLD_STARTS)
+                                    : T(A_NEW_START),
                     false);
-    char text[64];
+    char text[128];
     int at = x + PAD;
-    at += word_button(u, c, at, row, "-", "fewer animals ([)", '[', false) + 4;
-    at += word_button(u, c, at, row, "+", "more animals (])", ']', false) + 8;
-    snprintf(text, sizeof(text), "animals: about %d",
-             sandbox_room_animals(b->room_step));
+    at += word_button(u, c, at, row, "-", T(FEWER_ANIMALS), '[', false) + 4;
+    at += word_button(u, c, at, row, "+", T(MORE_ANIMALS), ']', false) + 8;
+    lang_write(text, sizeof(text), ANIMALS_ABOUT_N, sandbox_room_animals(b->room_step));
     line(c, at, row, text);
     row += ROW;
-    check_button(u, c, x + PAD, row, 260, "help the one I follow, quietly",
-                 "the creature you follow gets by a little easier (h)", 'h',
+    check_button(u, c, x + PAD, row, 260, T(HELP_THE_ONE_I_FOLLOW_QUIETLY),
+                 T(THE_CREATURE_YOU_FOLLOW_GETS_BY_A), 'h',
                  b->follow_help);
     row += ROW;
     at = x + PAD;
-    at += word_button(u, c, at, row, "-", "less wild (,)", ',', false) + 4;
-    at += word_button(u, c, at, row, "+", "wilder (.)", '.', false) + 8;
-    snprintf(text, sizeof(text), "wildness x%.1f (1 is nature's own)",
-             (double)sandbox_wild_scale(b->wild_step));
+    at += word_button(u, c, at, row, "-", T(LESS_WILD), ',', false) + 4;
+    at += word_button(u, c, at, row, "+", T(WILDER), '.', false) + 8;
+    lang_write(text, sizeof(text), WILDNESS_X_N_1_IS_NATURES_OWN,
+               (double)sandbox_wild_scale(b->wild_step));
     line(c, at, row, text);
     row += ROW;
     at = x + PAD;
-    at += word_button(u, c, at, row, "-", "fewer jumps (-)", '-', false) + 4;
-    at += word_button(u, c, at, row, "+", "more jumps (+)", '+', false) + 8;
-    snprintf(text, sizeof(text), "jumps: %.0f %% of changes",
-             (double)(sandbox_jump_chance(b->jump_step) * 100.0f));
+    at += word_button(u, c, at, row, "-", T(FEWER_JUMPS), '-', false) + 4;
+    at += word_button(u, c, at, row, "+", T(MORE_JUMPS), '+', false) + 8;
+    lang_write(text, sizeof(text), JUMPS_N_OF_CHANGES,
+               (double)(sandbox_jump_chance(b->jump_step) * 100.0f));
     line(c, at, row, text);
     row += ROW;
-    line(c, x + PAD, row, "traits that may jump to any value:");
+    line(c, x + PAD, row, T(TRAITS_THAT_MAY_JUMP_TO_ANY_VALUE_2));
     row += ROW;
     for (int i = 0; i < ACTIONS_GIVABLE_COUNT; i++) {
         /* >> before &: shift the gene's bit down to the lowest place, then
@@ -285,15 +285,15 @@ static void draw_setup(Ui *u, Canvas *c, int x, int y, const Sandbox *b)
     if (b->before_start) {
         /* Nothing has run yet: both start the world, with these rules or
          * with the ones it had. */
-        at += word_button(u, c, at, row, "Start", "start the world with these "
-                          "rules (Enter)", '\r', false) + 6;
-        word_button(u, c, at, row, "Start unchanged", "start the world with "
-                    "nature's own rules (Esc)", KEY_ESCAPE, false);
+        at += word_button(u, c, at, row, T(START),
+                          T(START_THE_WORLD_WITH_THESE_RULES_ENTER), '\r', false) + 6;
+        word_button(u, c, at, row, T(START_UNCHANGED),
+                    T(START_THE_WORLD_WITH_NATURES_OWN_RULES), KEY_ESCAPE, false);
         return;
     }
-    at += word_button(u, c, at, row, "Start again", "start again from the first tick "
-                      "(Enter)", '\r', false) + 6;
-    word_button(u, c, at, row, "Keep this world", "keep this world (Esc)", KEY_ESCAPE,
+    at += word_button(u, c, at, row, T(START_AGAIN),
+                      T(START_AGAIN_FROM_THE_FIRST_TICK_ENTER), '\r', false) + 6;
+    word_button(u, c, at, row, T(KEEP_THIS_WORLD), T(KEEP_THIS_WORLD_ESC), KEY_ESCAPE,
                 false);
 }
 
@@ -335,8 +335,8 @@ static void draw_too_small(Ui *u, Canvas *c, int area_x, int area_y, int area_w)
     int x = area_x + MENU_MARGIN, y = area_y + MENU_MARGIN;
     ui_box(c, x, y, w, h, px_of(PALETTE_TEXT_BACKGROUND), px_of(PALETTE_SANDBOX_EDGE));
     ui_add_hit(u, x, y, w, h, UI_KEY_BLOCK);
-    char cut[64];
-    text_cut("too small for the menu: widen or Esc", w - 2 * PAD - 24, cut,
+    char cut[128];
+    text_cut(T(TOO_SMALL_FOR_THE_MENU_WIDEN_OR), w - 2 * PAD - 24, cut,
              sizeof(cut));
     text_draw(c, x + PAD, y + 4, cut, px_of(PALETTE_BUTTON_TEXT));
     ui_close_button(u, c, x, y, w);

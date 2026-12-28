@@ -4,9 +4,10 @@
 #include <stdlib.h> /* realloc, free */
 
 #include "actions.h"
-#include "plural.h"
+#include "lang.h"
 #include "tactics.h"
 #include "years.h" /* years_season_of */
+#include "utf8.h"
 
 /* What the world counts now: the chart's numbers for one moment. */
 static SkipSample sample_now(const Sim *s)
@@ -123,8 +124,7 @@ void skip_progress_text(const Skip *k, const Sim *s, uint64_t elapsed_ms,
         year = years;
     }
     if (done == 0 || elapsed_ms < 1000) {
-        snprintf(out, size, "skipping ahead: year %d of %d (Esc stops)", year,
-                 years);
+        lang_write(out, size, SKIPPING_AHEAD_YEAR_N_OF_N_ESC, year, years);
         return;
     }
     /* Time left at the speed so far. The product fits easily: a day of
@@ -132,13 +132,10 @@ void skip_progress_text(const Skip *k, const Sim *s, uint64_t elapsed_ms,
     uint64_t left_ms = elapsed_ms * (total - done) / done;
     uint64_t left_s = left_ms / 1000;
     if (left_s < 60) {
-        snprintf(out, size,
-                 "skipping ahead: year %d of %d, about %d s left (Esc stops)",
-                 year, years, (int)left_s);
+        lang_write(out, size, SKIPPING_AHEAD_YEAR_N_OF_N_ABOUT, year, years, (int)left_s);
     } else {
-        snprintf(out, size,
-                 "skipping ahead: year %d of %d, about %d min left (Esc stops)",
-                 year, years, (int)((left_s + 30) / 60));
+        lang_write(out, size, SKIPPING_AHEAD_YEAR_N_OF_N_ABOUT_N, year, years,
+                   (int)((left_s + 30) / 60));
     }
 }
 
@@ -194,8 +191,7 @@ static int column_value(const Skip *k, const SkipSample *now, int n, int c,
 static void chart_line(const Skip *k, const SkipSample *now, int n,
                        int which, char *out, size_t size)
 {
-    static const char *const LABELS[CHART_COUNT] = {
-        "creatures    ", "plant-eaters ", "meat-eaters  "};
+    static const int LABELS[CHART_COUNT] = {T_CREATURES, T_PLANT_EATERS, T_MEAT_EATERS};
     int cols = n < SKIP_CHART_COLS ? n : SKIP_CHART_COLS;
     int value[SKIP_CHART_COLS];
     int low = 0, top = 0;
@@ -207,7 +203,13 @@ static void chart_line(const Skip *k, const SkipSample *now, int n,
         top = value[c] > top ? value[c] : top;
     }
     int range = top - low;
-    int o = snprintf(out, size, "%s", LABELS[which]);
+    /* Every label as wide as the widest, and a space, so the lines line up. */
+    int widest = 0;
+    for (int i = 0; i < CHART_COUNT; i++) {
+        int letters = utf8_count(lang_text(LABELS[i]));
+        widest = letters > widest ? letters : widest;
+    }
+    int o = (int)utf8_pad(out, size, lang_text(LABELS[which]), widest + 1);
     for (int c = 0; c < cols; c++) {
         /* Room for a whole character and the final '\0', or stop: never
          * write half of one. o is an int and size a size_t, so o is
@@ -230,7 +232,7 @@ static void chart_line(const Skip *k, const SkipSample *now, int n,
     }
     out[o] = '\0';
     if ((size_t)o + 1 < size) {
-        snprintf(out + o, size - (size_t)o, " %d to %d", low, top);
+        lang_write(out + o, size - (size_t)o, CHART_LOW_TO_HIGH, low, top);
     }
 }
 
@@ -249,10 +251,9 @@ static int chart_lines(const Skip *k, const Sim *s, char lines[][SKIP_COLS],
     /* Seasons a column covers, in tenths, rounded; 4 seasons a year. */
     int tenths = (n * 10 + cols / 2) / cols;
     if (tenths <= 10) {
-        snprintf(lines[0], SKIP_COLS, "Each column a season:");
+        utf8_copy(lines[0], SKIP_COLS, T(EACH_COLUMN_A_SEASON));
     } else {
-        snprintf(lines[0], SKIP_COLS, "Each column about %.1f years:",
-                 (double)tenths / 40.0);
+        lang_write(lines[0], SKIP_COLS, EACH_COLUMN_ABOUT_N_YEARS, (double)tenths / 40.0);
     }
     for (int which = 0; which < CHART_COUNT; which++) {
         chart_line(k, &now, n, which, lines[1 + which], SKIP_COLS);
@@ -267,13 +268,11 @@ int skip_summary_lines(const Skip *k, const Sim *s, char lines[][SKIP_COLS],
     int years_done = year_of(s->tick - k->from, s);
     int years_asked = year_of(k->until - k->from, s);
     if (n < max && k->cancelled) {
-        snprintf(lines[n++], SKIP_COLS,
-                 "Stopped after %d of %d %s (now year %d).", years_done,
-                 years_asked, plural(years_asked, "year", "years"), year_of(s->tick, s));
+        lang_write(lines[n++], SKIP_COLS, STOPPED_AFTER_N_OF_N_YEAR_NOW, years_done,
+                   years_asked, year_of(s->tick, s));
     } else if (n < max) {
-        snprintf(lines[n++], SKIP_COLS,
-                 "While you were away: %d %s (now year %d).", years_done,
-                 plural(years_done, "year", "years"), year_of(s->tick, s));
+        lang_write(lines[n++], SKIP_COLS, WHILE_YOU_WERE_AWAY_N_YEAR_NOW, years_done,
+                   year_of(s->tick, s));
     }
     int most = s->pool.count;
     for (int i = 0; i < k->n_samples; i++) {
@@ -282,31 +281,30 @@ int skip_summary_lines(const Skip *k, const Sim *s, char lines[][SKIP_COLS],
         }
     }
     if (n < max && k->n_samples > 0) {
-        snprintf(lines[n++], SKIP_COLS,
-                 "Creatures: %d then, %d now; at most %d at a season's start.",
-                 k->samples[0].population, s->pool.count, most);
+        lang_write(lines[n++], SKIP_COLS, CREATURES_N_THEN_N_NOW_AT_MOST,
+                   k->samples[0].population, s->pool.count, most);
     }
     n += chart_lines(k, s, lines + n, max - n);
     if (n < max && sim_is_over(s)) {
-        snprintf(lines[n++], SKIP_COLS, "The last creature died in year %d.",
-                 year_of(s->records.ended_at, s));
+        lang_write(lines[n++], SKIP_COLS, THE_LAST_CREATURE_DIED_IN_YEAR_N,
+                   year_of(s->records.ended_at, s));
     }
     if (n < max) {
-        snprintf(lines[n++], SKIP_COLS, "Families: %d then, %d now.",
-                 k->start_lineages, s->stats.lineages);
+        lang_write(lines[n++], SKIP_COLS, FAMILIES_N_THEN_N_NOW, k->start_lineages,
+                   s->stats.lineages);
     }
     uint32_t giants = s->chronicle.giants - k->start_giants;
     if (n < max && giants > 0) {
-        snprintf(lines[n++], SKIP_COLS, "%u %s grew to giant size.",
-                 (unsigned)giants, plural(giants, "creature", "creatures"));
+        lang_write(lines[n++], SKIP_COLS, N_CREATURE_GREW_TO_GIANT_SIZE,
+                   (unsigned)giants);
     }
     /* Tactics seen now and not at the start: ~ flips every bit, so
      * seen & ~start keeps the bits that are new. */
     uint16_t fresh = (uint16_t)(s->tactics.seen & ~k->start_tactics);
     for (int t = 0; t < TACTIC_COUNT && n < max; t++) {
         if (fresh & (1u << t)) {
-            snprintf(lines[n++], SKIP_COLS, "A family took up a tactic: %s.",
-                     tactics_name(t));
+            lang_write(lines[n++], SKIP_COLS, A_FAMILY_TOOK_UP_A_TACTIC_X,
+                       tactics_name(t));
         }
     }
     const ActionLog *log = &s->actions;
@@ -316,13 +314,12 @@ int skip_summary_lines(const Skip *k, const Sim *s, char lines[][SKIP_COLS],
             continue;
         }
         int now = actions_entry_carriers(s, a);
-        char what[64];
+        char what[80];
         actions_gift_phrase(a, what, sizeof(what));
         if (now == 0) {
-            snprintf(lines[n++], SKIP_COLS, "The %s died out.", what);
+            lang_write(lines[n++], SKIP_COLS, THE_X_DIED_OUT_2, what);
         } else {
-            snprintf(lines[n++], SKIP_COLS, "The %s: %d %s it now.", what, now,
-                     plural(now, "carries", "carry"));
+            lang_write(lines[n++], SKIP_COLS, THE_X_N_CARRIES_IT_NOW, what, now);
         }
     }
     return n;

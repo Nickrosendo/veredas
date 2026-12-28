@@ -5,7 +5,7 @@
 #include "keyhelp.h"
 
 /* Both columns for flags, one after the other, in all; returns the count. */
-static int both(unsigned flags, const char **all, int max)
+static int both(unsigned flags, char all[][KEYHELP_LINE_BYTES], int max)
 {
     int n = keyhelp_column(flags, 0, all, max);
     return n + keyhelp_column(flags, 1, all + n, max - n);
@@ -13,7 +13,7 @@ static int both(unsigned flags, const char **all, int max)
 
 /* Whether some line starts with "  " and then key and a space: the key's own
  * row, not a mention of it in another's text. */
-static bool lists_key(const char **lines, int n, const char *key)
+static bool lists_key(char lines[][KEYHELP_LINE_BYTES], int n, const char *key)
 {
     size_t k = strlen(key);
     for (int i = 0; i < n; i++) {
@@ -32,7 +32,7 @@ static void test_every_list_fits(void)
 {
     for (unsigned flags = 0; flags < 16; flags++) {
         for (int column = 0; column < 2; column++) {
-            const char *lines[KEYHELP_MAX_LINES + 1];
+            char lines[KEYHELP_MAX_LINES + 1][KEYHELP_LINE_BYTES];
             int n = keyhelp_column(flags, column, lines, KEYHELP_MAX_LINES + 1);
             CHECK(n > 0 && n <= KEYHELP_MAX_LINES);
             for (int i = 0; i < n; i++) {
@@ -45,7 +45,7 @@ static void test_every_list_fits(void)
 /* The desktop program lists every key it answers to. */
 static void test_desktop_lists_every_key(void)
 {
-    const char *all[2 * KEYHELP_MAX_LINES];
+    char all[2 * KEYHELP_MAX_LINES][KEYHELP_LINE_BYTES];
     int n = both(KEYHELP_SANDBOX, all, 2 * KEYHELP_MAX_LINES);
     const char *keys[] = {"space", "+ -", "[ ] wheel", "arrows", "f", "r", "click",
                           "Esc", "l", "a", "e", "j", "? or h", "s  d  q", "m",
@@ -62,7 +62,7 @@ static void test_desktop_lists_every_key(void)
 /* The sound keys only in a build that has sounds. */
 static void test_sound_keys(void)
 {
-    const char *all[2 * KEYHELP_MAX_LINES];
+    char all[2 * KEYHELP_MAX_LINES][KEYHELP_LINE_BYTES];
     int n = both(KEYHELP_SOUND, all, 2 * KEYHELP_MAX_LINES);
     CHECK(lists_key(all, n, "p  b"));
     n = both(0, all, 2 * KEYHELP_MAX_LINES);
@@ -72,7 +72,7 @@ static void test_sound_keys(void)
 /* The demo lists only the tools it has, and a page neither saves nor quits. */
 static void test_demo_and_page_leave_out(void)
 {
-    const char *all[2 * KEYHELP_MAX_LINES];
+    char all[2 * KEYHELP_MAX_LINES][KEYHELP_LINE_BYTES];
     unsigned flags = KEYHELP_SANDBOX | KEYHELP_DEMO | KEYHELP_PAGE;
     int n = both(flags, all, 2 * KEYHELP_MAX_LINES);
     CHECK(lists_key(all, n, "w"));

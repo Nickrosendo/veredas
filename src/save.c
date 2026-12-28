@@ -15,6 +15,8 @@
 #include "grudge.h"  /* GRUDGE_, CHARGE_ and DRIVEN_ values */
 #include "options.h" /* OPTIONS_MAX_SIDE */
 #include "route.h"   /* ROUTE_WALL_RIGHT */
+#include "lang.h"
+#include "utf8.h"
 
 /*
  * The file, in order. Whole numbers are unsigned or two's complement,
@@ -671,7 +673,7 @@ bool save_write(const Sim *s, const char *path, char *err, size_t errlen)
      * size means the text was cut: this name must not be used cut. */
     int wanted = snprintf(tmp, sizeof(tmp), "%s.tmp", path);
     if (wanted < 0 || (size_t)wanted >= sizeof(tmp)) {
-        snprintf(err, errlen, "cannot save: the path is too long");
+        utf8_copy(err, errlen, T(CANNOT_SAVE_THE_PATH_IS_TOO_LONG));
         return false;
     }
     /* "wb": the b means bytes as they are. It changes nothing on Linux,
@@ -679,7 +681,7 @@ bool save_write(const Sim *s, const char *path, char *err, size_t errlen)
     /* Named fields: a list by position would now put true into buf. */
     Writer w = {.f = files_open(tmp, "wb"), .ok = true};
     if (w.f == NULL) {
-        snprintf(err, errlen, "cannot write %s: %s", tmp, strerror(errno));
+        lang_write(err, errlen, CANNOT_WRITE_X_X, tmp, strerror(errno));
         return false;
     }
     put_everything(&w, s);
@@ -689,12 +691,12 @@ bool save_write(const Sim *s, const char *path, char *err, size_t errlen)
         w.ok = false;
     }
     if (!w.ok) {
-        snprintf(err, errlen, "cannot write %s: %s", tmp, strerror(errno));
+        lang_write(err, errlen, CANNOT_WRITE_X_X, tmp, strerror(errno));
         files_remove(tmp);
         return false;
     }
     if (!files_replace(tmp, path)) {
-        snprintf(err, errlen, "cannot write %s: %s", path, strerror(errno));
+        lang_write(err, errlen, CANNOT_WRITE_X_X, path, strerror(errno));
         files_remove(tmp);
         return false;
     }
@@ -749,7 +751,7 @@ static void get_bytes(Reader *r, void *bytes, size_t n)
         /* Zeros, not whatever the memory held: the caller may look at the
          * value before it checks for a problem. */
         memset(bytes, 0, n);
-        fail(r, "the file is cut short");
+        fail(r, T(THE_FILE_IS_CUT_SHORT));
     }
 }
 
@@ -803,7 +805,7 @@ static float get_float(Reader *r, float lo, float hi)
     float v;
     memcpy(&v, &bits, sizeof(v));
     if (!(isfinite(v) && v >= lo && v <= hi)) {
-        fail(r, "a number in the file is out of range");
+        fail(r, T(A_NUMBER_IN_THE_FILE_IS_OUT));
         return 0.0f;
     }
     return v;
@@ -845,7 +847,7 @@ static void get_small(Reader *r, uint8_t *v, size_t n, unsigned most)
     get_bytes(r, v, n);
     for (size_t i = 0; i < n; i++) {
         if (v[i] > most) {
-            fail(r, "a world layer holds an impossible value");
+            fail(r, T(A_WORLD_LAYER_HOLDS_AN_IMPOSSIBLE_VALUE));
             return;
         }
     }
@@ -909,7 +911,7 @@ static void get_world(Reader *r, World *w)
         /* Fish live on deep water only (fish.h); this program never writes
          * them anywhere else. */
         if (w->fish[i] != 0.0f && w->terrain[i] != TERRAIN_WATER) {
-            fail(r, "fish on dry land in the file");
+            fail(r, T(FISH_ON_DRY_LAND_IN_THE_FILE));
             break;
         }
     }
@@ -921,14 +923,14 @@ static void get_history(Reader *r, History *h)
     for (int i = 0; i < HISTORY; i++) {
         h->values[i] = get_i32(r);
         if (h->values[i] < 0 || h->values[i] > HISTORY_VALUE_MAX) {
-            fail(r, "a history in the file is impossible");
+            fail(r, T(A_HISTORY_IN_THE_FILE_IS_IMPOSSIBLE));
         }
     }
     h->pos = get_i32(r);
     h->len = get_i32(r);
     /* pos is used as an array index by the next history_add. */
     if (h->pos < 0 || h->pos >= HISTORY || h->len < 0 || h->len > HISTORY) {
-        fail(r, "a history in the file is impossible");
+        fail(r, T(A_HISTORY_IN_THE_FILE_IS_IMPOSSIBLE));
     }
 }
 
@@ -949,7 +951,7 @@ static void get_event(Reader *r, LifeEvent *e)
     e->other_id = get_u32(r);
     e->value = get_i32(r);
     if (e->kind >= LIFE_COUNT) {
-        fail(r, "an event in the file is impossible");
+        fail(r, T(AN_EVENT_IN_THE_FILE_IS_IMPOSSIBLE));
     }
 }
 
@@ -959,7 +961,7 @@ static int8_t get_region(Reader *r)
     unsigned char b = get_byte(r);
     int region = b == 255 ? REGION_NONE : (int)b;
     if (region >= REGION_COUNT) {
-        fail(r, "a region in the file is impossible");
+        fail(r, T(A_REGION_IN_THE_FILE_IS_IMPOSSIBLE));
         return REGION_NONE;
     }
     return (int8_t)region;
@@ -1003,7 +1005,7 @@ static void get_chronicle(Reader *r, Chronicle *ch)
         unsigned char used = get_byte(r);
         unsigned char alive = get_byte(r);
         if (used > 1 || alive > 1) {
-            fail(r, "a chronicle entry in the file is impossible");
+            fail(r, T(A_CHRONICLE_ENTRY_IN_THE_FILE_IS));
             return;
         }
         n->used = used == 1;
@@ -1027,7 +1029,7 @@ static void get_actions(Reader *r, ActionLog *log)
 {
     uint32_t count = get_u32(r);
     if (r->problem == NULL && count > ACTIONS_MAX) {
-        fail(r, "the file has an impossible number of actions");
+        fail(r, T(THE_FILE_HAS_AN_IMPOSSIBLE_NUMBER_OF));
         return;
     }
     for (uint32_t i = 0; i < count && r->problem == NULL; i++) {
@@ -1042,12 +1044,12 @@ static void get_actions(Reader *r, ActionLog *log)
             return;
         }
         if (a.kind >= ACTION_KIND_COUNT || a.gene >= GENE_TRAITS) {
-            fail(r, "an action in the file is impossible");
+            fail(r, T(AN_ACTION_IN_THE_FILE_IS_IMPOSSIBLE));
             return;
         }
         if (!actions_add(log, a)) {
             /* Either out of order or out of memory; a sound file is neither. */
-            fail(r, "the actions in the file are out of order");
+            fail(r, T(THE_ACTIONS_IN_THE_FILE_ARE_OUT));
             return;
         }
     }
@@ -1064,7 +1066,7 @@ static void get_tactics(Reader *r, TacticWatch *t)
         *f = (TacticFamily){0};
         unsigned char used = get_byte(r);
         if (used > 1) {
-            fail(r, "a tactic family in the file is impossible");
+            fail(r, T(A_TACTIC_FAMILY_IN_THE_FILE_IS));
             return;
         }
         if (used == 0) {
@@ -1085,12 +1087,12 @@ static void get_tactics(Reader *r, TacticWatch *t)
         get_floats(r, f->lift, TACTIC_COUNT, -FLOAT_LIMIT, FLOAT_LIMIT);
         if (hunters > 1 || f->members < 0 || (f->confirmed & ~all) != 0 ||
             (f->told & ~all) != 0) {
-            fail(r, "a tactic family in the file is impossible");
+            fail(r, T(A_TACTIC_FAMILY_IN_THE_FILE_IS));
             return;
         }
         for (int j = 0; j < i; j++) {
             if (t->rows[j].used && t->rows[j].lineage == f->lineage) {
-                fail(r, "two tactic families in the file are one family");
+                fail(r, T(TWO_TACTIC_FAMILIES_IN_THE_FILE_ARE));
                 return;
             }
         }
@@ -1099,7 +1101,7 @@ static void get_tactics(Reader *r, TacticWatch *t)
     get_floats(r, t->best_lift, TACTIC_COUNT, -FLOAT_LIMIT, FLOAT_LIMIT);
     t->lone_share = get_float(r, 0.0f, 1.0f);
     if (r->problem == NULL && (t->seen & ~all) != 0) {
-        fail(r, "the tactics seen in the file are impossible");
+        fail(r, T(THE_TACTICS_SEEN_IN_THE_FILE_ARE));
     }
     tactics_rebuild_index(t);
 }
@@ -1180,7 +1182,7 @@ static void get_creature(Reader *r, Creature *c, const Settings *set,
     if (c->grudge.held > GRUDGE_FATHER || c->grudge.tried > 1 ||
         c->driven > DRIVEN_RESTING ||
         grudge_slot >= (uint32_t)set->pool_capacity) {
-        fail(r, "a creature in the file is impossible");
+        fail(r, T(A_CREATURE_IN_THE_FILE_IS_IMPOSSIBLE));
         return;
     }
     c->grudge.slot = (int32_t)grudge_slot;
@@ -1271,7 +1273,7 @@ static void get_creature(Reader *r, Creature *c, const Settings *set,
     if (meal_x >= (uint32_t)w->w || meal_y >= (uint32_t)w->h || c->meal_known > 1 ||
         c->fish_fed > 1 || c->aim.kind >= AIM_KINDS || aim_x >= (uint32_t)w->w ||
         aim_y >= (uint32_t)w->h || !way_ok || !season_ok || !quarry_ok) {
-        fail(r, "a creature in the file is impossible");
+        fail(r, T(A_CREATURE_IN_THE_FILE_IS_IMPOSSIBLE));
         return;
     }
     c->meal_x = (int32_t)meal_x;
@@ -1295,7 +1297,7 @@ static void get_creature(Reader *r, Creature *c, const Settings *set,
     if (c->x < 0 || c->x >= w->w || c->y < 0 || c->y >= w->h ||
         c->heading >= HEADING_COUNT || c->current.kind >= ACT_COUNT ||
         stray_sleep) {
-        fail(r, "a creature in the file is impossible");
+        fail(r, T(A_CREATURE_IN_THE_FILE_IS_IMPOSSIBLE));
         return;
     }
     get_floats(r, c->memory, MEMORY_VALUES, -1.0f, 1.0f);
@@ -1321,13 +1323,13 @@ static void check_free_list(Reader *r, const Pool *p)
     int steps = 0;
     for (int i = p->free_head; i != -1; i = p->items[i].next_free) {
         if (i < 0 || i >= p->capacity || p->items[i].alive || steps >= dead) {
-            fail(r, "the free list in the file is impossible");
+            fail(r, T(THE_FREE_LIST_IN_THE_FILE_IS));
             return;
         }
         steps++;
     }
     if (steps != dead) {
-        fail(r, "the free list in the file is impossible");
+        fail(r, T(THE_FREE_LIST_IN_THE_FILE_IS));
     }
 }
 
@@ -1378,13 +1380,13 @@ static void get_pool(Reader *r, Pool *p, World *w, const Settings *set)
             }
             int cell = world_idx(w, c->x, c->y);
             if (!stands_where_it_can(w, c, cell)) {
-                fail(r, "a creature in the file stands where it cannot");
+                fail(r, T(A_CREATURE_IN_THE_FILE_STANDS_WHERE));
                 return;
             }
             creature_grid(w, c)[cell] = i;
             p->count++;
         } else {
-            fail(r, "a creature slot in the file is impossible");
+            fail(r, T(A_CREATURE_SLOT_IN_THE_FILE_IS));
         }
     }
     if (r->problem == NULL) {
@@ -1399,7 +1401,7 @@ static void get_content(Reader *r, char *content)
     uint32_t len = get_u32(r);
     content[0] = '\0';
     if (r->problem == NULL && len > CONTENT_NAME_MAX) {
-        fail(r, "the content pack's name in the file is impossible");
+        fail(r, T(THE_CONTENT_PACKS_NAME_IN_THE_FILE));
     }
     if (r->problem != NULL) {
         return;
@@ -1409,9 +1411,8 @@ static void get_content(Reader *r, char *content)
      * On a failed read the bytes may be anything, so it is ended at 0. */
     content[r->problem == NULL ? len : 0] = '\0';
     if (r->problem == NULL && !content_has(content)) {
-        snprintf(r->content_problem, sizeof(r->content_problem),
-                 "this world needs the content pack '%s', which this veredas "
-                 "was built without", content);
+        lang_write(r->content_problem, sizeof(r->content_problem),
+                   THIS_WORLD_NEEDS_THE_CONTENT_PACK_X, content);
         fail(r, r->content_problem);
     }
 }
@@ -1427,7 +1428,7 @@ static bool get_header(Reader *r, int *width, int *height, char *content)
     }
     if (memcmp(magic, SAVE_MAGIC, SAVE_MAGIC_LEN) != 0 &&
         memcmp(magic, SAVE_MAGIC_OLD, SAVE_MAGIC_LEN) != 0) {
-        fail(r, "this is not a veredas save file");
+        fail(r, T(THIS_IS_NOT_A_VEREDAS_SAVE_FILE));
         return false;
     }
     uint32_t version = get_u32(r);
@@ -1435,9 +1436,9 @@ static bool get_header(Reader *r, int *width, int *height, char *content)
         (version < SAVE_VERSION_OLDEST || version > SAVE_VERSION)) {
         /* problem points at text that must outlive this function, so the
          * wording goes into the Reader, not into a local array. */
-        snprintf(r->version_problem, sizeof(r->version_problem),
-                 "the file is save version %u; this veredas reads versions %u and %u",
-                 (unsigned)version, SAVE_VERSION_OLDEST, SAVE_VERSION);
+        lang_write(r->version_problem, sizeof(r->version_problem),
+                   THE_FILE_IS_SAVE_VERSION_N_THIS, (unsigned)version,
+                   SAVE_VERSION_OLDEST, SAVE_VERSION);
         fail(r, r->version_problem);
         return false;
     }
@@ -1450,7 +1451,7 @@ static bool get_header(Reader *r, int *width, int *height, char *content)
     if (r->problem == NULL &&
         (count != settings || genome != GENOME_LEN ||
          history != HISTORY)) {
-        fail(r, "the file comes from a different build of veredas");
+        fail(r, T(THE_FILE_COMES_FROM_A_DIFFERENT_BUILD));
         return false;
     }
     content[0] = '\0';
@@ -1461,7 +1462,7 @@ static bool get_header(Reader *r, int *width, int *height, char *content)
      * ask for, and a damaged file must not get to ask for much. */
     if (r->problem == NULL && (*width < 1 || *width > OPTIONS_MAX_SIDE ||
                                *height < 1 || *height > OPTIONS_MAX_SIDE)) {
-        fail(r, "the world's size in the file is impossible");
+        fail(r, T(THE_WORLDS_SIZE_IN_THE_FILE_IS));
     }
     return r->problem == NULL;
 }
@@ -1478,7 +1479,7 @@ static void get_records(Reader *r, WorldRecords *rec, const Sim *s)
     rec->ended_at = get_u64(r);
     if (rec->peak_population < 0 ||
         rec->peak_population > s->pool.capacity || rec->ended_at > s->tick) {
-        fail(r, "the records in the file are impossible");
+        fail(r, T(THE_RECORDS_IN_THE_FILE_ARE_IMPOSSIBLE));
     }
 }
 
@@ -1503,19 +1504,19 @@ static void get_body(Reader *r, Sim *s, uint64_t seed, uint64_t tick,
     s->weather.kind = get_byte(r);
     s->weather.until = get_u64(r);
     if (r->problem == NULL && s->weather.kind >= WEATHER_COUNT) {
-        fail(r, "the weather in the file is impossible");
+        fail(r, T(THE_WEATHER_IN_THE_FILE_IS_IMPOSSIBLE));
     }
     get_actions(r, &s->follows);
     actions_seek(&s->follows, s->tick);
     /* Only now is the population known. */
     if (s->records.ended_at != 0 && s->pool.count != 0) {
-        fail(r, "the records in the file say a living world has ended");
+        fail(r, T(THE_RECORDS_IN_THE_FILE_SAY_A));
     }
     /* The file must end exactly here. fgetc returns EOF (a negative int,
      * which is why it does not return a char) at the end. */
     bool more = r->f != NULL ? fgetc(r->f) != EOF : r->at < r->len;
     if (r->problem == NULL && more) {
-        fail(r, "the file has extra bytes at its end");
+        fail(r, T(THE_FILE_HAS_EXTRA_BYTES_AT_ITS));
     }
 }
 
@@ -1543,7 +1544,7 @@ static bool read_world(Reader *r, Sim *s, const char *name, char *err,
         ok = get_settings(r, &set, problem, sizeof(problem));
     }
     if (ok && !sim_alloc(s, &set, width, height)) {
-        snprintf(err, errlen, "cannot load %s: out of memory", name);
+        lang_write(err, errlen, CANNOT_LOAD_X_OUT_OF_MEMORY, name);
         return false;
     }
     if (ok) {
@@ -1553,8 +1554,7 @@ static bool read_world(Reader *r, Sim *s, const char *name, char *err,
         get_body(r, s, seed, tick, &rng);
         ok = r->problem == NULL;
         if (ok && !sim_resume(s)) {
-            snprintf(problem, sizeof(problem), "no brain called '%s'",
-                     set.brain_name);
+            lang_write(problem, sizeof(problem), NO_BRAIN_CALLED_X, set.brain_name);
             ok = false;
         }
         if (!ok) {
@@ -1562,7 +1562,7 @@ static bool read_world(Reader *r, Sim *s, const char *name, char *err,
         }
     }
     if (!ok) {
-        snprintf(err, errlen, "cannot load %s: %s", name,
+        lang_write(err, errlen, CANNOT_LOAD_X_X, name,
                  r->problem != NULL ? r->problem : problem);
     }
     return ok;
@@ -1573,7 +1573,7 @@ bool save_read(Sim *s, const char *path, char *err, size_t errlen)
     *s = (Sim){0};
     Reader r = {.f = files_open(path, "rb")};
     if (r.f == NULL) {
-        snprintf(err, errlen, "cannot open %s: %s", path, strerror(errno));
+        lang_write(err, errlen, CANNOT_OPEN_X_X, path, strerror(errno));
         return false;
     }
     bool ok = read_world(&r, s, path, err, errlen);
@@ -1588,7 +1588,7 @@ bool save_to_memory(const Sim *s, unsigned char **bytes, size_t *len,
     put_everything(&w, s);
     if (!w.ok) {
         free(w.buf); /* free(NULL) is allowed and does nothing */
-        snprintf(err, errlen, "cannot copy the world: out of memory");
+        utf8_copy(err, errlen, T(CANNOT_COPY_THE_WORLD_OUT_OF_MEMORY));
         return false;
     }
     *bytes = w.buf; /* the caller owns the block now */
@@ -1601,7 +1601,7 @@ bool save_from_memory(Sim *s, const unsigned char *bytes, size_t len,
 {
     *s = (Sim){0};
     Reader r = {.buf = bytes, .len = len};
-    return read_world(&r, s, "the copy", err, errlen);
+    return read_world(&r, s, T(THE_COPY), err, errlen);
 }
 
 bool sim_copy(Sim *to, const Sim *from, char *err, size_t errlen)

@@ -2,32 +2,32 @@
 
 #include <string.h>
 
-#define FIRST_GLYPH 32
+#include "utf8.h"
+
 #define GAP 1 /* empty columns between two letters of the proportional font */
 
-/* The glyph number of one byte of text: 0 for ' ', 94 for '~', and '?' for
- * anything else. */
-static int glyph_of(char ch)
+/* A letter's place in the tables: ASCII from 0, U+00A0 to U+00FF after it,
+ * and the place of '?' for anything else. */
+static int glyph_of(uint32_t letter)
 {
-    /* char may be signed, so a byte above 127 can be negative here: it is
-     * turned into unsigned char before it becomes an index. */
-    int glyph = (int)(unsigned char)ch - FIRST_GLYPH;
-    if (glyph < 0 || glyph >= TEXT_GLYPHS) {
-        glyph = '?' - FIRST_GLYPH;
+    if (letter >= 32 && letter <= 126) {
+        return (int)letter - 32;
     }
-    return glyph;
+    if (letter >= 0xA0 && letter <= 0xFF) {
+        return (int)letter - 0xA0 + 95;
+    }
+    return '?' - 32;
 }
 
-int text_width(const char *ascii)
+int text_width(const char *text)
 {
     int w = 0;
-    for (int i = 0; ascii[i] != '\0'; i++) {
-        if (i > 0) {
-            w += GAP;
-        }
-        w += TEXT_WIDTH[glyph_of(ascii[i])];
+    uint32_t letter;
+    /* An assignment is a value too: the letter read, 0 at the end. */
+    while ((letter = utf8_next(&text)) != 0) {
+        w += TEXT_WIDTH[glyph_of(letter)] + GAP;
     }
-    return w;
+    return w > 0 ? w - GAP : 0; /* none after the last */
 }
 
 /*
@@ -59,29 +59,31 @@ static void draw_glyph_ink(Canvas *c, int x, int y, int glyph, int first,
     }
 }
 
-int text_draw(Canvas *c, int x, int y, const char *ascii, uint32_t fg)
+int text_draw(Canvas *c, int x, int y, const char *text, uint32_t fg)
 {
-    for (int i = 0; ascii[i] != '\0'; i++) {
+    uint32_t letter;
+    for (int i = 0; (letter = utf8_next(&text)) != 0; i++) {
         if (i > 0) {
             x += GAP;
         }
-        int glyph = glyph_of(ascii[i]);
+        int glyph = glyph_of(letter);
         draw_glyph_ink(c, x, y, glyph, TEXT_LEFT[glyph], TEXT_WIDTH[glyph], fg);
         x += TEXT_WIDTH[glyph];
     }
     return x;
 }
 
-int text_draw_scaled(Canvas *c, int x, int y, const char *ascii, uint32_t fg, int scale)
+int text_draw_scaled(Canvas *c, int x, int y, const char *text, uint32_t fg, int scale)
 {
     if (scale <= 1) {
-        return text_draw(c, x, y, ascii, fg);
+        return text_draw(c, x, y, text, fg);
     }
-    for (int i = 0; ascii[i] != '\0'; i++) {
+    uint32_t letter;
+    for (int i = 0; (letter = utf8_next(&text)) != 0; i++) {
         if (i > 0) {
             x += GAP * scale;
         }
-        int glyph = glyph_of(ascii[i]);
+        int glyph = glyph_of(letter);
         const uint8_t *rows = TEXT_ROWS[glyph];
         int first = TEXT_LEFT[glyph], width = TEXT_WIDTH[glyph];
         for (int row = 0; row < TEXT_H; row++) {
@@ -98,26 +100,13 @@ int text_draw_scaled(Canvas *c, int x, int y, const char *ascii, uint32_t fg, in
     return x;
 }
 
-/* Copies at most n bytes of from into out, never more than size - 1, and
- * terminates. Returns how many were copied. */
-static size_t copy_some(char *out, size_t size, const char *from, size_t n)
-{
-    if (n > size - 1) {
-        n = size - 1;
-    }
-    memcpy(out, from, n);
-    out[n] = '\0';
-    return n;
-}
-
-void text_cut(const char *ascii, int max_w, char *out, size_t size)
+void text_cut(const char *text, int max_w, char *out, size_t size)
 {
     if (size == 0) {
         return;
     }
-    size_t len = strlen(ascii);
-    if (text_width(ascii) <= max_w) {
-        copy_some(out, size, ascii, len);
+    if (text_width(text) <= max_w) {
+        utf8_copy(out, size, text);
         return;
     }
     int dots = text_width("...");
@@ -127,27 +116,31 @@ void text_cut(const char *ascii, int max_w, char *out, size_t size)
     }
     /* Adds letters while the letters, the gap after them and "..." still fit
      * in max_w, and while out has room for them, "..." and the terminator.
-     * keep counts the letters taken; w is their width. */
+     * keep counts the bytes taken; w is their width. */
     size_t keep = 0;
     int w = 0;
-    while (keep < len) {
-        int next = w + (keep > 0 ? GAP : 0) + TEXT_WIDTH[glyph_of(ascii[keep])];
-        if (next + GAP + dots > max_w || keep + 1 + 4 > size) {
+    const char *at = text;
+    uint32_t letter;
+    while ((letter = utf8_next(&at)) != 0) {
+        int next = w + (keep > 0 ? GAP : 0) + TEXT_WIDTH[glyph_of(letter)];
+        size_t bytes = (size_t)(at - text); /* with this letter */
+        if (next + GAP + dots > max_w || bytes + 4 > size) {
             break;
         }
         w = next;
-        keep++;
+        keep = bytes;
     }
-    size_t n = copy_some(out, size, ascii, keep);
-    memcpy(out + n, "...", 4); /* 4: the three dots and the terminator */
+    memcpy(out, text, keep);
+    memcpy(out + keep, "...", 4); /* 4: the three dots and the terminator */
 }
 
-void text_draw_fixed(Canvas *c, int x, int y, const char *ascii, uint32_t fg,
+void text_draw_fixed(Canvas *c, int x, int y, const char *text, uint32_t fg,
                      uint32_t bg)
 {
-    for (int i = 0; ascii[i] != '\0'; i++) {
+    uint32_t letter;
+    for (int i = 0; (letter = utf8_next(&text)) != 0; i++) {
         int cell_x = x + i * TEXT_FIXED_W;
         canvas_rect(c, cell_x, y, TEXT_FIXED_W, TEXT_H, bg);
-        draw_glyph_ink(c, cell_x, y, glyph_of(ascii[i]), 0, TEXT_FIXED_W, fg);
+        draw_glyph_ink(c, cell_x, y, glyph_of(letter), 0, TEXT_FIXED_W, fg);
     }
 }

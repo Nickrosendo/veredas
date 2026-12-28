@@ -1,6 +1,6 @@
 #include "plural.h"
 
-const char *plural(int64_t n, const char *one, const char *many)
+int plural_one_other(int64_t n)
 {
-    return n == 1 ? one : many;
+    return n == 1 ? 0 : 1;
 }

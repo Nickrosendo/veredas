@@ -4,7 +4,7 @@
 #include "ui.h"
 #include "watch.h"
 
-enum { STORY_CHILD_ROWS = 5, STORY_WATCH_WIDTH = 440 };
+enum { STORY_CHILD_ROWS = 5, STORY_WATCH_WIDTH = 480 };
 
 typedef enum {
     STORY_WATCH_NONE,

@@ -58,6 +58,13 @@ ifneq ($(PLATFORM), web)
 CFLAGS += -pthread
 endif
 
+# The debug build keeps every static const variable, used or not, by default.
+# lang.h has one per phrase in each file that includes it, only for the
+# compiler to check blanks against: this drops the unused ones, as -O2 does.
+ifneq ($(PLATFORM), web)
+CFLAGS += -fno-keep-static-consts
+endif
+
 # make test-threads: the thread checker (ThreadSanitizer) in place of the
 # memory checkers, which it cannot run beside. It watches every memory access
 # from two threads and reports any pair not ordered by a lock (a data race).

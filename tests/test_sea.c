@@ -622,7 +622,7 @@ static void test_notice_took_to_the_sea(void)
     n.last_sample = s.stats.tick + 1; /* as if a new sample were taken */
     notices_check(&n, &s);
     const Notice *x = notices_newest(&n);
-    CHECK(x != NULL && strstr(x->text, "took to the sea") != NULL);
+    CHECK(x != NULL && strstr(notice_text(x), "took to the sea") != NULL);
     CHECK(x != NULL && x->creature == id);
     uint32_t total = n.total;
     n.last_sample = s.stats.tick + 1;

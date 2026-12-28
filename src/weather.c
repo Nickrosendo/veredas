@@ -1,7 +1,6 @@
 #include "weather.h"
 
-#include <stdio.h> /* snprintf */
-
+#include "lang.h"
 #include "years.h" /* years_season */
 
 /* How hard each event pushes. Chosen so each moves a number that can be
@@ -61,10 +60,10 @@ Settings weather_settings(const Settings *base, const Weather *w, uint64_t tick)
 const char *weather_name(int kind)
 {
     switch (kind) {
-    case WEATHER_DROUGHT: return "drought";
-    case WEATHER_HARD_WINTER: return "hard winter";
-    case WEATHER_WARM_YEAR: return "warm year";
-    default: return "clear";
+    case WEATHER_DROUGHT: return T(DROUGHT);
+    case WEATHER_HARD_WINTER: return T(HARD_WINTER);
+    case WEATHER_WARM_YEAR: return T(WARM_YEAR);
+    default: return T(CLEAR);
     }
 }
 
@@ -93,6 +92,6 @@ void weather_label(const Weather *w, uint64_t tick, int ticks_per_year, char *ou
         return;
     }
     /* The last tick it holds is until - 1; until is above tick, so above 0. */
-    snprintf(out, size, "%s, ends in %s", weather_name(w->kind),
-             years_season(w->until - 1, ticks_per_year));
+    lang_write(out, size, X_ENDS_X, weather_name(w->kind),
+               years_in_season(w->until - 1, ticks_per_year));
 }

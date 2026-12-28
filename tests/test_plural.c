@@ -10,13 +10,12 @@
 
 static void test_forms(void)
 {
-    CHECK(strcmp(plural(0, "kill", "kills"), "kills") == 0);
-    CHECK(strcmp(plural(1, "kill", "kills"), "kill") == 0);
-    CHECK(strcmp(plural(2, "kill", "kills"), "kills") == 0);
-    CHECK(strcmp(plural(21, "child", "children"), "children") == 0);
-    CHECK(strcmp(plural(-1, "kill", "kills"), "kills") == 0);
+    CHECK(plural_one_other(0) == 1);
+    CHECK(plural_one_other(1) == 0);
+    CHECK(plural_one_other(2) == 1 && plural_one_other(21) == 1);
+    CHECK(plural_one_other(-1) == 1);
     /* Past 32 bits the count is not cut: 2^32 + 1 is not 1. */
-    CHECK(strcmp(plural(INT64_C(4294967297), "kill", "kills"), "kills") == 0);
+    CHECK(plural_one_other(INT64_C(4294967297)) == 1);
 }
 
 static bool counts_read(uint32_t young, uint32_t kills, const char *want)

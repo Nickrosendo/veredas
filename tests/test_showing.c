@@ -312,9 +312,10 @@ static void test_new_kind_notice(bool rule_on)
         CHECK(n->total == before + 1);
         char fam[16], want[NOTICE_TEXT];
         name_from_id(family, fam, sizeof(fam));
-        snprintf(want, sizeof(want), "a new kind: the first %s of the %s family",
-                 KIND_PLURAL[creature_kind(y)], fam);
-        CHECK(n->total > 0 && strncmp(notices_newest(n)->text, want, strlen(want)) == 0);
+        snprintf(want, sizeof(want), "a new kind: %s of the %s family",
+                 kind_first(creature_kind(y)), fam);
+        CHECK(strstr(want, ": the first ") != NULL);
+        CHECK(n->total > 0 && strncmp(notice_text(notices_newest(n)), want, strlen(want)) == 0);
         CHECK(notices_newest(n)->creature == y->id);
     } else {
         CHECK(n->total == before);

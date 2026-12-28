@@ -13,7 +13,7 @@
 #define SMALL "--seed 6 --size 40x20 --zoom close --window 1280x720 "
 
 /* The card as it was when the first run left. */
-static char caption[128], life[96];
+static char caption[sizeof(app->death_caption)], life[160];
 static Creature body;
 static bool seen;
 static uint64_t sum;
@@ -90,7 +90,7 @@ static void same_card(long n)
     CHECK(card_in() && manual_death(app));
     CHECK(app->sim.pool.falls_total == 0); /* the fall itself is not saved */
     CHECK(strcmp(app->death_caption, caption) == 0);
-    char now[96];
+    char now[160];
     death_life(app, now, sizeof(now));
     CHECK(strcmp(now, life) == 0);
     CHECK(app->death.body.kept && app->death.cause_known);

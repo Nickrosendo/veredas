@@ -8,8 +8,7 @@
 #ifndef VEREDAS_CELLS_H
 #define VEREDAS_CELLS_H
 
-/* ASCII text at (col, row), cut or padded with spaces to exactly
- * max_cols characters. */
+/* Text at (col, row), cut or padded with spaces to exactly max_cols letters. */
 void render_text(int col, int row, const char *text, int max_cols);
 
 /* UTF-8 text at (col, row) in the text colours, written as it is: no

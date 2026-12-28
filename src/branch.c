@@ -4,11 +4,13 @@
 
 #include "save.h" /* sim_copy */
 #include "years.h"
+#include "lang.h"
+#include "utf8.h"
 
 bool branch_make(Branches *b, const Sim *shown, char *err, size_t len)
 {
     if (b->split) {
-        snprintf(err, len, "already split in two: keep one first");
+        utf8_copy(err, len, T(ALREADY_SPLIT_IN_TWO_KEEP_ONE_FIRST));
         return false;
     }
     /* sim_copy fills b->other only on success; on failure there is nothing

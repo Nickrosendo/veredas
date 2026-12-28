@@ -17,13 +17,15 @@ enum {
     KEYHELP_SOUND = 1u << 3, /* a build that has sounds (content.h) */
 };
 
-/* The most lines a column has, and the widest a line is, in characters. */
-#define KEYHELP_MAX_LINES 32
+/* The most lines a column has in any language, the widest a line is, in
+ * letters, and the bytes a line takes (an accented letter is two). */
+#define KEYHELP_MAX_LINES 38
 #define KEYHELP_WIDTH 62
+#define KEYHELP_LINE_BYTES 160
 
 /* Puts column 0 (watching and following) or column 1 (modes, codes and the
- * Sandbox tools) in lines, at most max of them, and returns how many. The
- * strings are fixed text the caller must not free or change. */
-int keyhelp_column(unsigned flags, int column, const char **lines, int max);
+ * Sandbox tools) in lines, at most max of them, and returns how many. In the
+ * language in use; long descriptions wrap under themselves. */
+int keyhelp_column(unsigned flags, int column, char lines[][KEYHELP_LINE_BYTES], int max);
 
 #endif

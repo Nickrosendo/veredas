@@ -23,12 +23,13 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "actions.h" /* PlayerAction */
 #include "sim.h"
 
 /* How many notices the list keeps; older ones fall off its end. */
 #define NOTICES_KEPT 32
-/* Room for one notice's words, the closing '\0' included. */
-#define NOTICE_TEXT 96
+/* Room for one notice's words, the closing '\0' included, in any language. */
+#define NOTICE_TEXT 200
 
 /* The body genes watched, and how many there are. Speed, sight and the
  * givable traits: genes a body shows. Digestion is left out (it follows the
@@ -112,11 +113,43 @@ enum {
     NOTICE_SPREAD   /* a trait the player gave spreads */
 };
 
+/* What a notice says. Its words are made when it is shown, not when it
+ * happens (notice_text), so a list of old notices changes language with the
+ * rest of the screen. */
+enum {
+    SAYS_TEXT,        /* text, as it is: notices_add */
+    SAYS_FIRST_GIANT, /* who, of family */
+    SAYS_LARGEST,     /* the same, and value */
+    SAYS_TACTIC_OF,   /* tactic number, seen in the family of who */
+    SAYS_TACTIC,      /* tactic number, nobody of it left */
+    SAYS_FAMILY_GONE, /* family, once number strong */
+    SAYS_UNLIKE,      /* who, of family: its gene number is value, the family's
+                       * other_value */
+    SAYS_GIFT_SPREADS, /* gift, carried by number */
+    SAYS_GIFT_GONE,    /* gift */
+    SAYS_TO_THE_SEA,   /* family */
+    SAYS_TO_THE_AIR,
+    SAYS_DIVE,        /* family took one of other's, of HABITAT_ number */
+    SAYS_SEA_HUNT,    /* family caught one of other's */
+    SAYS_SHOALS,      /* family */
+    SAYS_NEW_KIND,    /* the first of SPECIES_ number in family */
+    SAYS_AVENGED      /* who killed other, killer of its GRUDGE_ number */
+};
+
+typedef struct {
+    int says;                      /* a SAYS_ value: which of these it uses */
+    uint32_t who, family, other;   /* ids and lineages, named by name_from_id */
+    int number;
+    float value, other_value;
+    PlayerAction gift;
+} NoticeSays;
+
 typedef struct {
     uint64_t tick;
     uint32_t creature; /* who it is about, or NOTICE_NOBODY */
     uint8_t what;      /* a NOTICE_ value from the enum above */
-    char text[NOTICE_TEXT];
+    NoticeSays says;
+    char text[NOTICE_TEXT]; /* only for SAYS_TEXT */
 } Notice;
 
 /* A family that has had NOTICE_FAMILY_MIN members or more. */
@@ -194,10 +227,13 @@ void notices_check(Notices *n, const Sim *s);
 /* Adds one notice; text is cut to fit. */
 void notices_add(Notices *n, uint64_t tick, uint32_t creature,
                  const char *text);
-/* The same, saying what it tells of (NOTICE_TACTIC...); notices_add's are
- * NOTICE_OTHER. */
+/* Adds one that makes its own words, telling of what (NOTICE_TACTIC...);
+ * notices_add's are NOTICE_OTHER. */
 void notices_tell(Notices *n, uint64_t tick, uint32_t creature, int what,
-                  const char *text);
+                  NoticeSays says);
+/* A notice's words, in the language in use. Kept in one place that the next
+ * call writes over: copy them to keep them. The window's thread only. */
+const char *notice_text(const Notice *x);
 /* The notice back places from the newest (0 is the newest), or NULL when
  * there are not that many. A loan: valid until the next notice is added. */
 const Notice *notices_get(const Notices *n, uint32_t back);

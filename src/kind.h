@@ -74,9 +74,13 @@ enum { SPECIES_WOLF, SPECIES_LION, SPECIES_TIGER, SPECIES_OTTER, SPECIES_BEAVER,
 /* The role of each animal, in table order: the rules data above. The drawing's
  * SPECIES table (gfx/species.c) repeats it per row; a test checks they agree. */
 extern const int KIND_ROLE[SPECIES_COUNT];
-/* Each animal's name in the plural ("wolves", "sea turtles"), for the notices,
- * which cannot reach the drawing's names. Not rules data. */
-extern const char *const KIND_PLURAL[SPECIES_COUNT];
+/* An animal's name in the player's language ("sea turtle"), and the first ones
+ * of a family's new kind ("the first sea turtles"): whole phrases, since other
+ * languages change "the first" with the animal. Not rules data; "?" for a
+ * number that is no animal. The drawing's table (gfx/species.c) keeps its own
+ * English names, for the command line. */
+const char *kind_name(int kind);
+const char *kind_first(int kind);
 
 /* A number from the founder's id and the role, the same every time. */
 uint32_t species_hash(uint32_t lineage, int role);

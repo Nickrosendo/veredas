@@ -3,7 +3,8 @@
 #include <stdio.h>  /* snprintf */
 #include <string.h> /* strlen */
 
-#include "plural.h"
+#include "lang.h"
+#include "utf8.h"
 #include "years.h"
 
 int life_find_slot(const Sim *s, uint32_t id)
@@ -204,9 +205,9 @@ static void add(PageLines *l, const char *text)
     if (l->n >= l->max) {
         return;
     }
-    snprintf(l->text[l->n], LIFE_PAGE_LINE_BYTES, "%s", text);
-    if (l->cols >= 0 && l->cols < LIFE_PAGE_LINE_BYTES) {
-        l->text[l->n][l->cols] = '\0';
+    utf8_copy(l->text[l->n], LIFE_PAGE_LINE_BYTES, text);
+    if (l->cols >= 0) {
+        utf8_cut(l->text[l->n], l->cols);
     }
     l->n++;
 }
@@ -218,42 +219,41 @@ static void add_heading(PageLines *l, const LifePage *p, int ticks_per_year)
     name_from_id(p->id, name, sizeof(name));
     name_from_id(p->lineage, family, sizeof(family));
     const char *title = chronicle_title(&p->tally);
-    snprintf(line, sizeof(line), " %s%s%s, of the %s family", name,
-             title[0] != '\0' ? " " : "", title, family);
+    if (title[0] != '\0') {
+        lang_write(line, sizeof(line), NAME_TITLE_OF_THE_FAMILY, name, title, family);
+    } else {
+        lang_write(line, sizeof(line), NAME_OF_THE_FAMILY, name, family);
+    }
     add(l, line);
     years_format(age, sizeof(age), p->age, ticks_per_year);
     if (p->alive) {
-        snprintf(line, sizeof(line), " alive, aged %s, size %.1f, health %.1f",
-                 age, (double)p->size, (double)p->health);
+        lang_write(line, sizeof(line), ALIVE_AGED_X_SIZE_N_HEALTH_N, age, (double)p->size,
+                   (double)p->health);
     } else {
-        snprintf(line, sizeof(line), " dead, aged %s, largest size %.1f", age,
-                 (double)p->size);
+        lang_write(line, sizeof(line), DEAD_AGED_X_LARGEST_SIZE_N, age, (double)p->size);
     }
     add(l, line);
     /* The birth from the tally, which keeps it even when a killer's kills
      * have pushed the birth event out of the 48 kept. */
     int born = years_whole(p->tally.born, ticks_per_year);
     if (p->tally.flags & TALLY_FOUNDER) {
-        snprintf(line, sizeof(line), " year %d: came into the world, a founder",
-                 born);
+        lang_write(line, sizeof(line), YEAR_N_CAME_INTO_THE_WORLD_A, born);
     } else {
         char a[16], b[16];
         name_from_id(p->tally.parents[0], a, sizeof(a));
         name_from_id(p->tally.parents[1], b, sizeof(b));
-        snprintf(line, sizeof(line), " year %d: born to %s and %s", born, a, b);
+        lang_write(line, sizeof(line), YEAR_N_BORN_TO_X_AND_X, born, a, b);
     }
     add(l, line);
     /* %u with explicit conversions, as in panel.c: uint32_t need not be
      * unsigned int on every system. */
-    snprintf(line, sizeof(line),
-             " kills %u (of hunters %u), fights survived %u, heavy wounds %u",
-             (unsigned)p->tally.kills, (unsigned)p->tally.hunter_kills,
-             (unsigned)p->tally.fights, (unsigned)p->tally.heavy_wounds);
+    lang_write(line, sizeof(line), KILLS_N_OF_HUNTERS_N_FIGHTS_SURVIVED,
+               (unsigned)p->tally.kills, (unsigned)p->tally.hunter_kills,
+               (unsigned)p->tally.fights, (unsigned)p->tally.heavy_wounds);
     add(l, line);
-    snprintf(line, sizeof(line),
-             " children %u, kin lost nearby %u, moved to new lands %u %s",
-             (unsigned)p->tally.children, (unsigned)p->tally.kin_lost,
-             (unsigned)p->tally.moves, plural(p->tally.moves, "time", "times"));
+    lang_write(line, sizeof(line), CHILDREN_N_KIN_LOST_NEARBY_N_MOVED,
+               (unsigned)p->tally.children, (unsigned)p->tally.kin_lost,
+               (unsigned)p->tally.moves);
     add(l, line);
     add(l, "");
 }
@@ -296,9 +296,9 @@ void life_page_partners(LifePage *p, const Sim *s)
 static const char *partner_words(int how)
 {
     switch (how) {
-    case PARTNER_SAME: return "the same animal";
-    case PARTNER_FAMILY: return "close family";
-    default: return "another animal";
+    case PARTNER_SAME: return T(THE_SAME_ANIMAL);
+    case PARTNER_FAMILY: return T(CLOSE_FAMILY);
+    default: return T(ANOTHER_ANIMAL);
     }
 }
 
@@ -314,29 +314,31 @@ static void add_partners(PageLines *l, const LifePage *p)
     uint32_t kept = p->young_kept;
     int n = p->n_partners;
     char line[LIFE_PAGE_LINE_BYTES], name[16];
-    add(l, " young by partner:");
+    add(l, T(YOUNG_BY_PARTNER));
     int named = n < LIFE_PAGE_PARTNERS ? n : LIFE_PAGE_PARTNERS;
     uint32_t told = 0;
     for (int k = 0; k < named; k++) {
         name_from_id(shown[k].id, name, sizeof(name));
-        snprintf(line, sizeof(line), "   %d with %s, %s", shown[k].young, name,
-                 partner_words(shown[k].how));
+        lang_write(line, sizeof(line), N_WITH_X_X, shown[k].young, name,
+                   partner_words(shown[k].how));
         add(l, line);
         told += (uint32_t)shown[k].young;
     }
     if (n > named) {
-        snprintf(line, sizeof(line), "   %u with %d other %s",
-                 (unsigned)(kept - told), n - named,
-                 plural(n - named, "partner", "partners"));
+        lang_write(line, sizeof(line), N_WITH_N_OTHER_PARTNER, (unsigned)(kept - told),
+                   n - named);
         add(l, line);
     }
     /* The tally counts every young; the events keep only the newest, the
      * pool's ring the newest BIRTHS_KEPT births, and a loaded world starts
      * the ring empty. */
     if (p->tally.children > kept) {
-        snprintf(line, sizeof(line), "   %u %s whose partner is not kept",
-                 (unsigned)(p->tally.children - kept),
-                 kept > 0 ? "earlier young" : "young");
+        unsigned untold = (unsigned)(p->tally.children - kept);
+        if (kept > 0) {
+            lang_write(line, sizeof(line), N_EARLIER_YOUNG_WHOSE_PARTNER_IS_NOT, untold);
+        } else {
+            lang_write(line, sizeof(line), N_YOUNG_WHOSE_PARTNER_IS_NOT_KEPT, untold);
+        }
         add(l, line);
     }
 }
@@ -346,9 +348,9 @@ int life_page_text(const LifePage *p, int ticks_per_year, int cols,
 {
     PageLines l = {.text = lines, .max = max_lines, .n = 0, .cols = cols};
     if (!p->known) {
-        add(&l, " nothing is recorded of this life");
+        add(&l, T(NOTHING_IS_RECORDED_OF_THIS_LIFE));
         add(&l, "");
-        add(&l, " L or Esc closes");
+        add(&l, T(L_OR_ESC_CLOSES));
         return l.n;
     }
     add_heading(&l, p, ticks_per_year);
@@ -372,16 +374,14 @@ int life_page_text(const LifePage *p, int ticks_per_year, int cols,
     uint32_t lost = p->events_noted - (uint32_t)p->n_events; /* never kept */
     char line[LIFE_PAGE_LINE_BYTES];
     if (lost > 0) {
-        snprintf(line, sizeof(line),
-                 " story, oldest first: the newest %d of %u events are kept",
-                 p->n_events, (unsigned)p->events_noted);
+        lang_write(line, sizeof(line), STORY_OLDEST_FIRST_THE_NEWEST_N_OF, p->n_events,
+                   (unsigned)p->events_noted);
     } else {
-        snprintf(line, sizeof(line), " story, oldest first:");
+        utf8_copy(line, sizeof(line), T(STORY_OLDEST_FIRST));
     }
     add(&l, line);
     if (left_out > 0) {
-        snprintf(line, sizeof(line), "   (%d earlier %s not fit here)",
-                 left_out, plural(left_out, "event does", "events do"));
+        lang_write(line, sizeof(line), N_EARLIER_EVENT_DOES_NOT_FIT_HERE, left_out);
         add(&l, line);
     }
     for (int k = p->n_events - shown; k < p->n_events; k++) {
@@ -392,6 +392,6 @@ int life_page_text(const LifePage *p, int ticks_per_year, int cols,
         add(&l, line);
     }
     add(&l, "");
-    add(&l, p->alive ? " L or Esc closes | j follows" : " L or Esc closes");
+    add(&l, p->alive ? T(L_OR_ESC_CLOSES_J_FOLLOWS) : T(L_OR_ESC_CLOSES));
     return l.n;
 }

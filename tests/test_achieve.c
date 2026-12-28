@@ -462,11 +462,11 @@ static void test_notices(void)
     };
     Bench b;
     open_bench(&b);
-    notices_tell(&b.n, b.s.tick, NOTICE_NOBODY, NOTICE_KIND, "before the first look");
+    notices_tell(&b.n, b.s.tick, NOTICE_NOBODY, NOTICE_KIND, (NoticeSays){0});
     CHECK(look(&b) == 0);
     b.s.tick += (uint64_t)b.s.set.stats_every;
     for (int i = 0; i < 4; i++) {
-        notices_tell(&b.n, b.s.tick, NOTICE_NOBODY, NEWS[i].what, "news");
+        notices_tell(&b.n, b.s.tick, NOTICE_NOBODY, NEWS[i].what, (NoticeSays){0});
         CHECK(look(&b) == ACHIEVE_BIT(NEWS[i].achievement));
         CHECK(look(&b) == 0);
     }
@@ -474,21 +474,21 @@ static void test_notices(void)
     CHECK(look(&b) == 0);
     /* More at once than the list keeps: the newest are still read. */
     for (int i = 0; i < 2 * NOTICES_KEPT; i++) {
-        notices_tell(&b.n, b.s.tick, NOTICE_NOBODY, NOTICE_TACTIC, "news");
+        notices_tell(&b.n, b.s.tick, NOTICE_NOBODY, NOTICE_TACTIC, (NoticeSays){0});
     }
     CHECK(look(&b) == ACHIEVE_BIT(ACHIEVE_WORKED_IT_OUT));
     /* A skip's news, told in it, and at the first sample after it. */
     b.v.counts = false;
     b.s.tick += 600;
-    notices_tell(&b.n, b.s.tick, NOTICE_NOBODY, NOTICE_KIND, "in the skip");
+    notices_tell(&b.n, b.s.tick, NOTICE_NOBODY, NOTICE_KIND, (NoticeSays){0});
     CHECK(look(&b) == 0);
     b.v.counts = true;
     CHECK(after(&b, 1) == 0);
     b.s.tick += (uint64_t)b.s.set.stats_every - 1;
-    notices_tell(&b.n, b.s.tick, NOTICE_NOBODY, NOTICE_KIND, "of the skip's last ticks");
+    notices_tell(&b.n, b.s.tick, NOTICE_NOBODY, NOTICE_KIND, (NoticeSays){0});
     CHECK(look(&b) == 0);
     b.s.tick += (uint64_t)b.s.set.stats_every;
-    notices_tell(&b.n, b.s.tick, NOTICE_NOBODY, NOTICE_KIND, "since");
+    notices_tell(&b.n, b.s.tick, NOTICE_NOBODY, NOTICE_KIND, (NoticeSays){0});
     CHECK(look(&b) == ACHIEVE_BIT(ACHIEVE_SOMETHING_NEW));
     sim_free(&b.s);
 }

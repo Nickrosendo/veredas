@@ -17,9 +17,9 @@
 #include "creature.h"
 #include "sim.h"
 
-/* The longest line doing_text writes, with its '\0': "fighting " and a name
- * of up to 15 letters fit with room to spare. */
-#define DOING_LEN 48
+/* The longest line doing_text writes, with its '\0', in any language:
+ * tests/test_lang.c checks the longest with a name of 15 letters. */
+#define DOING_LEN 96
 
 /* Writes the line for c, a living creature in s, into out (size bytes,
  * always ended with '\0'). The first case that fits wins: asleep (hibernating,

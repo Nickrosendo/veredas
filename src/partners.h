@@ -52,6 +52,5 @@ typedef struct {
 bool partners_lonely(PartnersWatch *w, const Sim *s, const Creature *c);
 
 /* The card's words for it. */
-#define PARTNERS_LINE "no partner of its kind nearby"
 
 #endif

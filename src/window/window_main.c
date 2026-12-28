@@ -30,7 +30,8 @@
 #include "inspect.h"
 #include "levels.h"
 #include "lifepage.h"
-#include "plural.h"
+#include "kind.h"      /* kind_name */
+#include "utf8.h"
 #include "story_watch.h"
 #include "death_card.h"
 #include "doing.h" /* doing_remember_text */
@@ -38,6 +39,7 @@
 #include "lookahead.h"
 #include "lookthread.h"
 #include "tickthread.h"
+#include "userdir.h"
 #include "preludethread.h"
 #include "menus.h"
 #include "notices.h"
@@ -164,7 +166,6 @@ enum { UNTIL_NONE, UNTIL_POUNCE, UNTIL_GIANT, UNTIL_FIGHT, UNTIL_SEA_FIGHT,
 #define JUMP_PAST 8
 #define JUMP_WAIT_FRAMES (20 * FRAMES_PER_SECOND)
 #define JUMP_KEEP_FRAMES (60 * FRAMES_PER_SECOND)
-#define JUMP_LOOKING "looking a season ahead for who to follow..."
 /* Documentary (the meaningful lives plan, A5): the speed a time-lapse through
  * the followed one's sleep runs at, as an index into APP_SPEEDS (15 a second);
  * how many ticks the camera's pick may idle awake before it may be left; and
@@ -263,13 +264,15 @@ static const char WINDOW_USAGE[] =
     "  --hits            on leaving, print where the last frame drew each button,\n"
     "                    and a line on whom the window watches\n"
     "                    and the key it presses (for tests)\n"
-    "  --earned          print a line as each achievement is earned (for tests)\n"
-    "  -h, --help        this text\n"
-    "  --version         the version\n";
+    "  --earned          print a line as each achievement is earned (for tests)\n";
 
-/* The keys, apart from the options: ISO C promises only 4095 characters in
- * one string literal, and the two together are longer. */
+/* The last options and the keys, apart from the rest: ISO C promises only
+ * 4095 characters in one string literal, and the two together are longer. */
 static const char WINDOW_KEYS[] =
+    "  --language CODE   speak en, pt-BR or es-419 this time, whatever was\n"
+    "                    chosen in the game\n"
+    "  -h, --help        this text\n"
+    "  --version         the version\n"
     "keys: space pause, +/- speed, r new world, s save, q quit, arrows move,\n"
     "      (r, q, d, o and closing the window ask first when a world would be\n"
     "      lost: Enter goes on, s saves and goes on, Esc keeps watching)\n"
@@ -363,7 +366,11 @@ typedef struct {
     /* A subject a skip lost (it died during the skip): kept until the skip's
      * summary closes, then offered as a death once (update_following). */
     WatchSelection skip_lost;
-    char death_caption[128];
+    /* The death's words, and the event they are made from (death_words), kept
+     * so that a change of language can make them again. */
+    LifeEvent death_event;
+    bool death_told; /* how it died is known: death_event says it */
+    char death_caption[200], death_how[200];
     bool children_open;
     int child_page, child_focus;
     int child_rows_cached, child_page_cached;
@@ -466,7 +473,7 @@ typedef struct {
     FILE *record;
     bool record_failed;
     int notice_frames;
-    char notice[256];
+    char notice[400];
     bool save_available; /* checked on startup and when opening World */
     uint64_t body_ms;  /* a clock that stops while paused */
     uint64_t last_ms;
@@ -494,7 +501,7 @@ typedef struct {
      * ask_can_save: whether it offers to save this world first. */
     bool asking, ask_shown, ask_can_save;
     AskFor ask_for;
-    char ask_line[280]; /* a notice (256) and "Could not save: " */
+    char ask_line[480]; /* a notice (400) and "Could not save: " */
     /* The world d or o will open, read before the question about it. */
     NextWorld next;
     /* Quitting with --save failed to write it: the next yes quits anyway. */
@@ -579,10 +586,10 @@ typedef struct {
     uint32_t button_clicks;
     float water_share;
     uint64_t water_ms;
-    /* The language in use, and its box: open or not, and the row Enter
+    /* The language box (the language itself is lang.h's): open or not, whether a
+     * choice is kept for the next sitting, and the row Enter
      * chooses. Not kept in a file while there is only one to choose. */
-    int language;
-    bool language_open;
+    bool language_open, language_kept;
     int language_row;
     Playlog playlog; /* counted always, written only with --playlog */
     FrameLog frame_log; /* off unless --frame-log */
@@ -958,10 +965,8 @@ static void click(App *a, int x, int y)
 #else
         bool can_give = a->sandbox.on;
 #endif
-        say(a, can_give ? "its card is on the right: story, let go and give trait "
-                          "are buttons there"
-                        : "its card is on the right: story and let go are buttons "
-                          "there",
+        say(a, can_give ? T(ITS_CARD_IS_ON_THE_RIGHT_STORY)
+                        : T(ITS_CARD_IS_ON_THE_RIGHT_STORY_AND),
             3 * NOTICE_FRAMES);
     }
 }
@@ -985,7 +990,7 @@ static void follow_from_panel(App *a, int key)
     if (slot >= 0) {
         player_select(a, slot, false);
     } else {
-        say(a, "nobody to follow", NOTICE_FRAMES);
+        say(a, T(NOBODY_TO_FOLLOW), NOTICE_FRAMES);
     }
 }
 
@@ -1098,24 +1103,24 @@ static const char *ask_first_line(const App *a, AskFor what)
 {
     bool save_file = a->opt->save_path != NULL;
     if (PLATFORM_IS_PAGE) {
-        return "Its time so far is lost.";
+        return T(ITS_TIME_SO_FAR_IS_LOST);
     }
     if (what == ASK_CONTINUE && save_file) {
-        return "Saving first is off: it would replace that save.";
+        return T(SAVING_FIRST_IS_OFF_IT_WOULD_REPLACE);
     }
     if (sim_is_over(screen_world(a)) && other_lives(a)) {
-        return "This branch has died out; the other one still lives.";
+        return T(THIS_BRANCH_HAS_DIED_OUT_THE_OTHER);
     }
     if (what == ASK_QUIT && save_file) {
-        return "The branch shown gets saved. The other one is lost.";
+        return T(THE_BRANCH_SHOWN_GETS_SAVED_THE_OTHER);
     }
     if ((what == ASK_CODE || what == ASK_NEW_WORLD) && save_file) {
-        return "Quitting later saves the new world over this one.";
+        return T(QUITTING_LATER_SAVES_THE_NEW_WORLD_OVER);
     }
     if (a->branches.split) {
-        return "Saving keeps only the branch shown.";
+        return T(SAVING_KEEPS_ONLY_THE_BRANCH_SHOWN);
     }
-    return "Any time you have not saved is lost.";
+    return T(ANY_TIME_YOU_HAVE_NOT_SAVED_IS);
 }
 
 /* Opens the question about what; one already open is replaced. */
@@ -1129,7 +1134,7 @@ static void open_ask(App *a, AskFor what)
     a->ask_can_save = !PLATFORM_IS_PAGE &&
                       !(a->opt->save_path != NULL &&
                         (what == ASK_CONTINUE || what == ASK_QUIT));
-    snprintf(a->ask_line, sizeof(a->ask_line), "%s", ask_first_line(a, what));
+    utf8_copy(a->ask_line, sizeof(a->ask_line), ask_first_line(a, what));
     a->world_menu_open = false;
     /* A press or drag under way on the map ends here. */
     a->pressed = a->dragging = false;
@@ -1231,8 +1236,8 @@ static void restart_with_setup(App *a)
     bool first = a->prelude.active; /* the setup screen held the start */
     sandbox_setup_apply(&a->sandbox, &a->sim.set);
     start_world(a, a->sim.seed);
-    say(a, first ? "the world starts, with the bodies' new rules"
-                 : "a new start: the same seed, with the bodies' new rules",
+    say(a, first ? T(THE_WORLD_STARTS_WITH_THE_BODIES_NEW)
+                 : T(A_NEW_START_THE_SAME_SEED_WITH),
         2 * NOTICE_FRAMES);
 }
 
@@ -1273,16 +1278,16 @@ static void copy_code(App *a)
 {
     char *text = NULL;
     if (!worldcode_write(&a->sim, &text)) {
-        say(a, "no memory left to make the world code", NOTICE_FRAMES);
+        say(a, T(NO_MEMORY_LEFT_TO_MAKE_THE_WORLD), NOTICE_FRAMES);
         return;
     }
     char *link = page_link(text);
     if (link != NULL) {
         if (platform_clipboard_set(link)) {
-            say(a, "link to this world copied: whoever opens it sees it replayed",
+            say(a, T(LINK_TO_THIS_WORLD_COPIED_WHOEVER_OPENS),
                 2 * NOTICE_FRAMES);
         } else {
-            say(a, "could not put the link on the clipboard", NOTICE_FRAMES);
+            say(a, T(COULD_NOT_PUT_THE_LINK_ON_THE), NOTICE_FRAMES);
         }
         free(link);
         free(text);
@@ -1301,15 +1306,18 @@ static void copy_code(App *a)
         fflush(stdout);
     }
     if (platform_clipboard_set(text)) {
-        char line[96];
-        snprintf(line, sizeof(line), "world code copied (%zu characters%s): o "
-                                     "opens it",
-                 strlen(text), CODE_IN_TERMINAL ? "; also in the terminal" : "");
+        char line[200];
+        if (CODE_IN_TERMINAL) {
+            lang_write(line, sizeof(line), WORLD_CODE_COPIED_N_CHARACTERS_ALSO_IN,
+                       strlen(text));
+        } else {
+            lang_write(line, sizeof(line), WORLD_CODE_COPIED_N_CHARACTERS_O_OPENS,
+                       strlen(text));
+        }
         say(a, line, 2 * NOTICE_FRAMES);
     } else {
-        say(a, CODE_IN_TERMINAL ? "could not use the clipboard: the world code "
-                                  "is in the terminal"
-                                : "could not put the world code on the clipboard",
+        say(a, CODE_IN_TERMINAL ? T(COULD_NOT_USE_THE_CLIPBOARD_THE_WORLD)
+                                : T(COULD_NOT_PUT_THE_WORLD_CODE_ON),
             NOTICE_FRAMES);
     }
     free(text);
@@ -1347,7 +1355,7 @@ static bool read_code(const char *text, WorldCode *code, char *err, size_t len)
      * an int. */
     if ((long)code->w * (long)code->h > (long)CODE_MAX_CELLS ||
         code->set.pool_capacity > CODE_MAX_POOL) {
-        snprintf(err, len, "that world is too big for the browser demo");
+        utf8_copy(err, len, T(THAT_WORLD_IS_TOO_BIG_FOR_THE));
         worldcode_free(code);
         return false;
     }
@@ -1543,15 +1551,15 @@ static void restored_line(const App *a, char *out, size_t size)
     char name[16];
     if (a->inspect.following) {
         name_from_id(a->inspect.id, name, sizeof(name));
-        char whom[32];
+        char whom[64];
         bar_follow_text(name, a->selection.origin == WATCH_FOLLOW_AUTOMATIC,
                         whom, sizeof(whom));
-        snprintf(out, size, "Year %d - %s - %s", year, season, whom);
+        lang_write(out, size, YEAR_SEASON_WHOM, year, season, whom);
     } else if (a->death.subject.animal.present) {
         name_from_id(a->death.subject.animal.id, name, sizeof(name));
-        snprintf(out, size, "Year %d - %s - %s has died", year, season, name);
+        lang_write(out, size, YEAR_N_X_X_HAS_DIED, year, season, name);
     } else {
-        snprintf(out, size, "Year %d - %s - watching freely", year, season);
+        lang_write(out, size, YEAR_N_X_WATCHING_FREELY, year, season);
     }
 }
 
@@ -1574,21 +1582,21 @@ static void restore_watch(App *a, WatchStoreLoadResult got, const WatchViewSnaps
     restore_options(a);
     const char *prefix = loaded != NULL ? loaded : "";
     const char *gap = loaded != NULL ? ": " : "";
-    char when[96];
+    char when[200];
     restored_line(a, when, sizeof(when));
     char line[sizeof(a->notice)];
     switch (got) {
     case WATCH_STORE_VALID:
         snprintf(line, sizeof(line), "%s%s%s%s", prefix, gap, when,
-                 story_gone ? " (its Story is no longer available)" : "");
+                 story_gone ? T(ITS_STORY_IS_NO_LONGER_AVAILABLE) : "");
         break;
     case WATCH_STORE_INVALID:
-        snprintf(line, sizeof(line), "%s%sviewing details were damaged; the view "
-                                     "starts fresh", prefix, gap);
+        snprintf(line, sizeof(line), "%s%s%s", prefix, gap,
+                 T(VIEWING_DETAILS_WERE_DAMAGED_THE_VIEW_STARTS));
         break;
     case WATCH_STORE_MISMATCH:
-        snprintf(line, sizeof(line), "%s%sviewing details belong to another save; "
-                                     "the view starts fresh", prefix, gap);
+        snprintf(line, sizeof(line), "%s%s%s", prefix, gap,
+                 T(VIEWING_DETAILS_BELONG_TO_ANOTHER_SAVE_THE));
         break;
     default: /* WATCH_STORE_ABSENT: a world on its own, as always */
         snprintf(line, sizeof(line), "%s", prefix);
@@ -1664,7 +1672,7 @@ static bool save_current_world(App *a, char *notice, size_t size)
      * save about to be opened would replace it. */
     if (a->next.ready && !a->next.replay &&
         strcmp(chosen.path, a->next.path.path) == 0) {
-        snprintf(notice, size, "cannot save over the save to open: try again");
+        utf8_copy(notice, size, T(CANNOT_SAVE_OVER_THE_SAVE_TO_OPEN));
         return false;
     }
     WatchViewSnapshot view = view_snapshot(a);
@@ -1708,7 +1716,7 @@ static void open_code(App *a)
 {
     char *text = platform_clipboard_get();
     if (text == NULL) {
-        say(a, "copy a world code first, then o", NOTICE_FRAMES);
+        say(a, T(COPY_A_WORLD_CODE_FIRST_THEN_O), NOTICE_FRAMES);
         return;
     }
     char err[128];
@@ -1724,7 +1732,7 @@ static void open_code(App *a)
 
 static void say(App *a, const char *text, int frames)
 {
-    snprintf(a->notice, sizeof(a->notice), "%s", text);
+    utf8_copy(a->notice, sizeof(a->notice), text);
     a->notice_frames = frames;
 }
 
@@ -1741,7 +1749,7 @@ static void toggle_page(App *a)
     } else if (a->inspect.following) {
         life_page_open(&a->page, screen_world(a), a->inspect.id);
     } else if (!life_page_open_most_notable(&a->page, screen_world(a))) {
-        say(a, "no life recorded yet", NOTICE_FRAMES);
+        say(a, T(NO_LIFE_RECORDED_YET), NOTICE_FRAMES);
     }
 }
 
@@ -1751,8 +1759,11 @@ static void toggle_page(App *a)
 static int slot_on_top_line(const App *a)
 {
     const Notice *x = notices_newest(&a->notices);
-    if (a->notice_frames == 0 || x == NULL || x->creature == NOTICE_NOBODY ||
-        strncmp(a->notice, x->text, strlen(x->text)) != 0) {
+    if (a->notice_frames == 0 || x == NULL || x->creature == NOTICE_NOBODY) {
+        return -1;
+    }
+    const char *words = notice_text(x);
+    if (strncmp(a->notice, words, strlen(words)) != 0) {
         return -1;
     }
     return life_find_slot(screen_world(a), x->creature);
@@ -1767,9 +1778,9 @@ static void follow_notice(App *a, const Notice *x)
         player_select(a, slot, true);
         a->notices_open = false;
     } else {
-        say(a, x == NULL ? "no notice there"
-               : x->creature == NOTICE_NOBODY ? "that notice is about nobody to follow"
-                                  : "that creature is dead",
+        say(a, x == NULL ? T(NO_NOTICE_THERE)
+               : x->creature == NOTICE_NOBODY ? T(THAT_NOTICE_IS_ABOUT_NOBODY_TO_FOLLOW)
+                                  : T(THAT_CREATURE_IS_DEAD),
             NOTICE_FRAMES);
     }
 }
@@ -1798,7 +1809,7 @@ static void jump(App *a)
         if (slot >= 0) {
             player_select(a, slot, true);
         } else {
-            say(a, "that creature is dead", NOTICE_FRAMES);
+            say(a, T(THAT_CREATURE_IS_DEAD), NOTICE_FRAMES);
         }
         return;
     }
@@ -1811,13 +1822,13 @@ static void jump(App *a)
         return;
     }
     if (sim_is_over(screen_world(a))) {
-        say(a, "nobody is alive to follow", NOTICE_FRAMES);
+        say(a, T(NOBODY_IS_ALIVE_TO_FOLLOW), NOTICE_FRAMES);
         return;
     }
     a->notices_open = false;
     a->jump_card = manual_death(a);
     a->jump_wait = JUMP_WAIT_FRAMES;
-    say(a, JUMP_LOOKING, JUMP_WAIT_FRAMES);
+    say(a, T(LOOKING_A_SEASON_AHEAD_FOR_WHO_TO), JUMP_WAIT_FRAMES);
 }
 
 static StoryWatchKind watch_kind(const App *a)
@@ -1892,13 +1903,26 @@ static void open_death_story(App *a)
  * was recorded, the story kept while it was followed, and its body from its
  * fall. saved: the body a save kept with its death, or NULL; used when the
  * world shown does not have the fall, as a loaded one never does. */
+/* The death's two texts, in the language in use: its caption ("Varo was killed
+ * by Doru"), and how it died, to go under the name on its card. */
+static void death_words(App *a)
+{
+    char name[16];
+    name_from_id(a->death.subject.animal.id, name, sizeof(name));
+    if (a->death_told) {
+        chronicle_caption(&a->death_event, name, a->death_caption, sizeof(a->death_caption));
+        chronicle_death(&a->death_event, a->death_how, sizeof(a->death_how));
+    } else {
+        lang_write(a->death_caption, sizeof(a->death_caption), X_DIED, name);
+        utf8_copy(a->death_how, sizeof(a->death_how), T(DIED));
+    }
+}
+
 static void note_death(App *a, WatchSelection subject, const WatchDeadBody *saved)
 {
     const Sim *s = screen_world(a);
     LifeEvent event;
     bool known = life_death_event(s, subject.animal.id, &event);
-    char name[16];
-    name_from_id(subject.animal.id, name, sizeof(name));
     a->child_rows_cached = 0;
     a->death_story = a->kept_story;
     a->death = (WatchPendingDeath){
@@ -1932,16 +1956,15 @@ static void note_death(App *a, WatchSelection subject, const WatchDeadBody *save
     a->death_killer = known ? watch_killer(s, (DeathCause)event.value, event.other_id)
                       : body->kept ? watch_killer(s, body->cause, body->by)
                                    : (WatchKiller){0};
+    a->death_told = known || body->kept;
     if (known) {
-        chronicle_caption(&event, name, a->death_caption, sizeof(a->death_caption));
+        a->death_event = event;
     } else if (body->kept) {
         /* Not in the chronicle, but the fall says how: told the same way. */
-        LifeEvent died = {.tick = body->tick, .kind = LIFE_DIED, .other_id = body->by,
-                          .value = (int32_t)body->cause};
-        chronicle_caption(&died, name, a->death_caption, sizeof(a->death_caption));
-    } else {
-        snprintf(a->death_caption, sizeof(a->death_caption), "%s died", name);
+        a->death_event = (LifeEvent){.tick = body->tick, .kind = LIFE_DIED,
+                                     .other_id = body->by, .value = (int32_t)body->cause};
     }
+    death_words(a);
     if (manual_death(a)) {
         /* An open Story gives way, or it would cover the map the card stands
          * over; l on the card opens the dead animal's (the owner's decision,
@@ -1970,13 +1993,13 @@ static WatchAnimalId shown_target(const App *a, int key)
 static void child_stale(App *a, bool missing)
 {
     a->child_rows_cached = 0;
-    say(a, missing ? "That child is no longer available. Choose again"
-                   : "Those children changed. Choose again", 2 * NOTICE_FRAMES);
+    say(a, missing ? T(THAT_CHILD_IS_NO_LONGER_AVAILABLE_CHOOSE)
+                   : T(THOSE_CHILDREN_CHANGED_CHOOSE_AGAIN), 2 * NOTICE_FRAMES);
 }
 
 static void killer_stale(App *a)
 {
-    say(a, "The killer is no longer alive. Choose again", 2 * NOTICE_FRAMES);
+    say(a, T(THE_KILLER_IS_NO_LONGER_ALIVE_CHOOSE), 2 * NOTICE_FRAMES);
 }
 
 static bool watch_action(App *a, int key)
@@ -2010,7 +2033,7 @@ static bool watch_action(App *a, int key)
                 player_select(a, slot, true);
             } else {
                 a->child_rows_cached = 0;
-                say(a, "That family member is no longer available. Choose again",
+                say(a, T(THAT_FAMILY_MEMBER_IS_NO_LONGER_AVAILABLE),
                     2 * NOTICE_FRAMES);
             }
         }
@@ -2152,7 +2175,7 @@ static void fav_toggle_panel(App *a)
         return;
     }
     if (manual_death(a)) {
-        say(a, "choose a child or return to the world first", NOTICE_FRAMES);
+        say(a, T(CHOOSE_A_CHILD_OR_RETURN_TO_THE), NOTICE_FRAMES);
         return;
     }
     a->favourites_open = true;
@@ -2223,12 +2246,15 @@ static bool star_chooses(App *a, uint32_t id)
 static void star_toggle(App *a, WatchFavouriteKind kind, uint32_t id, uint32_t lineage)
 {
     WatchFavouriteKey key = {kind, id};
-    char name[16], line[128];
+    char name[16], line[200];
     name_from_id(id, name, sizeof(name));
+    bool family = kind == WATCH_FAMILY;
     if (watch_favourites_remove(&a->favourites, key)) {
-        snprintf(line, sizeof(line), kind == WATCH_FAMILY
-                     ? "the %s family is no longer a favourite"
-                     : "%s is no longer a favourite animal", name);
+        if (family) {
+            lang_write(line, sizeof(line), THE_X_FAMILY_IS_NO_LONGER_A, name);
+        } else {
+            lang_write(line, sizeof(line), X_IS_NO_LONGER_A_FAVOURITE_ANIMAL, name);
+        }
     } else {
         WatchAddResult added = watch_favourites_add(
             &a->favourites, (WatchFavourite){.key = key, .last_lineage = lineage});
@@ -2236,15 +2262,14 @@ static void star_toggle(App *a, WatchFavouriteKind kind, uint32_t id, uint32_t l
             earn(a, ACHIEVE_BIT(ACHIEVE_NAME_TO_REMEMBER));
         }
         if (added == WATCH_FAVOURITE_FULL) {
-            snprintf(line, sizeof(line), "Favourites are full (%d). Remove a "
-                     "favourite to add another (i)", WATCH_FAVOURITE_MAX);
+            lang_write(line, sizeof(line), FAVOURITES_ARE_FULL_N_REMOVE_A_FAVOURITE,
+                       WATCH_FAVOURITE_MAX);
         } else if (kind == WATCH_ANIMAL && star_chooses(a, id)) {
-            snprintf(line, sizeof(line), "%s is a favourite animal: the camera "
-                     "stays on it. i lists them", name);
+            lang_write(line, sizeof(line), X_IS_A_FAVOURITE_ANIMAL_THE_CAMERA, name);
+        } else if (family) {
+            lang_write(line, sizeof(line), THE_X_FAMILY_IS_A_FAVOURITE_I, name);
         } else {
-            snprintf(line, sizeof(line), kind == WATCH_FAMILY
-                         ? "the %s family is a favourite: i lists them"
-                         : "%s is a favourite animal: i lists them", name);
+            lang_write(line, sizeof(line), X_IS_A_FAVOURITE_ANIMAL_I_LISTS, name);
         }
     }
     say(a, line, 2 * NOTICE_FRAMES);
@@ -2281,12 +2306,12 @@ static void star_key(App *a, WatchFavouriteKind kind)
     uint32_t id = 0, lineage = 0;
     bool known;
     if (!star_subject(a, &id, &lineage, &known)) {
-        say(a, "follow an animal or open a Story first, then t or z marks a favourite",
+        say(a, T(FOLLOW_AN_ANIMAL_OR_OPEN_A_STORY),
             2 * NOTICE_FRAMES);
         return;
     }
     if (kind == WATCH_FAMILY && !known) {
-        say(a, "nothing is known of this animal's family", NOTICE_FRAMES);
+        say(a, T(NOTHING_IS_KNOWN_OF_THIS_ANIMALS_FAMILY), NOTICE_FRAMES);
         return;
     }
     star_toggle(a, kind, kind == WATCH_FAMILY ? lineage : id, lineage);
@@ -2334,10 +2359,9 @@ static void fav_follow(App *a, const FavRow *row)
     int slot = life_find_slot(s, row->result.target_id);
     if (slot < 0 || (row->entry.key.kind == WATCH_FAMILY &&
                      s->pool.items[slot].lineage != row->entry.key.id)) {
-        char name[16], line[96];
+        char name[16], line[200];
         name_from_id(row->result.target_id, name, sizeof(name));
-        snprintf(line, sizeof(line), "%s is no longer there. The list is updated: "
-                 "choose again", name);
+        lang_write(line, sizeof(line), X_IS_NO_LONGER_THERE_THE_LIST, name);
         say(a, line, 2 * NOTICE_FRAMES);
         fav_refresh(a);
         return;
@@ -2368,9 +2392,11 @@ static void fav_remove(App *a, const FavRow *row)
     }
     char name[16], line[96];
     name_from_id(key.id, name, sizeof(name));
-    snprintf(line, sizeof(line), key.kind == WATCH_FAMILY
-                 ? "removed the %s family from favourites"
-                 : "removed %s from favourites", name);
+    if (key.kind == WATCH_FAMILY) {
+        lang_write(line, sizeof(line), REMOVED_THE_X_FAMILY_FROM_FAVOURITES, name);
+    } else {
+        lang_write(line, sizeof(line), REMOVED_X_FROM_FAVOURITES, name);
+    }
     say(a, line, 2 * NOTICE_FRAMES);
     fav_refresh(a);
 }
@@ -2384,7 +2410,7 @@ static void fav_primary(App *a, const FavRow *row)
     } else if (fav_row_can_open(row)) {
         fav_open(a, row);
     } else {
-        say(a, "nobody of it lives to follow: Remove takes it off the list",
+        say(a, T(NOBODY_OF_IT_LIVES_TO_FOLLOW_REMOVE),
             2 * NOTICE_FRAMES);
     }
 }
@@ -2574,11 +2600,11 @@ static bool same_in_both(const Sim *a, const Sim *b, uint32_t id)
 static void switch_branch(App *a)
 {
     if (!a->branches.split) {
-        say(a, "one world only: x splits it in two", NOTICE_FRAMES);
+        say(a, T(ONE_WORLD_ONLY_X_SPLITS_IT_IN), NOTICE_FRAMES);
         return;
     }
     if (!branch_switch(&a->branches, &a->sim)) {
-        say(a, "the other branch is still catching up", NOTICE_FRAMES);
+        say(a, T(THE_OTHER_BRANCH_IS_STILL_CATCHING_UP), NOTICE_FRAMES);
         return;
     }
     world_changed(a, true); /* the other world is the one shown now */
@@ -2617,7 +2643,7 @@ static void switch_branch(App *a)
     a->other_achieve = watch;
     achieve_rest(&a->achieve);
     a->achieve.notices_seen = a->notices.total;
-    say(a, a->branches.shown == 0 ? "branch A" : "branch B", NOTICE_FRAMES);
+    say(a, a->branches.shown == 0 ? T(BRANCH_A) : T(BRANCH_B), NOTICE_FRAMES);
 }
 
 /* x: splits the world in two; while split, x twice keeps the one shown. */
@@ -2630,20 +2656,19 @@ static void branch_key(App *a)
             a->other_favourites = a->favourites; /* copied by value */
             a->other_achieve = a->achieve;
             playlog_verb(&a->playlog, PLAYLOG_VERB_SPLIT, platform_now_ms());
-            say(a, "split in two: this is A, Tab shows B; "
-                   "try something in one", 2 * NOTICE_FRAMES);
+            say(a, T(SPLIT_IN_TWO_THIS_IS_A_TAB), 2 * NOTICE_FRAMES);
         } else {
             say(a, err, NOTICE_FRAMES);
         }
     } else if (!a->keep_asked) {
         a->keep_asked = true;
-        say(a, "x again keeps this branch and drops the other", NOTICE_FRAMES);
+        say(a, T(X_AGAIN_KEEPS_THIS_BRANCH_AND_DROPS), NOTICE_FRAMES);
     } else {
         branch_keep_shown(&a->branches);
         a->other_favourites = (WatchFavourites){0}; /* the dropped branch's */
         a->other_achieve = (AchieveWatch){0};
         a->keep_asked = false;
-        say(a, "kept this branch; one world again", NOTICE_FRAMES);
+        say(a, T(KEPT_THIS_BRANCH_ONE_WORLD_AGAIN), NOTICE_FRAMES);
     }
 }
 
@@ -2703,7 +2728,7 @@ static void ask_not_saved(App *a)
     for (const char *c = strstr(why, ": "); c != NULL; c = strstr(why, ": ")) {
         why = c + 2;
     }
-    snprintf(a->ask_line, sizeof(a->ask_line), "Could not save: %s", why);
+    lang_write(a->ask_line, sizeof(a->ask_line), COULD_NOT_SAVE_X, why);
 }
 
 /* Leaves the program. With --save the world is written first, while there is
@@ -2855,7 +2880,7 @@ static bool sound_key(App *a, int key)
         sound_toggle_all(&s);
         sound_out_set(&a->sound, s);
         if (!a->sound_open) { /* the box shows it */
-            say(a, sound_silent(&s) ? "sound off (b)" : "sound on (b)", NOTICE_FRAMES);
+            say(a, sound_silent(&s) ? T(SOUND_OFF_B) : T(SOUND_ON_B), NOTICE_FRAMES);
         }
     } else if (key == 'p' || key == 'P') {
         a->sound_open = !a->sound_open;
@@ -2894,10 +2919,43 @@ static bool sound_button(App *a, int key)
     return true;
 }
 
+/* The file the language is kept in, beside the sound's. */
+#define LANGUAGE_FILE "language.txt"
+
+/* From here on the screen speaks this language. Almost every word on it is
+ * made afresh each frame; the few that are kept are made again here, and the
+ * message on the top line, said in the old one, goes. */
 static void choose_language(App *a, int language)
 {
-    a->language = language;
     a->language_open = false;
+    if (language == lang_current()) {
+        return;
+    }
+    lang_use(language);
+    a->notice[0] = '\0';
+    a->notice_frames = 0;
+    if (a->death.subject.animal.present) {
+        death_words(a);
+    }
+    char path[4096];
+    if (a->language_kept && userdir_data_file_here(path, sizeof(path), LANGUAGE_FILE, true)) {
+        (void)lang_setting_write(language, path); /* or next time as before */
+    }
+}
+
+/* The language to start in: --language, else the one kept from last time,
+ * else English. A --frames run neither reads nor keeps one, so that tests and
+ * screenshots are the same on every computer. */
+static void start_language(App *a, int asked)
+{
+    a->language_kept = a->opt->frames == 0;
+    int language = asked;
+    char path[4096];
+    if (language < 0 && a->language_kept &&
+        userdir_data_file_here(path, sizeof(path), LANGUAGE_FILE, false)) {
+        language = lang_setting_read(path);
+    }
+    lang_use(language >= 0 ? language : LANGUAGE_ENGLISH);
 }
 
 /* The language box's keys while it is open, on every screen: up and down,
@@ -2927,7 +2985,7 @@ static bool language_button(App *a, int key)
     if (key == UI_KEY_LANGUAGE) {
         a->world_menu_open = a->sound_open = false;
         a->language_open = true;
-        a->language_row = a->language;
+        a->language_row = lang_current();
     } else if (key == UI_KEY_LANGUAGE_CLOSE) {
         a->language_open = false;
     } else if (key >= UI_KEY_LANGUAGE_FIRST && key < UI_KEY_LANGUAGE_FIRST + LANGUAGES) {
@@ -3009,7 +3067,7 @@ static void handle_key(App *a, int key)
         (key == 'e' || key == 'E' || key == 'k' || key == 'K' ||
          key == 'g' || key == 'G' || key == 'w' || key == 'W' ||
          key == 'u' || key == 'U')) {
-        say(a, "choose a child or return to the world first", NOTICE_FRAMES);
+        say(a, T(CHOOSE_A_CHILD_OR_RETURN_TO_THE), NOTICE_FRAMES);
         return;
     }
     /* The open notice list takes the number keys: each follows a row. */
@@ -3062,7 +3120,7 @@ static void handle_key(App *a, int key)
 #ifdef VEREDAS_DEMO
     if (a->sandbox.on &&
         (key == 'x' || key == 'X' || key == '\t' || key == 'v' || key == 'V')) {
-        say(a, "not in the browser demo: weather only (w)", NOTICE_FRAMES);
+        say(a, T(NOT_IN_THE_BROWSER_DEMO_WEATHER_ONLY), NOTICE_FRAMES);
         return;
     }
 #endif
@@ -3080,7 +3138,7 @@ static void handle_key(App *a, int key)
         if (a->branches.split) {
             a->compare_open = !a->compare_open;
         } else {
-            say(a, "nothing to compare: x splits the world in two first",
+            say(a, T(NOTHING_TO_COMPARE_X_SPLITS_THE_WORLD),
                 NOTICE_FRAMES);
         }
         a->redraw = true;
@@ -3095,7 +3153,7 @@ static void handle_key(App *a, int key)
     case ' ':
         a->paused = !a->paused;
         if (manual_death(a) && a->fall_watching) {
-            say(a, a->paused ? "time will stay paused" : "time will resume after choosing",
+            say(a, a->paused ? T(TIME_WILL_STAY_PAUSED) : T(TIME_WILL_RESUME_AFTER_CHOOSING),
                 NOTICE_FRAMES);
         }
         break;
@@ -3160,7 +3218,7 @@ static void handle_key(App *a, int key)
         a->notices_open = !a->notices_open;
         if (a->notices_open && a->notices.total == 0) {
             a->notices_open = false;
-            say(a, "no notices yet", NOTICE_FRAMES);
+            say(a, T(NO_NOTICES_YET), NOTICE_FRAMES);
         }
         break;
     case '/': /* the ? key: SDL gives the key, not the character shift makes */
@@ -3192,8 +3250,8 @@ static void handle_key(App *a, int key)
     case 'f':
     case 'F':
         a->look_on = !a->look_on;
-        say(a, a->look_on ? "camera on: it picks who to follow when you let go"
-                          : "camera off: follow by hand", NOTICE_FRAMES);
+        say(a, a->look_on ? T(CAMERA_ON_IT_PICKS_WHO_TO_FOLLOW)
+                          : T(CAMERA_OFF_FOLLOW_BY_HAND), NOTICE_FRAMES);
         break;
     case KEY_ESCAPE:
         /* The pages first, so Esc never lets go of a creature behind them. */
@@ -3259,8 +3317,8 @@ static void press_button(App *a, int key)
     case UI_KEY_CLOSE_KEYS: a->keys_open = false; break;
     case UI_KEY_LET_GO: release_follow(a); break;
     case UI_KEY_MENU_FIRST:
-        say(a, sandbox_skipping(&a->sandbox) ? "skipping ahead: Esc stops it"
-                                             : "close the menu first (Esc)",
+        say(a, sandbox_skipping(&a->sandbox) ? T(SKIPPING_AHEAD_ESC_STOPS_IT)
+                                             : T(CLOSE_THE_MENU_FIRST_ESC),
             NOTICE_FRAMES);
         break;
     default: handle_key(a, key); break;
@@ -3327,7 +3385,7 @@ static void handle_event(App *a, const Event *e)
              !same_animal(a->pressed_child, shown_target(a, key)))) {
             if (down_key == UI_KEY_WATCH_FAMILY) {
                 a->child_rows_cached = 0;
-                say(a, "The family choice changed. Choose again", 2 * NOTICE_FRAMES);
+                say(a, T(THE_FAMILY_CHOICE_CHANGED_CHOOSE_AGAIN), 2 * NOTICE_FRAMES);
             } else if (down_key == UI_KEY_WATCH_KILLER) {
                 killer_stale(a);
             } else {
@@ -3406,7 +3464,7 @@ static void draw_title(App *a, const Creature *followed)
         st.by_camera = a->selection.origin == WATCH_FOLLOW_AUTOMATIC;
     }
     snprintf(st.level, sizeof(st.level), "%s", levels_name(a->camera.level));
-    snprintf(st.notice, sizeof(st.notice), "%s", a->notice);
+    utf8_copy(st.notice, sizeof(st.notice), a->notice);
     if (a->fps_on) {
         fps_text(&a->fps, st.fps, sizeof(st.fps));
     }
@@ -3447,9 +3505,11 @@ static void draw_bottom(App *a)
 static void draw_enlarged(App *a, uint32_t lineage, const FamilySample *newest)
 {
     const Layout *l = &a->layout;
-    char caption[32] = " no family yet";
+    char caption[64];
     if (lineage != FAMILY_NONE) {
-        snprintf(caption, sizeof(caption), " largest: #%u", (unsigned)lineage);
+        lang_write(caption, sizeof(caption), LARGEST_N, (unsigned)lineage);
+    } else {
+        utf8_copy(caption, sizeof(caption), T(NO_FAMILY_YET));
     }
     cells_canvas_set(&a->canvas, l->panel_x, l->family_y);
     render_text(0, 0, caption, PANEL_COLS);
@@ -3468,10 +3528,13 @@ static void draw_strip(App *a, uint32_t lineage, const FamilySample *samples, in
     const Layout *l = &a->layout;
     int y = l->family_y + (SCENE_ENLARGED_ROWS * FONT_H);
     cells_canvas_set(&a->canvas, l->panel_x, y);
-    char caption[32];
+    char caption[64];
     /* The longest id, 10 digits, would still only lose the end of the words. */
-    snprintf(caption, sizeof(caption), n == 0 ? " #%u: no record" : " family #%u",
-             (unsigned)lineage);
+    if (n == 0) {
+        lang_write(caption, sizeof(caption), N_NO_RECORD, (unsigned)lineage);
+    } else {
+        lang_write(caption, sizeof(caption), PANEL_FAMILY_NUMBER, (unsigned)lineage);
+    }
     render_text(0, 0, lineage != FAMILY_NONE ? caption : "", PANEL_COLS);
     scene_draw_strip_samples(&a->scene, &a->canvas, samples, n, lineage, l->panel_x,
                              y + FONT_H, SCENE_PANEL_W);
@@ -3534,17 +3597,17 @@ static void panel_hits(App *a)
     if (PANEL_ROW_TOP_HUNTER < l->panel_rows) {
         ui_add_hit_tip(&a->ui, l->panel_x, l->panel_y + PANEL_ROW_TOP_HUNTER * FONT_H,
                        SCENE_PANEL_W, FONT_H, UI_KEY_FOLLOW_TOP_HUNTER,
-                       "follow the top hunter");
+                       T(FOLLOW_THE_TOP_HUNTER));
     }
     if (PANEL_ROW_OLDEST < l->panel_rows) {
         ui_add_hit_tip(&a->ui, l->panel_x, l->panel_y + PANEL_ROW_OLDEST * FONT_H,
                        SCENE_PANEL_W, FONT_H, UI_KEY_FOLLOW_OLDEST,
-                       "follow the oldest");
+                       T(FOLLOW_THE_OLDEST));
     }
     if (l->show_enlarged) {
         ui_add_hit_tip(&a->ui, l->panel_x, l->family_y, SCENE_PANEL_W,
                        SCENE_ENLARGED_ROWS * FONT_H, UI_KEY_FOLLOW_LARGEST_FAMILY,
-                       "follow one of the largest family");
+                       T(FOLLOW_ONE_OF_THE_LARGEST_FAMILY));
     }
 }
 
@@ -3626,7 +3689,7 @@ static void draw_page(App *a, int reserved)
         render_text(0, r, lines[r], r == 0 ? cols - CLOSE_COLUMNS : cols);
     }
     ui_close_button_key(&a->ui, &a->canvas, x, y, w, UI_KEY_CLOSE_STORY,
-                        "close the story (l)");
+                        T(CLOSE_THE_STORY_L));
 }
 
 static WatchChildPage children_read(App *a, uint32_t parent, int rows, int *page)
@@ -3700,12 +3763,12 @@ static bool death_spot(const App *a, int *x, int *y)
 static void death_life(const App *a, char *out, size_t len)
 {
     const Sim *s = screen_world(a);
-    char age[24];
+    char age[32];
     uint32_t young;
     const char *kind = NULL;
     if (a->death.body.kept) {
         SpriteBody b = sprite_body(&a->death_body, &s->set, SPRITE_BASE_DETAIL);
-        kind = SPECIES[b.species].name;
+        kind = kind_name(b.species);
         years_format(age, sizeof(age), a->death_body.age, s->set.ticks_per_year);
         young = a->death_body.tally.children;
     } else if (a->death_story.known && a->death_story.id == a->death.subject.animal.id) {
@@ -3721,12 +3784,11 @@ static void death_life(const App *a, char *out, size_t len)
         out[0] = '\0';
         return;
     }
-    char count[24];
+    char count[48];
     if (young == 0) {
-        snprintf(count, sizeof(count), "no young");
+        utf8_copy(count, sizeof(count), T(NO_YOUNG));
     } else {
-        snprintf(count, sizeof(count), "%u %s", (unsigned)young,
-                 plural(young, "young", "young"));
+        lang_write(count, sizeof(count), A_COUNT_OF_YOUNG, (unsigned)young);
     }
     if (kind != NULL) {
         snprintf(out, len, "%s, %s, %s", kind, age, count);
@@ -3834,13 +3896,8 @@ static void draw_death_card(App *a, const StoryWatchDraw *watch)
         y = l->view_y;
     }
 
-    char name[16], life[96];
+    char name[16], life[160];
     name_from_id(a->death.subject.animal.id, name, sizeof(name));
-    const char *how = a->death_caption;
-    size_t name_len = strlen(name);
-    if (strncmp(how, name, name_len) == 0 && how[name_len] == ' ') {
-        how += name_len + 1; /* "died of hunger", the name being above it */
-    }
     death_life(a, life, sizeof(life));
     /* Its picture: the body, else the family's newest sample. */
     FamilySample samples[FAMILY_STRIP];
@@ -3868,7 +3925,7 @@ static void draw_death_card(App *a, const StoryWatchDraw *watch)
         .watch = watch,
         .grudge = grudge,
         .name = name,
-        .how = how,
+        .how = a->death_how, /* "died of hunger", the name being above it */
         .life = life,
         .body = a->death.body.kept ? &a->death_body : NULL,
         .sample = n_samples > 0 ? &samples[n_samples - 1] : NULL,
@@ -3883,7 +3940,7 @@ static void draw_death_card(App *a, const StoryWatchDraw *watch)
  * it. */
 static const char *death_time_words(const App *a)
 {
-    return a->paused ? "Time waits for you" : "Then time goes on";
+    return a->paused ? T(TIME_WAITS_FOR_YOU) : T(THEN_TIME_GOES_ON);
 }
 
 static void draw_watch(App *a)
@@ -3919,12 +3976,12 @@ static void draw_watch(App *a)
             watch.focus = a->child_focus;
         }
     }
-    char status[96];
+    char status[160];
     int count = watch.children.living_count;
     if (count > 0) {
-        snprintf(status, sizeof(status), "%d living %s", count, plural(count, "child", "children"));
+        lang_write(status, sizeof(status), N_LIVING_CHILD, count);
     } else {
-        snprintf(status, sizeof(status), "No living children");
+        utf8_copy(status, sizeof(status), T(NO_LIVING_CHILDREN));
     }
     if (manual_death(a)) {
         size_t used = strlen(status);
@@ -3973,20 +4030,6 @@ static void draw_watch(App *a)
     a->shown_watch = watch;
 }
 
-/* Columns a line of UTF-8 takes on screen: one per character. A character's
- * first byte is never 10xxxxxx; the bytes that follow it always are, so
- * counting the others counts characters. */
-static int text_columns(const char *text)
-{
-    int count = 0;
-    for (const unsigned char *b = (const unsigned char *)text; *b != 0; b++) {
-        if ((*b & 0xC0) != 0x80) {
-            count++;
-        }
-    }
-    return count;
-}
-
 /* The open Sandbox menu, a skip's progress or its summary, in a box at the
  * top left of the world. */
 static void draw_sandbox(App *a)
@@ -4008,7 +4051,7 @@ static void draw_sandbox(App *a)
     const Layout *l = &a->layout;
     int cols = 0;
     for (int r = 0; r < n; r++) {
-        int len = text_columns(lines[r]);
+        int len = utf8_count(lines[r]);
         cols = len > cols ? len : cols;
     }
     /* A margin of a character each side, and room for the x on the right. */
@@ -4020,16 +4063,13 @@ static void draw_sandbox(App *a)
     page_box(a, x, y, w, h);
     cells_canvas_set(&a->canvas, x + FONT_W, y + FONT_H / 2);
     for (int r = 0; r < n; r++) {
-        if (text_columns(lines[r]) == (int)strlen(lines[r])) {
-            render_text(0, r, lines[r], w / FONT_W - 1);
-        } else if (text_columns(lines[r]) <= w / FONT_W - 1) {
-            render_utf8(0, r, lines[r]); /* the skip summary's chart */
-        }
+        utf8_cut(lines[r], w / FONT_W - 1);
+        render_utf8(0, r, lines[r]); /* utf8: the skip summary's chart */
     }
     /* Escape stops a skip under way and closes its summary: the x is Escape. */
     ui_close_button_key(&a->ui, &a->canvas, x, y, w, KEY_ESCAPE,
-                        sandbox_skipping(&a->sandbox) ? "stop the skip (Esc)"
-                                                      : "close (Esc)");
+                        sandbox_skipping(&a->sandbox) ? T(STOP_THE_SKIP_ESC)
+                                                      : T(CLOSE_ESC));
 }
 
 /* Too small for anything else: a minimised window lands here too. */
@@ -4087,8 +4127,10 @@ static void tell_events(App *a, const Creature *c)
                      (e->kind == LIFE_SCATTERED && why == LOOK_SCATTER) ||
                      (e->kind == LIFE_KIN_LOST && why == LOOK_KIN_LOST));
     if (foreseen) {
-        size_t used = strlen(line);
-        snprintf(line + used, sizeof(line) - used, ", as the camera foresaw");
+        char whole[sizeof(a->notice)];
+        lang_write(whole, sizeof(whole), X_AS_THE_CAMERA_FORESAW, line);
+        say(a, whole, 2 * NOTICE_FRAMES);
+        return;
     }
     say(a, line, 2 * NOTICE_FRAMES);
 }
@@ -4109,10 +4151,13 @@ static void time_lapse(App *a, const Creature *c)
         a->speed < DOC_LAPSE_SPEED) {
         a->lapse_from = a->speed;
         a->speed = DOC_LAPSE_SPEED;
-        char name[16], line[96];
+        char name[16], line[200];
         name_from_id(c->id, name, sizeof(name));
-        snprintf(line, sizeof(line), "%s %s; time passes", name,
-                 c->hibernating ? "sleeps out the winter" : "sleeps");
+        if (c->hibernating) {
+            lang_write(line, sizeof(line), X_SLEEPS_OUT_THE_WINTER_TIME_PASSES, name);
+        } else {
+            lang_write(line, sizeof(line), X_SLEEPS_TIME_PASSES, name);
+        }
         say(a, line, NOTICE_FRAMES);
     }
 }
@@ -4327,7 +4372,7 @@ static void update_notices(App *a)
      * Floats compared with != on purpose: any change at all counts. */
     a->giant_told = false;
     for (uint32_t b = 0; b < fresh && b < NOTICES_KEPT; b++) {
-        if (strncmp(notices_get(&a->notices, b)->text, "a new kind", 10) == 0) {
+        if (notices_get(&a->notices, b)->what == NOTICE_KIND) {
             a->kind_told = true;
             a->kind_back = b;
         }
@@ -4335,19 +4380,20 @@ static void update_notices(App *a)
     if (a->notices.record_size != record_before) {
         a->giant_told = giant_notice(a, fresh, &a->giant_back);
     }
-    char line[NOTICE_TEXT + 48];
+    char line[NOTICE_TEXT + 80];
     const Notice *x = notices_newest(&a->notices);
     if (fresh > 1) {
-        snprintf(line, sizeof(line), "%s (and %u more: e lists)", x->text,
-                 (unsigned)(fresh - 1));
+        lang_write(line, sizeof(line), X_AND_N_MORE_E_LISTS, notice_text(x),
+                   (unsigned)(fresh - 1));
     } else {
         /* The first notice of the run also tells where the others will be. */
         bool first = (a->hints & HINT_NOTICES) == 0;
-        snprintf(line, sizeof(line), "%s%s%s", x->text,
-                 x->creature != NOTICE_NOBODY ? " (j follows" : " (",
-                 first ? (x->creature != NOTICE_NOBODY ? "; e lists every notice)"
-                                                       : "e lists every notice)")
-                       : (x->creature != NOTICE_NOBODY ? ")" : "e lists)"));
+        bool someone = x->creature != NOTICE_NOBODY;
+        static const int HINTS[2][2] = {
+            {T_X_E_LISTS, T_X_E_LISTS_EVERY_NOTICE},
+            {T_X_J_FOLLOWS, T_X_J_FOLLOWS_E_LISTS_EVERY_NOTICE},
+        };
+        lang_write_any(line, sizeof(line), HINTS[someone][first], notice_text(x));
     }
     a->hints |= HINT_NOTICES;
     say(a, line, RARE_NOTICE_FRAMES);
@@ -4432,7 +4478,7 @@ static void jump_stop(App *a, const char *why)
     if (why != NULL) {
         say(a, why, 2 * NOTICE_FRAMES);
         a->redraw = true;
-    } else if (strcmp(a->notice, JUMP_LOOKING) == 0) {
+    } else if (strcmp(a->notice, T(LOOKING_A_SEASON_AHEAD_FOR_WHO_TO)) == 0) {
         a->notice[0] = '\0';
         a->notice_frames = 0;
         a->redraw = true;
@@ -4456,7 +4502,7 @@ static void jump_count(App *a)
         sim_is_over(screen_world(a)) || manual_death(a) != a->jump_card) {
         jump_stop(a, NULL);
     } else if (--a->jump_wait == 0) {
-        jump_stop(a, "could not look ahead in time: go slower (-), then j again");
+        jump_stop(a, T(COULD_NOT_LOOK_AHEAD_IN_TIME_GO));
     }
 }
 
@@ -4491,12 +4537,12 @@ static void update_look(App *a)
     } else if (!lookthread_sync(&a->look, look_source(a), platform_now_ms,
                                 APP_PRELUDE_FRAME_MS / 2, err, sizeof(err))) {
         if (a->jump_wait > 0) {
-            jump_stop(a, "no memory to look ahead for who to follow");
+            jump_stop(a, T(NO_MEMORY_TO_LOOK_AHEAD_FOR_WHO));
         }
         a->jump_keep = 0;
         if (a->look_on) {
             a->look_on = false;
-            say(a, "camera off: no memory for its copy of the world", NOTICE_FRAMES);
+            say(a, T(CAMERA_OFF_NO_MEMORY_FOR_ITS_COPY), NOTICE_FRAMES);
         }
         return;
     }
@@ -4577,15 +4623,15 @@ static void jump_pick(App *a, const Lookahead *look)
                            &reason, why);
     }
     if (picked < 0) {
-        jump_stop(a, "nobody else is alive to follow");
+        jump_stop(a, T(NOBODY_ELSE_IS_ALIVE_TO_FOLLOW));
         return;
     }
     look_remember(a, picked, reason);
     player_select(a, picked, true);
     jump_pass(a, a->inspect.id);
     a->jump_keep = JUMP_KEEP_FRAMES;
-    char line[LOOKAHEAD_WHY + 32];
-    snprintf(line, sizeof(line), "%s (j: another)", why);
+    char line[LOOKAHEAD_WHY + 64];
+    lang_write(line, sizeof(line), X_J_ANOTHER, why);
     say(a, line, 3 * NOTICE_FRAMES);
 }
 
@@ -4622,8 +4668,8 @@ static void pick_from(App *a, const Lookahead *look)
      * surface and waits there for the flyer to come down. */
     a->levels.cut_level = reason == LOOK_DIVE ? LEVEL_SURFACE : -1;
     select_follow(a, picked, WATCH_FOLLOW_AUTOMATIC);
-    char line[LOOKAHEAD_WHY + 32];
-    snprintf(line, sizeof(line), "camera: %s (f: camera off)", why);
+    char line[LOOKAHEAD_WHY + 64];
+    lang_write(line, sizeof(line), CAMERA_X_F_CAMERA_OFF, why);
     say(a, line, 3 * NOTICE_FRAMES);
 }
 
@@ -4638,28 +4684,27 @@ static void draw_notices(App *a)
     page_box(a, x, y, w, h);
     int cols = w / FONT_W - 1;
     cells_canvas_set(&a->canvas, x + FONT_W, y + FONT_H / 2);
-    render_text(0, 0, "Notices, newest first: 1-9 or a click follows, e or Esc closes",
+    render_text(0, 0, T(NOTICES_NEWEST_FIRST_1_9_OR_A),
                 cols - CLOSE_COLUMNS);
     for (int r = 0; r < rows; r++) {
         /* Each row a button pressing its number, the key that follows it.
          * Row r sits below the heading and the half row of margin. r is 0
          * to 8, so '1' + r is a digit character, and a character is an int. */
-        /* 48: room for any int, which is what gcc checks, not only 1-9. */
-        char tip[48];
-        snprintf(tip, sizeof(tip), "follow who it is about (%d)", r + 1);
+        char tip[UI_TIP_LEN];
+        lang_write(tip, sizeof(tip), FOLLOW_WHO_IT_IS_ABOUT_N, r + 1);
         ui_add_hit_tip(&a->ui, x, y + FONT_H / 2 + (r + 1) * FONT_H, w, FONT_H,
                        '1' + r, tip);
         const Notice *n = notices_get(&a->notices, (uint32_t)r);
         char line[NOTICE_TEXT + 32];
         /* Counted as the title line counts, from year 0. */
         int year = years_whole(n->tick, screen_world(a)->set.ticks_per_year);
-        snprintf(line, sizeof(line), "%d  y%-4d %s%s", r + 1, year, n->text,
+        lang_write(line, sizeof(line), NOTICE_ROW, r + 1, year, notice_text(n),
                  n->creature != NOTICE_NOBODY && life_find_slot(screen_world(a), n->creature) < 0
-                     ? " (dead)" : "");
+                     ? T(DEAD_AFTER_A_NOTICE) : "");
         render_text(0, r + 1, line, cols);
     }
     ui_close_button_key(&a->ui, &a->canvas, x, y, w, UI_KEY_CLOSE_NOTICES,
-                        "close the notices (e)");
+                        T(CLOSE_THE_NOTICES_E));
 }
 
 /* v: the two branches side by side, in a box at the bottom of the view, so
@@ -4678,7 +4723,7 @@ static void draw_compare(App *a)
     const Layout *l = &a->layout;
     int cols = 0;
     for (int r = 0; r < n; r++) {
-        int len = text_columns(lines[r]);
+        int len = utf8_count(lines[r]);
         cols = len > cols ? len : cols;
     }
     /* A last row for the keys; a margin each side and room for the x. */
@@ -4690,15 +4735,11 @@ static void draw_compare(App *a)
     page_box(a, x, y, w, h);
     cells_canvas_set(&a->canvas, x + FONT_W, y + FONT_H / 2);
     for (int r = 0; r < n; r++) {
-        if (text_columns(lines[r]) == (int)strlen(lines[r])) {
-            render_text(0, r, lines[r], cols);
-        } else {
-            render_utf8(0, r, lines[r]); /* the charts' blocks */
-        }
+        render_utf8(0, r, lines[r]); /* utf8: the charts' blocks */
     }
-    render_text(0, n, "  Tab shows the other branch | v or Esc closes", cols);
+    render_text(0, n, T(TAB_SHOWS_THE_OTHER_BRANCH_V_OR), cols);
     ui_close_button_key(&a->ui, &a->canvas, x, y, w, UI_KEY_CLOSE_COMPARE,
-                        "close the comparison (v)");
+                        T(CLOSE_THE_COMPARISON_V));
 }
 
 /* What the ? page lists for the window as it is now. */
@@ -4739,10 +4780,10 @@ static void draw_keys(App *a)
     /* A column's width with a gap of 4 after it. */
     bool side_by_side = cols >= 2 * (KEYHELP_WIDTH + 4);
     cells_canvas_set(&a->canvas, x + FONT_W, y + FONT_H / 2);
-    render_text(0, 0, "Every key (? or Esc closes this)", cols);
+    render_text(0, 0, T(EVERY_KEY_OR_ESC_CLOSES_THIS), cols);
     int row = 2;
     for (int column = 0; column < 2; column++) {
-        const char *lines[KEYHELP_MAX_LINES];
+        static char lines[KEYHELP_MAX_LINES][KEYHELP_LINE_BYTES]; /* off the small web stack */
         int n = keyhelp_column(key_flags(a), column, lines, KEYHELP_MAX_LINES);
         int left = side_by_side ? column * (KEYHELP_WIDTH + 4) : 0;
         int top = side_by_side ? 2 : row;
@@ -4752,7 +4793,7 @@ static void draw_keys(App *a)
         row = top + n + 1; /* one empty row before the second column */
     }
     ui_close_button_key(&a->ui, &a->canvas, x, y, w, UI_KEY_CLOSE_KEYS,
-                        "close the key list (?)");
+                        T(CLOSE_THE_KEY_LIST));
 }
 
 /* A palette colour as a canvas pixel. */
@@ -4831,14 +4872,13 @@ static void draw_prelude(App *a)
 
     /* The working line. Its place is worked out with all three dots, so the
      * words stay still while the dots come and go. */
-    const char *doing = a->prelude.replay ? "Replaying the world code"
-                                          : "Growing a new world";
+    const char *doing = a->prelude.replay ? T(REPLAYING_THE_WORLD_CODE)
+                                          : T(GROWING_A_NEW_WORLD);
     if (a->sandbox.before_start) {
         /* Held by the setup screen: no ring and no bar, since nothing is
          * being worked on, and a line on what starts it. */
-        const char *wait = "Waiting to start";
-        const char *how = "choose how bodies change, then Start (Enter) or "
-                          "Start unchanged (Esc)";
+        const char *wait = T(WAITING_TO_START);
+        const char *how = T(CHOOSE_HOW_BODIES_CHANGE_THEN_START_ENTER);
         text_draw(&a->canvas, x + (w - text_width(wait)) / 2, top + 2 * FONT_H,
                   wait, colour_pixel(PALETTE_TEXT));
         text_draw(&a->canvas, x + (w - text_width(how)) / 2, top + 4 * FONT_H, how,
@@ -4847,7 +4887,7 @@ static void draw_prelude(App *a)
                             y + h - (top + 6 * FONT_H));
         return;
     }
-    char line[64];
+    char line[128];
     snprintf(line, sizeof(line), "%s...", doing);
     int spinner_w = 16 + 10; /* the ring and the gap after it */
     int line_x = x + (w - spinner_w - text_width(line)) / 2;
@@ -4872,7 +4912,7 @@ static void draw_prelude(App *a)
                 colour_pixel(PALETTE_TEXT));
 
     /* "evolving ancestors: year 3 of 8, any key to stop", dimmed. */
-    char year[120];
+    char year[200];
     app_prelude_line(&a->prelude, now.tick, now.ticks_per_year, year, sizeof(year));
     text_draw(&a->canvas, x + (w - text_width(year)) / 2, top + 4 * FONT_H, year,
               colour_faded(PALETTE_TEXT, 170));
@@ -4890,22 +4930,22 @@ static void draw_prelude(App *a)
 /* The question's words, by AskFor. ends[0] is for one world, ends[1] for one
  * split in two. */
 static const struct {
-    const char *ends[2], *go, *go_tip, *save;
+    int ends[2], go, go_tip, save; /* T_ values (lang.h) */
 } ASK_WORDS[] = {
-    [ASK_NEW_WORLD] = {{"Start a new world? This one ends.",
-                        "Start a new world? Both branches end."},
-                       "start (Enter)", "start a new world (Enter)",
-                       "save, then start (s)"},
-    [ASK_QUIT] = {{"Quit Veredas?", "Quit Veredas? Both branches end."},
-                  "quit (Enter)", "quit (Enter)", "save, then quit (s)"},
-    [ASK_CONTINUE] = {{"Open your latest save? This world ends.",
-                       "Open your latest save? Both branches end."},
-                      "open (Enter)", "open the latest save (Enter)",
-                      "save this, then open (s)"},
-    [ASK_CODE] = {{"Open the copied world code? This world ends.",
-                   "Open the copied world code? Both branches end."},
-                  "open (Enter)", "open the code's world (Enter)",
-                  "save this, then open (s)"},
+    [ASK_NEW_WORLD] = {{T_START_A_NEW_WORLD_THIS_ONE_ENDS,
+                        T_START_A_NEW_WORLD_BOTH_BRANCHES_END},
+                       T_START_ENTER, T_START_A_NEW_WORLD_ENTER,
+                       T_SAVE_THEN_START_S},
+    [ASK_QUIT] = {{T_QUIT_VEREDAS, T_QUIT_VEREDAS_BOTH_BRANCHES_END},
+                  T_QUIT_ENTER, T_QUIT_ENTER, T_SAVE_THEN_QUIT_S},
+    [ASK_CONTINUE] = {{T_OPEN_YOUR_LATEST_SAVE_THIS_WORLD_ENDS,
+                       T_OPEN_YOUR_LATEST_SAVE_BOTH_BRANCHES_END},
+                      T_OPEN_ENTER, T_OPEN_THE_LATEST_SAVE_ENTER,
+                      T_SAVE_THIS_THEN_OPEN_S},
+    [ASK_CODE] = {{T_OPEN_THE_COPIED_WORLD_CODE_THIS_WORLD,
+                   T_OPEN_THE_COPIED_WORLD_CODE_BOTH_BRANCHES},
+                  T_OPEN_ENTER, T_OPEN_THE_CODES_WORLD_ENTER,
+                  T_SAVE_THIS_THEN_OPEN_S},
 };
 
 /* The question, over everything else, the bars too: only it can be answered. */
@@ -4914,11 +4954,11 @@ static void draw_ask(App *a)
     if (!a->asking) {
         return;
     }
-    AskBox box = {.title = ASK_WORDS[a->ask_for].ends[a->branches.split ? 1 : 0],
+    AskBox box = {.title = lang_text(ASK_WORDS[a->ask_for].ends[a->branches.split ? 1 : 0]),
                   .line = a->ask_line,
-                  .go = ASK_WORDS[a->ask_for].go,
-                  .go_tip = ASK_WORDS[a->ask_for].go_tip,
-                  .save = ASK_WORDS[a->ask_for].save,
+                  .go = lang_text(ASK_WORDS[a->ask_for].go),
+                  .go_tip = lang_text(ASK_WORDS[a->ask_for].go_tip),
+                  .save = lang_text(ASK_WORDS[a->ask_for].save),
                   .can_save = a->ask_can_save};
     ask_draw(&a->ui, &a->canvas, &box);
     a->ask_shown = true;
@@ -4951,7 +4991,7 @@ static void draw_language(App *a)
         return;
     }
     const Layout *l = &a->layout;
-    LanguagePanelState st = {.current = a->language, .focus = a->language_row};
+    LanguagePanelState st = {.current = lang_current(), .focus = a->language_row};
     language_panel_draw(&a->ui, &a->canvas, l->view_x, l->view_y, l->view_w, l->view_h, &st);
 }
 
@@ -5022,8 +5062,8 @@ static void draw_frame(App *a, float fraction)
     }
     if (sim_is_over(screen_world(a))) {
         scene_draw_game_over(&a->canvas, screen_world(a),
-                             PLATFORM_IS_PAGE ? "n new world"
-                                              : "n new world | q quit",
+                             PLATFORM_IS_PAGE ? T(N_NEW_WORLD)
+                                              : T(N_NEW_WORLD_Q_QUIT),
                              l->view_x, l->view_y, l->view_w, l->view_h);
     }
     draw_watch(a);
@@ -5580,10 +5620,10 @@ static void check_stop(App *a)
         select_follow(a, slot, WATCH_FOLLOW_NONE);
         if (a->until == UNTIL_GIANT) {
             /* The top line tells of the giant, whatever else came with it. */
-            say(a, notices_get(&a->notices, a->giant_back)->text,
+            say(a, notice_text(notices_get(&a->notices, a->giant_back)),
                 RARE_NOTICE_FRAMES);
         } else if (a->until == UNTIL_NEW_KIND) {
-            say(a, notices_get(&a->notices, a->kind_back)->text,
+            say(a, notice_text(notices_get(&a->notices, a->kind_back)),
                 RARE_NOTICE_FRAMES);
         }
         /* + 0.5f: the middle of its cell, not the corner. */
@@ -5810,9 +5850,8 @@ static void app_frame(void *arg)
          * this frame's ticks run as in any other. */
         a->hints |= HINT_START;
         if (a->notice_frames == 0) {
-            say(a, a->sandbox.on ? "brown buttons change the world; hover one to see its key"
-                                 : "buttons along the bottom; hover one for its key; "
-                                   "Sandbox changes the world",
+            say(a, a->sandbox.on ? T(BROWN_BUTTONS_CHANGE_THE_WORLD_HOVER_ONE)
+                                 : T(BUTTONS_ALONG_THE_BOTTOM_HOVER_ONE_FOR),
                 3 * NOTICE_FRAMES);
         }
         a->idle_frames = LOOK_IDLE_FRAMES - 5 * FRAMES_PER_SECOND;
@@ -5824,8 +5863,7 @@ static void app_frame(void *arg)
         /* The setup screen holds the ancestors: Enter starts them with its
          * rules, Esc as they were. Said on the top line, every frame, so the
          * world is not taken for stuck. */
-        snprintf(a->notice, sizeof(a->notice),
-                 "the world waits for you to start it: Enter or Esc");
+        utf8_copy(a->notice, sizeof(a->notice), T(THE_WORLD_WAITS_FOR_YOU_TO_START));
         a->notice_frames = 0;
     } else if (a->prelude.active) {
         /* Pausing does not hold it. */
@@ -5905,7 +5943,7 @@ static void app_frame(void *arg)
     if (!world_away(a) && !a->prelude.active) {
         update_documentary(a);
     }
-    char weather_line[200];
+    char weather_line[300];
     if (!a->prelude.active &&
         sandbox_weather_check(&a->sandbox, screen_world(a), weather_line, sizeof(weather_line))) {
         say(a, weather_line, 3 * NOTICE_FRAMES);
@@ -6153,6 +6191,11 @@ static int window_program(int argc, char **argv)
         platform_error("--code and --load each choose the world: give one");
         return EXIT_USAGE;
     }
+    int language = opt.language != NULL ? lang_from_code(opt.language) : -1;
+    if (opt.language != NULL && language < 0) {
+        platform_error("--language needs en, pt-BR or es-419");
+        return EXIT_USAGE;
+    }
     int zoom = CAMERA_NORMAL;
     if (opt.zoom_name != NULL && !zoom_from_name(opt.zoom_name, &zoom)) {
         platform_error("--zoom needs close, normal, far or world");
@@ -6191,6 +6234,7 @@ static int window_program(int argc, char **argv)
     static App app;
     app.opt = &opt;
     app.fps_on = opt.fps;
+    start_language(&app, language);
     if (!PLATFORM_IS_PAGE && opt.frames == 0) {
         app.save_available = app_continue_available(opt.save_path);
     }
@@ -6306,8 +6350,7 @@ static int window_program(int argc, char **argv)
          * gets a new world, and the reason goes under it, on the page (the
          * ancestors' progress line would write over a line said on screen). */
         char message[200];
-        snprintf(message, sizeof(message), "That link did not open (%s), so this "
-                                           "is a new world.", err);
+        lang_write(message, sizeof(message), THAT_LINK_DID_NOT_OPEN_X_SO, err);
         platform_page_note(message);
         app_prelude_start(&app.prelude, &app.sim, app.prelude_years);
 #else

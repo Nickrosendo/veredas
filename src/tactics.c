@@ -11,7 +11,8 @@
 
 #include "chronicle.h"
 #include "genome.h"
-#include "plural.h"
+#include "lang.h"
+#include "utf8.h"
 #include "world.h"
 #include "years.h" /* SEASON_ values */
 
@@ -908,57 +909,42 @@ void tactics_words(int32_t value, char *out, size_t len)
     int tactic = (int)(v & 0xFu);
     int a = (int)((v >> 4) & 0xFFFu);
     int b = (int)((v >> 16) & 0xFFFu);
-    const char *kills = plural(b, "kill", "kills");
-    const char *times = plural(a, "time", "times");
     switch (tactic) {
     case TACTIC_NIGHT_HUNT:
-        snprintf(out, len, "its family: %d of its last %d %s in the dark", a, b, kills);
+        lang_write(out, len, ITS_FAMILY_N_OF_ITS_LAST_N, a, b);
         break;
     case TACTIC_PACK_HUNT:
-        snprintf(out, len, "its family: hunted together in %d of its last %d %s", a, b,
-                 kills);
+        lang_write(out, len, ITS_FAMILY_HUNTED_TOGETHER_IN_N_OF, a, b);
         break;
     case TACTIC_STRAYS:
-        snprintf(out, len, "its family: %d of its last %d %s of a lone animal", a, b,
-                 kills);
+        lang_write(out, len, ITS_FAMILY_N_OF_ITS_LAST_N_KILL, a, b);
         break;
     case TACTIC_DEFENCE:
-        snprintf(out, len,
-                 "its family: struck back two or more strong at %d of %d %s",
-                 a, b, plural(b, "attacker", "attackers"));
+        lang_write(out, len, ITS_FAMILY_STRUCK_BACK_TWO_OR_MORE, a, b);
         break;
     case TACTIC_SHIELD:
-        snprintf(out, len, "its family: its toughest took %d of %d %s", a, b,
-                 plural(b, "hit", "hits"));
+        lang_write(out, len, ITS_FAMILY_ITS_TOUGHEST_TOOK_N_OF, a, b);
         break;
     case TACTIC_ALARM:
-        snprintf(out, len,
-                 "its family: calls %d %s as often with a hunter in sight", a, times);
+        lang_write(out, len, ITS_FAMILY_CALLS_N_TIME_AS_OFTEN, a);
         break;
     case TACTIC_HUDDLE:
-        snprintf(out, len,
-                 "its family: keeps together in the dark %d %s as much as others",
-                 a, times);
+        lang_write(out, len, ITS_FAMILY_KEEPS_TOGETHER_IN_THE_DARK, a);
         break;
     case TACTIC_NIGHT_FEED:
-        snprintf(out, len,
-                 "its family: feeds in the dark %d %s as much as others", a, times);
+        lang_write(out, len, ITS_FAMILY_FEEDS_IN_THE_DARK_N, a);
         break;
     case TACTIC_WINTER_GATHER:
-        snprintf(out, len,
-                 "its family: keeps together in winter %d %s as much as others", a, times);
+        lang_write(out, len, ITS_FAMILY_KEEPS_TOGETHER_IN_WINTER_N, a);
         break;
     case TACTIC_FEED_TOGETHER:
-        snprintf(out, len,
-                 "its family: keeps together at food %d %s as much as others", a, times);
+        lang_write(out, len, ITS_FAMILY_KEEPS_TOGETHER_AT_FOOD_N, a);
         break;
     case TACTIC_STALK:
-        snprintf(out, len,
-                 "its family: crept up unseen in %d of its last %d %s", a, b,
-                 plural(b, "attack", "attacks"));
+        lang_write(out, len, ITS_FAMILY_CREPT_UP_UNSEEN_IN_N, a, b);
         break;
     default:
-        snprintf(out, len, "its family: a tactic");
+        utf8_copy(out, len, T(ITS_FAMILY_A_TACTIC));
         break;
     }
 }
@@ -1008,13 +994,11 @@ int tactics_families(const TacticWatch *t, int tactic, int *of_diet)
 
 const char *tactics_name(int tactic)
 {
-    /* An array of string literals: each entry points at text the program keeps
-     * for its whole run, so returning one is safe. */
-    static const char *const names[TACTIC_COUNT] = {
-        "night",  "pack",   "strays", "defence",  "shield",
-        "alarm",  "huddle", "darkfeed", "winter", "together", "stalk"};
+    static const int names[TACTIC_COUNT] = {
+        T_NIGHT,  T_PACK,   T_STRAYS, T_DEFENCE,  T_SHIELD,
+        T_ALARM,  T_HUDDLE, T_DARKFEED, T_WINTER, T_TOGETHER, T_STALK};
     if (tactic < 0 || tactic >= TACTIC_COUNT) {
         return "?";
     }
-    return names[tactic];
+    return lang_text(names[tactic]);
 }

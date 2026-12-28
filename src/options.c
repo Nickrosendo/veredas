@@ -144,7 +144,8 @@ enum {
     OPT_WINDOW,
     OPT_UNTIL,
     OPT_RECORD,
-    OPT_AFTER
+    OPT_AFTER,
+    OPT_LANGUAGE
 };
 
 /* The table getopt_long reads: name, whether a value follows, a flag
@@ -184,6 +185,7 @@ static const struct option LONG_OPTIONS[] = {
     {"until", required_argument, NULL, OPT_UNTIL},
     {"record", required_argument, NULL, OPT_RECORD},
     {"after", required_argument, NULL, OPT_AFTER},
+    {"language", required_argument, NULL, OPT_LANGUAGE},
     {NULL, 0, NULL, 0},
 };
 
@@ -228,6 +230,9 @@ static bool take_value(int opt, const char *value, Options *o, char *err,
         return true;
     case OPT_KEYS:
         o->keys = value;
+        return true;
+    case OPT_LANGUAGE:
+        o->language = value;
         return true;
     case OPT_CODE:
         o->code = value;
