@@ -94,6 +94,9 @@ enum {
     UI_KEY_SOUND_MORE_FIRST = 3220,
     UI_KEY_SOUND_MUTE_FIRST = 3230
 };
+/* The World menu's language row, which has no letter of its own, and the
+ * language box's buttons (language_panel.h): its x, and one for each language. */
+enum { UI_KEY_LANGUAGE = 3300, UI_KEY_LANGUAGE_CLOSE, UI_KEY_LANGUAGE_FIRST = 3310 };
 /* And the keyboard's: the box, and all sound on or off. */
 enum { UI_KEY_SOUND = 'p', UI_KEY_MUTE = 'b' };
 /* The keyboard's: the panel, a favourite animal, a favourite family. */

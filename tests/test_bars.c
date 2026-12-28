@@ -212,7 +212,8 @@ static void test_world_menu(void)
           bar_has_key(UI_KEY_CONTINUE) && bar_has_key('s') && bar_has_key('q') &&
           bar_has_key(UI_KEY_FAVOURITES));
     /* Seven rows, and the box's background under them first. */
-    CHECK(u.n_shown == 8);
+    CHECK(u.n_shown == 9);
+    CHECK(bar_has_key(UI_KEY_LANGUAGE)); /* in every build */
     CHECK(u.shown[0].key == UI_KEY_BLOCK);
     for (int i = 0; i < u.n_shown; i++) {
         CHECK(u.shown[i].x + u.shown[i].w <= 390);
@@ -239,7 +240,7 @@ static void test_world_menu(void)
     bar_world_menu_draw(&u, &c, 390, 290, false, false, true, true);
     ui_end(&u);
     CHECK(bar_has_key(UI_KEY_SOUND) && bar_has_key('q') && bar_has_key(UI_KEY_CONTINUE));
-    CHECK(u.n_shown == 9);
+    CHECK(u.n_shown == 10);
     for (int i = 0; i < u.n_shown; i++) {
         CHECK(u.shown[i].y + u.shown[i].h <= 290);
     }

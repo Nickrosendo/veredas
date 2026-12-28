@@ -49,6 +49,7 @@
 #include "rng.h"
 #include "sandbox.h"
 #include "sound_out.h"
+#include "language_panel.h"
 #include "sound_panel.h"
 #include "compare.h"
 #include "keyhelp.h"
@@ -578,6 +579,11 @@ typedef struct {
     uint32_t button_clicks;
     float water_share;
     uint64_t water_ms;
+    /* The language in use, and its box: open or not, and the row Enter
+     * chooses. Not kept in a file while there is only one to choose. */
+    int language;
+    bool language_open;
+    int language_row;
     Playlog playlog; /* counted always, written only with --playlog */
     FrameLog frame_log; /* off unless --frame-log */
     /* The panel's facts as last counted from the world (panel_now), and what
@@ -2853,6 +2859,7 @@ static bool sound_key(App *a, int key)
         }
     } else if (key == 'p' || key == 'P') {
         a->sound_open = !a->sound_open;
+        a->language_open = false; /* the two boxes share the middle */
     } else if (!a->sound_open) {
         return false;
     } else if (key == KEY_ESCAPE) {
@@ -2887,6 +2894,50 @@ static bool sound_button(App *a, int key)
     return true;
 }
 
+static void choose_language(App *a, int language)
+{
+    a->language = language;
+    a->language_open = false;
+}
+
+/* The language box's keys while it is open, on every screen: up and down,
+ * Enter and Esc. False for a key that is not its own. */
+static bool language_key(App *a, int key)
+{
+    if (!a->language_open) {
+        return false;
+    }
+    if (key == KEY_ESCAPE) {
+        a->language_open = false;
+    } else if (key == KEY_UP || key == KEY_DOWN) {
+        int by = key == KEY_DOWN ? 1 : LANGUAGES - 1; /* up: round to the row before */
+        a->language_row = (a->language_row + by) % LANGUAGES;
+    } else if (key == '\r') {
+        choose_language(a, a->language_row);
+    } else {
+        return false;
+    }
+    a->redraw = true;
+    return true;
+}
+
+/* The World menu's language row, and the box's buttons. */
+static bool language_button(App *a, int key)
+{
+    if (key == UI_KEY_LANGUAGE) {
+        a->world_menu_open = a->sound_open = false;
+        a->language_open = true;
+        a->language_row = a->language;
+    } else if (key == UI_KEY_LANGUAGE_CLOSE) {
+        a->language_open = false;
+    } else if (key >= UI_KEY_LANGUAGE_FIRST && key < UI_KEY_LANGUAGE_FIRST + LANGUAGES) {
+        choose_language(a, key - UI_KEY_LANGUAGE_FIRST);
+    } else {
+        return false;
+    }
+    return true;
+}
+
 static void handle_key(App *a, int key)
 {
     /* F3 first: it only shows or hides the counter, so it works on every
@@ -2902,8 +2953,8 @@ static void handle_key(App *a, int key)
         return;
     }
     /* Before the prelude, which most keys end, and the menus, which take
-     * every key: sound has nothing to do with either. */
-    if (sound_key(a, key)) {
+     * every key: sound and the language have nothing to do with either. */
+    if (sound_key(a, key) || language_key(a, key)) {
         return;
     }
     bool resume = !PLATFORM_IS_PAGE && (key == UI_KEY_CONTINUE || key == 'D');
@@ -3176,7 +3227,7 @@ static void press_button(App *a, int key)
      * click, but not on a button. */
     playlog_button(&a->playlog, key);
     a->button_clicks++;
-    if (sound_button(a, key)) {
+    if (sound_button(a, key) || language_button(a, key)) {
         return;
     }
     if (key == UI_KEY_WORLD_MENU) {
@@ -4893,6 +4944,17 @@ static void draw_sound(App *a)
     sound_panel_draw(&a->ui, &a->canvas, l->view_x, l->view_y, l->view_w, l->view_h, &st);
 }
 
+/* The language box, in the same place. */
+static void draw_language(App *a)
+{
+    if (!a->language_open) {
+        return;
+    }
+    const Layout *l = &a->layout;
+    LanguagePanelState st = {.current = a->language, .focus = a->language_row};
+    language_panel_draw(&a->ui, &a->canvas, l->view_x, l->view_y, l->view_w, l->view_h, &st);
+}
+
 static void draw_frame(App *a, float fraction)
 {
     /* Every frame records its buttons afresh; ui_end makes them the ones a
@@ -4930,6 +4992,7 @@ static void draw_frame(App *a, float fraction)
             draw_sandbox(a);
         }
         draw_sound(a);
+        draw_language(a);
         ui_tip(&a->ui, &a->canvas, platform_now_ms());
         ui_end(&a->ui);
         return;
@@ -4974,6 +5037,7 @@ static void draw_frame(App *a, float fraction)
     draw_panel(a, followed);
     draw_bottom(a);
     draw_sound(a);
+    draw_language(a);
     draw_ask(a);
     ui_tip(&a->ui, &a->canvas, platform_now_ms());
     ui_end(&a->ui);
